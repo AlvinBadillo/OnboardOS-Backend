@@ -1,0 +1,14 @@
+# binaries
+bin/
+*.exe
+*.out
+
+# env
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# temp
+tmp/
