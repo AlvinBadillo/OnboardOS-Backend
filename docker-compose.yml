@@ -1,0 +1,36 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: onboarding-api
+    environment:
+      PORT: "8080"
+      DATABASE_URL: "postgres://onboarding:onboarding@db:5432/onboarding?sslmode=disable"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+
+  # OPTIONAL FRONTEND:
+  # Uncomment this service once the frontend repo has something.
+  #
+  # web:
+  #   build:
+  #     context: ../onboarding-frontend
+  #     dockerfile: Dockerfile.dev
+  #   container_name: onboarding-web
+  #   environment:
+  #     NEXT_PUBLIC_API_URL: "http://localhost:8080"
+  #   ports:
+  #     - "3000:3000"
+  #   depends_on:
+  #     - api
+  #   volumes:
+  #     - ../onboarding-frontend:/app
+
+volumes:
+  db_data:
