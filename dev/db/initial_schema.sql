@@ -1,0 +1,118 @@
+-- Needed for gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE IF NOT EXISTS client (
+    client_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS app_user (
+    user_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    email text NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS onboarding_template (
+    template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    version int NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (name, version)
+);
+
+CREATE TABLE IF NOT EXISTS phase_template (
+    phase_template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    template_id uuid NOT NULL REFERENCES onboarding_template (template_id) ON DELETE CASCADE,
+    phase_order int NOT NULL,
+    name text NOT NULL,
+    UNIQUE (template_id, phase_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_phase_template_template ON phase_template (template_id);
+
+CREATE TABLE IF NOT EXISTS step_template (
+    step_template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    phase_template_id uuid NOT NULL REFERENCES phase_template (phase_template_id) ON DELETE CASCADE,
+    step_order int NOT NULL,
+    name text NOT NULL,
+    is_mandatory boolean NOT NULL DEFAULT true,
+    requires_approval boolean NOT NULL DEFAULT false,
+    requires_attachment boolean NOT NULL DEFAULT false,
+    UNIQUE (phase_template_id, step_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_template_phase_template ON step_template (phase_template_id);
+
+CREATE TABLE IF NOT EXISTS onboarding_instance (
+    instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    client_id uuid NOT NULL REFERENCES client (client_id) ON DELETE RESTRICT,
+    template_id uuid NOT NULL REFERENCES onboarding_template (template_id) ON DELETE RESTRICT,
+    status text NOT NULL,
+    start_date timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT onboarding_instance_status_chk CHECK (
+        status IN (
+            'active',
+            'not_started',
+            'completed',
+            'cancelled'
+        )
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_onboarding_instance_client ON onboarding_instance (client_id);
+
+CREATE INDEX IF NOT EXISTS idx_onboarding_instance_template ON onboarding_instance (template_id);
+
+CREATE TABLE IF NOT EXISTS phase_instance (
+    phase_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    instance_id uuid NOT NULL REFERENCES onboarding_instance (instance_id) ON DELETE CASCADE,
+    phase_template_id uuid NOT NULL REFERENCES phase_template (phase_template_id) ON DELETE RESTRICT,
+    status text NOT NULL,
+    CONSTRAINT phase_instance_status_chk CHECK (
+        status IN (
+            'not_started',
+            'in_progress',
+            'completed',
+            'blocked'
+        )
+    ),
+    UNIQUE (
+        instance_id,
+        phase_template_id
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_phase_instance_instance ON phase_instance (instance_id);
+
+CREATE INDEX IF NOT EXISTS idx_phase_instance_template ON phase_instance (phase_template_id);
+
+CREATE TABLE IF NOT EXISTS step_instance (
+    step_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    phase_instance_id uuid NOT NULL REFERENCES phase_instance (phase_instance_id) ON DELETE CASCADE,
+    step_template_id uuid NOT NULL REFERENCES step_template (step_template_id) ON DELETE RESTRICT,
+    status text NOT NULL,
+    responsibility text NOT NULL,
+    owner_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    opened_at timestamptz NOT NULL DEFAULT now(),
+    closed_at timestamptz NULL,
+    CONSTRAINT step_instance_status_chk CHECK (
+        status IN (
+            'not_started',
+            'in_progress',
+            'completed',
+            'skipped',
+            'blocked'
+        )
+    ),
+    UNIQUE (
+        phase_instance_id,
+        step_template_id
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_instance_phase ON step_instance (phase_instance_id);
+
+CREATE INDEX IF NOT EXISTS idx_step_instance_template ON step_instance (step_template_id);
+
+CREATE INDEX IF NOT EXISTS idx_step_instance_owner ON step_instance (owner_user_id);
