@@ -116,3 +116,9 @@ CREATE INDEX IF NOT EXISTS idx_step_instance_phase ON step_instance (phase_insta
 CREATE INDEX IF NOT EXISTS idx_step_instance_template ON step_instance (step_template_id);
 
 CREATE INDEX IF NOT EXISTS idx_step_instance_owner ON step_instance (owner_user_id);
+
+CREATE INDEX idx_onboarding_instance_status ON onboarding_instance(status);
+
+CREATE INDEX idx_phase_instance_status ON phase_instance(status);
+
+CREATE INDEX idx_step_instance_status ON step_instance(status);
