@@ -1,53 +1,84 @@
 package main
 
 import (
-	"database/sql"
+	"context"
 	"log"
 	"net/http"
 	"time"
 
 	"onboarding-backend/internal/config"
+	"onboarding-backend/internal/data_access"
+	"onboarding-backend/internal/handlers"
+	"onboarding-backend/internal/services"
 
-	_ "github.com/lib/pq"
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
+	// Load env config (PORT, DATABASE_URL)
 	cfg := config.Load()
 
-	db, err := sql.Open("postgres", cfg.DatabaseURL)
+	// Create DB pool
+	ctx := context.Background()
+	dbPool, err := config.NewDBPool(ctx)
 	if err != nil {
-		log.Fatal("failed to open database:", err)
+		log.Fatal(err)
 	}
-	defer db.Close()
+	defer dbPool.Close()
 
 	// Small retry loop so first boot is smooth when DB is still starting.
 	for i := 1; i <= 10; i++ {
-		if err := db.Ping(); err == nil {
+		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err := dbPool.Ping(pingCtx)
+		cancel()
+
+		if err == nil {
 			log.Println("database connection: ok")
 			break
-		} else {
-			log.Printf("database ping failed (attempt %d/10): %v", i, err)
-			time.Sleep(2 * time.Second)
-			if i == 10 {
-				log.Fatal("database not reachable after retries")
-			}
+		}
+
+		log.Printf("database ping failed (attempt %d/10): %v", i, err)
+		time.Sleep(2 * time.Second)
+
+		if i == 10 {
+			log.Fatal("database not reachable after retries")
 		}
 	}
 
+	// Wire stores/services (even if you haven't hooked handlers/routes yet)
+	userStore := data_access.NewUserStore(dbPool)
+	clientStore := data_access.NewClientStore(dbPool)
+	clientSvc := services.NewClientService(userStore, clientStore)
+	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
+
+	// Gin
 	r := gin.Default()
 
+	// TEMP DEV AUTH (until real auth exists)
+	r.Use(func(c *gin.Context) {
+		userID := c.GetHeader("X-User-Id")
+		if userID != "" {
+			c.Set("user_id", userID)
+		}
+		c.Next()
+	})
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
 	r.GET("/db-check", func(c *gin.Context) {
-		if err := db.Ping(); err != nil {
+		pingCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := dbPool.Ping(pingCtx); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"db": "down", "error": err.Error()})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"db": "up"})
 	})
-
-	r.Run(":" + cfg.Port)
+	r.POST("/clients", clientHTTP.CreateClient)
+	log.Printf("listening on :%s", cfg.Port)
+	if err := r.Run(":" + cfg.Port); err != nil {
+		log.Fatal(err)
+	}
 }

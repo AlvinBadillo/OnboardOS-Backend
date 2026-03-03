@@ -1,17 +1,77 @@
 -- Needed for gen_random_uuid()
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-CREATE TABLE IF NOT EXISTS client (
-    client_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    name text NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
-);
+CREATE EXTENSION IF NOT EXISTS citext;
 
 CREATE TABLE IF NOT EXISTS app_user (
     user_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
     email text NOT NULL UNIQUE
 );
+
+CREATE TABLE IF NOT EXISTS client (
+    client_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    business_email citext NOT NULL,
+    primary_contact_name text NOT NULL,
+    primary_contact_email citext NOT NULL,
+    phone_number text NOT NULL,
+    country_region text NOT NULL,
+    secondary_contact_name text NULL,
+    secondary_contact_email citext NULL,
+    time_zone text NULL,
+    billing_address text NULL,
+    notes text NULL,
+    status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active')),
+    created_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT client_name_not_blank CHECK (length(trim(name)) > 0),
+    CONSTRAINT client_phone_not_blank CHECK (
+        length(trim(phone_number)) > 0
+    ),
+    CONSTRAINT client_country_not_blank CHECK (
+        length(trim(country_region)) > 0
+    )
+);
+
+-- Uniqueness + duplicate detection
+CREATE UNIQUE INDEX IF NOT EXISTS uq_client_name_ci ON client (lower(name));
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_client_business_email ON client (business_email);
+
+CREATE TABLE IF NOT EXISTS role (
+    role_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    name text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT role_name_chk CHECK (
+        name IN (
+            'admin',
+            'account_manager',
+            'onboarding_manager',
+            'viewer'
+        )
+    )
+);
+
+INSERT INTO
+    role (name)
+VALUES ('admin'),
+    ('account_manager'),
+    ('onboarding_manager'),
+    ('viewer') ON CONFLICT (name) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS user_role (
+    user_id uuid NOT NULL REFERENCES app_user (user_id) ON DELETE CASCADE,
+    role_id uuid NOT NULL REFERENCES role (role_id) ON DELETE RESTRICT,
+    assigned_at timestamptz NOT NULL DEFAULT now(),
+    assigned_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    PRIMARY KEY (user_id, role_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_role_user_id ON user_role (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_user_role_role_id ON user_role (role_id);
 
 CREATE TABLE IF NOT EXISTS onboarding_template (
     template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -117,8 +177,8 @@ CREATE INDEX IF NOT EXISTS idx_step_instance_template ON step_instance (step_tem
 
 CREATE INDEX IF NOT EXISTS idx_step_instance_owner ON step_instance (owner_user_id);
 
-CREATE INDEX idx_onboarding_instance_status ON onboarding_instance(status);
+CREATE INDEX idx_onboarding_instance_status ON onboarding_instance (status);
 
-CREATE INDEX idx_phase_instance_status ON phase_instance(status);
+CREATE INDEX idx_phase_instance_status ON phase_instance (status);
 
-CREATE INDEX idx_step_instance_status ON step_instance(status);
+CREATE INDEX idx_step_instance_status ON step_instance (status);
