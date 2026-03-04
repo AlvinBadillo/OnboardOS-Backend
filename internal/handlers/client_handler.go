@@ -1,18 +1,22 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
-	"regexp"
-	"strings"
-
 	"onboarding-backend/internal/models"
 	"onboarding-backend/internal/services"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
+type ClientCreator interface {
+	CreateClient(ctx context.Context, actorUserID string, in services.CreateClientInput) (services.CreateClientResult, error)
+}
+
 type ClientHTTP struct {
-	Svc *services.ClientService
+	Svc ClientCreator
 }
 
 type CreateClientRequest struct {

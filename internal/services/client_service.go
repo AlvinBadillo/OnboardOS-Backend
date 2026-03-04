@@ -7,12 +7,21 @@ import (
 	"onboarding-backend/internal/models"
 )
 
-type ClientService struct {
-	Users   *data_access.UserStore
-	Clients *data_access.ClientStore
+type UserAuthorizer interface {
+	CanCreateClient(ctx context.Context, userID string) (bool, error)
 }
 
-func NewClientService(users *data_access.UserStore, clients *data_access.ClientStore) *ClientService {
+type ClientRepository interface {
+	FindPotentialDuplicates(ctx context.Context, name string, businessEmail string) ([]data_access.DuplicateMatch, error)
+	CreateClient(ctx context.Context, p data_access.CreateClientParams) (data_access.CreatedClient, error)
+}
+
+type ClientService struct {
+	Users   UserAuthorizer
+	Clients ClientRepository
+}
+
+func NewClientService(users UserAuthorizer, clients ClientRepository) *ClientService {
 	return &ClientService{Users: users, Clients: clients}
 }
 

@@ -1,0 +1,138 @@
+package handlers
+
+import (
+	"net/http"
+	"testing"
+
+	"onboarding-backend/internal/data_access"
+	"onboarding-backend/internal/models"
+	"onboarding-backend/internal/services"
+	"onboarding-backend/testing/testkit"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+func setupClientRouter(h *ClientHTTP, withUser bool) *gin.Engine {
+	r := testkit.NewTestRouter()
+
+	group := r.Group("/")
+	if withUser {
+		group.Use(testkit.AttachUser("user-123"))
+	}
+	group.POST("/clients", h.CreateClient)
+
+	return r
+}
+
+func TestCreateClient_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+
+	r := setupClientRouter(h, false) // no middleware setting user_id
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":                  "Acme",
+		"business_email":        "biz@acme.com",
+		"primary_contact_name":  "Jane",
+		"primary_contact_email": "jane@acme.com",
+		"phone_number":          "+1 787 555 1234",
+		"country_region":        "PR",
+		"confirm_duplicate":     true,
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/clients", body)
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestCreateClient_BadRequest_InvalidBusinessEmail(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+
+	r := setupClientRouter(h, true)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":                  "Acme",
+		"business_email":        "not-an-email",
+		"primary_contact_name":  "Jane",
+		"primary_contact_email": "jane@acme.com",
+		"phone_number":          "+1 787 555 1234",
+		"country_region":        "PR",
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/clients", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+
+	// Service should never be called if validation fails
+	mockSvc.AssertNotCalled(t, "CreateClient")
+}
+
+func TestCreateClient_Conflict_DuplicateNeedsConfirm(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	// Arrange: service returns warnings + ErrDuplicateNeedsConfirm
+	mockSvc.
+		On("CreateClient", mock.Anything, "user-123", mock.AnythingOfType("services.CreateClientInput")).
+		Return(services.CreateClientResult{
+			Warnings: []data_access.DuplicateMatch{
+				// You can fill realistic fields later; we only need it to marshal.
+			},
+		}, models.ErrDuplicateNeedsConfirm)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":                  "Acme",
+		"business_email":        "biz@acme.com",
+		"primary_contact_name":  "Jane",
+		"primary_contact_email": "jane@acme.com",
+		"phone_number":          "+1 787 555 1234",
+		"country_region":        "PR",
+		"confirm_duplicate":     false,
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/clients", body)
+	require.Equal(t, http.StatusConflict, w.Code)
+
+	// Assert response has the expected flags
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "potential duplicate detected", resp["error"])
+	require.Equal(t, true, resp["requires_confirmation"])
+	require.NotNil(t, resp["matches"])
+}
+
+func TestCreateClient_Created_201(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	created := data_access.CreatedClient{
+		ClientID: "client-001",
+		Name:     "Acme",
+		Status:   "draft",
+		// CreatedAt can be omitted if your CreatedClient type has it; marshal will handle zero-time too.
+	}
+
+	mockSvc.
+		On("CreateClient", mock.Anything, "user-123", mock.AnythingOfType("services.CreateClientInput")).
+		Return(services.CreateClientResult{Client: created}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":                  "Acme",
+		"business_email":        "biz@acme.com",
+		"primary_contact_name":  "Jane",
+		"primary_contact_email": "jane@acme.com",
+		"phone_number":          "+1 787 555 1234",
+		"country_region":        "PR",
+		"confirm_duplicate":     true,
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/clients", body)
+	require.Equal(t, http.StatusCreated, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "client-001", resp["client_id"])
+	require.Equal(t, "Acme", resp["name"])
+	require.Equal(t, "draft", resp["status"])
+}
