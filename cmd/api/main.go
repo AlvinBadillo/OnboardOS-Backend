@@ -49,10 +49,13 @@ func main() {
 	userStore := data_access.NewUserStore(dbPool)
 	clientStore := data_access.NewClientStore(dbPool)
 	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
+	phaseTemplateStore := data_access.NewPhaseTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
 	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore, onboardingTemplateStore)
+	phaseTemplateSvc := services.NewPhaseTemplateService(phaseTemplateStore, phaseTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
+	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
 
 	// Gin
 	r := gin.Default()
@@ -81,6 +84,7 @@ func main() {
 	})
 	r.POST("/clients", clientHTTP.CreateClient)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
+	r.POST("/onboarding-templates/:template_id/phases", phaseTemplateHTTP.AddPhaseToOnboardingTemplate)
 	log.Printf("listening on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)

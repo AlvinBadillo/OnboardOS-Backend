@@ -25,3 +25,12 @@ func (m *MockOnboardingTemplateCreator) CreateOnboardingTemplate(ctx context.Con
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.CreateOnboardingTemplateResult), args.Error(1)
 }
+
+type MockPhaseTemplateCreator struct {
+	mock.Mock
+}
+
+func (m *MockPhaseTemplateCreator) AddPhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in services.AddPhaseToOnboardingTemplateInput) (services.AddPhaseToOnboardingTemplateResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.AddPhaseToOnboardingTemplateResult), args.Error(1)
+}

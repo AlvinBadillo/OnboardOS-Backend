@@ -54,3 +54,21 @@ func (m *MockOnboardingTemplateRepository) CreateOnboardingTemplate(ctx context.
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
 }
+
+type MockPhaseTemplateAuthorizer struct {
+	mock.Mock
+}
+
+func (m *MockPhaseTemplateAuthorizer) CanManagePhaseTemplates(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+type MockPhaseTemplateRepository struct {
+	mock.Mock
+}
+
+func (m *MockPhaseTemplateRepository) AddPhaseToOnboardingTemplate(ctx context.Context, p data_access.AddPhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplatePhase), args.Error(1)
+}
