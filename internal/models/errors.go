@@ -1,0 +1,11 @@
+package models
+
+import "errors"
+
+var (
+	ErrForbidden             = errors.New("forbidden")
+	ErrDuplicateNeedsConfirm = errors.New("duplicate needs confirmation")
+	ErrConflict              = errors.New("conflict")
+	ErrNotFound              = errors.New("not found")
+	ErrValidation            = errors.New("validation")
+)

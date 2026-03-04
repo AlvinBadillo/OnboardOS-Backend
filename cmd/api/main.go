@@ -1,0 +1,88 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"time"
+
+	"onboarding-backend/internal/config"
+	"onboarding-backend/internal/data_access"
+	"onboarding-backend/internal/handlers"
+	"onboarding-backend/internal/services"
+
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	// Load env config (PORT, DATABASE_URL)
+	cfg := config.Load()
+
+	// Create DB pool
+	ctx := context.Background()
+	dbPool, err := config.NewDBPool(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer dbPool.Close()
+
+	// Small retry loop so first boot is smooth when DB is still starting.
+	for i := 1; i <= 10; i++ {
+		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err := dbPool.Ping(pingCtx)
+		cancel()
+
+		if err == nil {
+			log.Println("database connection: ok")
+			break
+		}
+
+		log.Printf("database ping failed (attempt %d/10): %v", i, err)
+		time.Sleep(2 * time.Second)
+
+		if i == 10 {
+			log.Fatal("database not reachable after retries")
+		}
+	}
+
+	// Wire stores/services (even if you haven't hooked handlers/routes yet)
+	userStore := data_access.NewUserStore(dbPool)
+	clientStore := data_access.NewClientStore(dbPool)
+	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
+	clientSvc := services.NewClientService(userStore, clientStore)
+	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore)
+	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
+	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
+
+	// Gin
+	r := gin.Default()
+
+	// TEMP DEV AUTH (until real auth exists)
+	r.Use(func(c *gin.Context) {
+		userID := c.GetHeader("X-User-Id")
+		if userID != "" {
+			c.Set("user_id", userID)
+		}
+		c.Next()
+	})
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+
+	r.GET("/db-check", func(c *gin.Context) {
+		pingCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := dbPool.Ping(pingCtx); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"db": "down", "error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"db": "up"})
+	})
+	r.POST("/clients", clientHTTP.CreateClient)
+	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
+	log.Printf("listening on :%s", cfg.Port)
+	if err := r.Run(":" + cfg.Port); err != nil {
+		log.Fatal(err)
+	}
+}

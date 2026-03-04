@@ -1,0 +1,117 @@
+package handlers
+
+import (
+	"context"
+	"net/http"
+	"onboarding-backend/internal/models"
+	"onboarding-backend/internal/services"
+	"regexp"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+type ClientCreator interface {
+	CreateClient(ctx context.Context, actorUserID string, in services.CreateClientInput) (services.CreateClientResult, error)
+}
+
+type ClientHTTP struct {
+	Svc ClientCreator
+}
+
+type CreateClientRequest struct {
+	Name                string `json:"name" binding:"required"`
+	BusinessEmail       string `json:"business_email" binding:"required"`
+	PrimaryContactName  string `json:"primary_contact_name" binding:"required"`
+	PrimaryContactEmail string `json:"primary_contact_email" binding:"required"`
+	PhoneNumber         string `json:"phone_number" binding:"required"`
+	CountryRegion       string `json:"country_region" binding:"required"`
+
+	SecondaryContactName  *string `json:"secondary_contact_name"`
+	SecondaryContactEmail *string `json:"secondary_contact_email"`
+	TimeZone              *string `json:"time_zone"`
+	BillingAddress        *string `json:"billing_address"`
+	Notes                 *string `json:"notes"`
+
+	Status           *string `json:"status"`
+	ConfirmDuplicate bool    `json:"confirm_duplicate"`
+}
+
+var emailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+var phoneRe = regexp.MustCompile(`^\+?[0-9][0-9 \-\(\)]{6,}$`)
+
+func (h *ClientHTTP) CreateClient(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var req CreateClientRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if !emailRe.MatchString(strings.TrimSpace(req.BusinessEmail)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid business_email"})
+		return
+	}
+	if !emailRe.MatchString(strings.TrimSpace(req.PrimaryContactEmail)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid primary_contact_email"})
+		return
+	}
+	if req.SecondaryContactEmail != nil && strings.TrimSpace(*req.SecondaryContactEmail) != "" &&
+		!emailRe.MatchString(strings.TrimSpace(*req.SecondaryContactEmail)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid secondary_contact_email"})
+		return
+	}
+	if !phoneRe.MatchString(strings.TrimSpace(req.PhoneNumber)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phone_number"})
+		return
+	}
+
+	status := "draft"
+	if req.Status != nil && (*req.Status == "draft" || *req.Status == "active") {
+		status = *req.Status
+	}
+
+	out, err := h.Svc.CreateClient(c.Request.Context(), actorUserID, services.CreateClientInput{
+		Name:                  req.Name,
+		BusinessEmail:         req.BusinessEmail,
+		PrimaryContactName:    req.PrimaryContactName,
+		PrimaryContactEmail:   req.PrimaryContactEmail,
+		PhoneNumber:           req.PhoneNumber,
+		CountryRegion:         req.CountryRegion,
+		SecondaryContactName:  req.SecondaryContactName,
+		SecondaryContactEmail: req.SecondaryContactEmail,
+		TimeZone:              req.TimeZone,
+		BillingAddress:        req.BillingAddress,
+		Notes:                 req.Notes,
+		Status:                status,
+		ConfirmDuplicate:      req.ConfirmDuplicate,
+	})
+
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrDuplicateNeedsConfirm:
+			c.JSON(http.StatusConflict, gin.H{
+				"error":                 "potential duplicate detected",
+				"requires_confirmation": true,
+				"matches":               out.Warnings,
+			})
+			return
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "client already exists"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create client"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusCreated, out.Client)
+}
