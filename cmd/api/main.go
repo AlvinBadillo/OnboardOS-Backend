@@ -50,7 +50,7 @@ func main() {
 	clientStore := data_access.NewClientStore(dbPool)
 	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
-	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore)
+	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore, onboardingTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
 

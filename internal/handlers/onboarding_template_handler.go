@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -10,8 +11,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type OnboardingTemplateCreator interface {
+	CreateOnboardingTemplate(ctx context.Context, actorUserID string, in services.CreateOnboardingTemplateInput) (services.CreateOnboardingTemplateResult, error)
+}
+
 type OnboardingTemplateHTTP struct {
-	Svc *services.OnboardingTemplateService
+	Svc OnboardingTemplateCreator
 }
 
 type CreateOnboardingTemplateTaskRequest struct {
