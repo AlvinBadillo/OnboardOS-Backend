@@ -158,6 +158,44 @@ Local development infrastructure orchestration
 
 ---
 
+## Running Tests 
+
+Start containers using:
+
+```
+docker compose up
+```
+
+If you want to run all tests:
+
+```
+docker compose exec api go test./... -count=1 -v
+```
+
+./... runs all tests in every package
+-v shows verbose output and
+-count=1 disables caching
+
+If you want to run tests for a specific package:
+
+```
+docker compose exec api go test <package path> -v
+```
+
+If you want to run a single test:
+
+```
+docker compose exec api go test -run <Test Function Name> <Path to package where test is located> -v
+```
+To run tests with race condition detection:
+
+```
+docker compose exec api go test -race ./...
+```
+Used for detecting concurrency issues
+
+---
+
 ## Quick Start
 
 1. Copy environment file:
@@ -172,3 +210,4 @@ docker compose up --build
 ```
 curl http://localhost:8080/health
 ```
+
