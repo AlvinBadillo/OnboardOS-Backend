@@ -48,8 +48,11 @@ func main() {
 	// Wire stores/services (even if you haven't hooked handlers/routes yet)
 	userStore := data_access.NewUserStore(dbPool)
 	clientStore := data_access.NewClientStore(dbPool)
+	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
+	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
+	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
 
 	// Gin
 	r := gin.Default()
@@ -77,6 +80,7 @@ func main() {
 		c.JSON(http.StatusOK, gin.H{"db": "up"})
 	})
 	r.POST("/clients", clientHTTP.CreateClient)
+	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
 	log.Printf("listening on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)

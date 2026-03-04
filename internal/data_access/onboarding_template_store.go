@@ -1,0 +1,155 @@
+package data_access
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"onboarding-backend/internal/models"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type OnboardingTemplateStore struct {
+	DB *pgxpool.Pool
+}
+
+func NewOnboardingTemplateStore(db *pgxpool.Pool) *OnboardingTemplateStore {
+	return &OnboardingTemplateStore{DB: db}
+}
+
+type CreateOnboardingTemplateTaskParams struct {
+	Name               string
+	IsMandatory        bool
+	RequiresApproval   bool
+	RequiresAttachment bool
+}
+
+type CreateOnboardingTemplatePhaseParams struct {
+	Name  string
+	Tasks []CreateOnboardingTemplateTaskParams
+}
+
+type CreateOnboardingTemplateParams struct {
+	Name    string
+	Version int
+	Phases  []CreateOnboardingTemplatePhaseParams
+}
+
+func (s *OnboardingTemplateStore) CanManageOnboardingTemplates(ctx context.Context, userID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = $1
+    AND r.name IN ('admin','onboarding_manager')
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, userID).Scan(&ok); err != nil {
+		return false, fmt.Errorf("onboarding template role check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *OnboardingTemplateStore) ExistsOnboardingTemplateNameCI(ctx context.Context, name string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM onboarding_template
+  WHERE lower(name) = lower($1)
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(name)).Scan(&ok); err != nil {
+		return false, fmt.Errorf("onboarding template name exists check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *OnboardingTemplateStore) CreateOnboardingTemplate(ctx context.Context, p CreateOnboardingTemplateParams) (models.OnboardingTemplate, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const insertOnboardingTemplateQ = `
+INSERT INTO onboarding_template (name, version)
+VALUES ($1, $2)
+RETURNING template_id::text, name, version, created_at;
+`
+
+	var out models.OnboardingTemplate
+	if err := tx.QueryRow(ctx, insertOnboardingTemplateQ, p.Name, p.Version).Scan(&out.TemplateID, &out.Name, &out.Version, &out.CreatedAt); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
+			return models.OnboardingTemplate{}, models.ErrConflict
+		}
+		return models.OnboardingTemplate{}, fmt.Errorf("insert onboarding template: %w", err)
+	}
+
+	const insertPhaseTemplateQ = `
+INSERT INTO phase_template (template_id, phase_order, name)
+VALUES ($1::uuid, $2, $3)
+RETURNING phase_template_id::text, phase_order, name;
+`
+
+	const insertStepTemplateQ = `
+INSERT INTO step_template (
+  phase_template_id, step_order, name,
+  is_mandatory, requires_approval, requires_attachment
+)
+VALUES ($1::uuid, $2, $3, $4, $5, $6)
+RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
+`
+
+	out.Phases = make([]models.OnboardingTemplatePhase, 0, len(p.Phases))
+	for i, phase := range p.Phases {
+		phaseOrder := i + 1
+		var createdPhase models.OnboardingTemplatePhase
+		if err := tx.QueryRow(ctx, insertPhaseTemplateQ, out.TemplateID, phaseOrder, phase.Name).Scan(
+			&createdPhase.PhaseTemplateID,
+			&createdPhase.PhaseOrder,
+			&createdPhase.Name,
+		); err != nil {
+			return models.OnboardingTemplate{}, fmt.Errorf("insert phase template: %w", err)
+		}
+
+		createdPhase.Tasks = make([]models.OnboardingTemplateStep, 0, len(phase.Tasks))
+		for j, task := range phase.Tasks {
+			stepOrder := j + 1
+			var createdStep models.OnboardingTemplateStep
+			if err := tx.QueryRow(
+				ctx,
+				insertStepTemplateQ,
+				createdPhase.PhaseTemplateID,
+				stepOrder,
+				task.Name,
+				task.IsMandatory,
+				task.RequiresApproval,
+				task.RequiresAttachment,
+			).Scan(
+				&createdStep.StepTemplateID,
+				&createdStep.StepOrder,
+				&createdStep.Name,
+				&createdStep.IsMandatory,
+				&createdStep.RequiresApproval,
+				&createdStep.RequiresAttachment,
+			); err != nil {
+				return models.OnboardingTemplate{}, fmt.Errorf("insert step template: %w", err)
+			}
+			createdPhase.Tasks = append(createdPhase.Tasks, createdStep)
+		}
+
+		out.Phases = append(out.Phases, createdPhase)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("commit tx: %w", err)
+	}
+
+	return out, nil
+}

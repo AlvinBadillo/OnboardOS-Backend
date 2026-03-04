@@ -7,4 +7,5 @@ var (
 	ErrDuplicateNeedsConfirm = errors.New("duplicate needs confirmation")
 	ErrConflict              = errors.New("conflict")
 	ErrNotFound              = errors.New("not found")
+	ErrValidation            = errors.New("validation")
 )
