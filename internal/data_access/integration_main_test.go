@@ -15,6 +15,14 @@ var integrationHarness *integrationtest.PostgresHarness
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
+	keepDB := os.Getenv("KEEP_TEST_DB") == "1"
+
+	// Prevent Testcontainers' reaper from auto-removing the container when debugging.
+	if keepDB {
+		if err := os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true"); err != nil {
+			log.Printf("set TESTCONTAINERS_RYUK_DISABLED: %v", err)
+		}
+	}
 
 	h, err := integrationtest.StartPostgres(ctx)
 	if err != nil {
@@ -25,8 +33,18 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 
-	if err := integrationHarness.Close(context.Background()); err != nil {
-		log.Printf("close integration postgres: %v", err)
+	if keepDB {
+		host, port, dbName, user, pass, err := integrationHarness.ConnectionDetails(ctx)
+		if err != nil {
+			log.Printf("resolve kept test db connection details: %v", err)
+		} else {
+			log.Printf("KEEP_TEST_DB=1 set. Integration Postgres left running for inspection.")
+			log.Printf("DataGrip connection -> host=%s port=%s db=%s user=%s password=%s", host, port, dbName, user, pass)
+		}
+	} else {
+		if err := integrationHarness.Close(context.Background()); err != nil {
+			log.Printf("close integration postgres: %v", err)
+		}
 	}
 
 	os.Exit(code)

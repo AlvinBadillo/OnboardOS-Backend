@@ -202,6 +202,15 @@ docker compose exec api go test -tags=integration ./internal/data_access -count=
 
 This runs DB-backed tests that create an isolated Postgres container and apply `dev/db/initial_schema.sql`.
 
+Keep test DB alive for inspection (DataGrip):
+
+```
+docker compose exec -e KEEP_TEST_DB=1 api go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+When `KEEP_TEST_DB=1` is set, the test logs print host/port/db/user/password and do not terminate the test Postgres container.
+The integration test runner also disables the Testcontainers reaper in this mode so the container remains available after test exit.
+
 ---
 
 ## Quick Start
