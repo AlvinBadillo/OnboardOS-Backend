@@ -109,6 +109,20 @@ func (h *PostgresHarness) Close(ctx context.Context) error {
 	return h.Container.Terminate(ctx)
 }
 
+func (h *PostgresHarness) ConnectionDetails(ctx context.Context) (host string, port string, database string, user string, password string, err error) {
+	host, err = h.Container.Host(ctx)
+	if err != nil {
+		return "", "", "", "", "", fmt.Errorf("resolve container host: %w", err)
+	}
+
+	mappedPort, err := h.Container.MappedPort(ctx, "5432/tcp")
+	if err != nil {
+		return "", "", "", "", "", fmt.Errorf("resolve container port: %w", err)
+	}
+
+	return host, mappedPort.Port(), testDBName, testDBUser, testDBPass, nil
+}
+
 func applyInitialSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	schemaPath, err := resolveSchemaPath()
 	if err != nil {
