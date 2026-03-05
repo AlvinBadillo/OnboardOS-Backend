@@ -57,6 +57,15 @@ func main() {
 	stepTemplateSvc := services.NewStepTemplateService(stepTemplateStore, stepTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
+	instanceStore := data_access.NewOnboardingInstanceStore(dbPool)
+	instanceSvc := services.NewOnboardingInstanceService(instanceStore)
+	instanceHTTP := &handlers.OnboardingInstanceHTTP{Svc: instanceSvc}
+	phaseInstanceStore := data_access.NewPhaseInstanceStore(dbPool)
+	phaseInstanceSvc := services.NewPhaseInstanceService(phaseInstanceStore)
+	phaseInstanceHTTP := &handlers.PhaseInstanceHTTP{Svc: phaseInstanceSvc}
+	stepInstanceStore := data_access.NewStepInstanceStore(dbPool)
+	stepInstanceSvc := services.NewStepInstanceService(stepInstanceStore)
+	stepInstanceHTTP := &handlers.StepInstanceHTTP{Svc: stepInstanceSvc}
 	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
 	stepTemplateHTTP := &handlers.StepTemplateHTTP{Svc: stepTemplateSvc}
 
@@ -89,6 +98,10 @@ func main() {
 	r.GET("/clients", clientHTTP.ListClients)
 	r.GET("/clients/:client_id", clientHTTP.GetClientByID)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
+	r.POST("/onboarding-instances", instanceHTTP.CreateOnboardingInstance)
+	r.POST("/phase-instances", phaseInstanceHTTP.CreatePhaseInstance)
+	r.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
+
 	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
 	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
 	r.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)

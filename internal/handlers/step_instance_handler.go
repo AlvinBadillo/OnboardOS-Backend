@@ -1,0 +1,85 @@
+package handlers
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"strings"
+
+	"onboarding-backend/internal/models"
+	"onboarding-backend/internal/services"
+
+	"github.com/gin-gonic/gin"
+)
+
+type StepInstanceCreator interface {
+	CreateStepInstance(ctx context.Context, actorUserID string, in services.CreateStepInstanceInput) (services.CreateStepInstanceResult, error)
+}
+
+type StepInstanceHTTP struct {
+	Svc StepInstanceCreator
+}
+
+type CreateStepInstanceRequest struct {
+	PhaseInstanceID string  `json:"phase_instance_id" binding:"required"`
+	StepTemplateID  string  `json:"step_template_id" binding:"required"`
+	Status          *string `json:"status"`
+	Responsibility  *string `json:"responsibility"`
+	OwnerUserID     *string `json:"owner_user_id"`
+}
+
+func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var req CreateStepInstanceRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	status := ""
+	if req.Status != nil {
+		status = strings.ToLower(strings.TrimSpace(*req.Status))
+	}
+
+	responsibility := ""
+	if req.Responsibility != nil {
+		responsibility = strings.ToLower(strings.TrimSpace(*req.Responsibility))
+	}
+
+	var ownerUserID *string
+	if req.OwnerUserID != nil {
+		owner := strings.TrimSpace(*req.OwnerUserID)
+		ownerUserID = &owner
+	}
+
+	out, err := h.Svc.CreateStepInstance(c.Request.Context(), actorUserID, services.CreateStepInstanceInput{
+		PhaseInstanceID: req.PhaseInstanceID,
+		StepTemplateID:  req.StepTemplateID,
+		Status:          status,
+		Responsibility:  responsibility,
+		OwnerUserID:     ownerUserID,
+	})
+	if err != nil {
+		log.Printf("CreateStepInstance error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance payload"})
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "step_instance already exists"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "phase instance or step template not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create step_instance"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, out.StepInstance)
+}

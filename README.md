@@ -169,7 +169,7 @@ docker compose up
 If you want to run all tests:
 
 ```
-docker compose exec api go test./... -count=1 -v
+docker compose exec api go test ./... -count=1 -v
 ```
 
 ./... runs all tests in every package
@@ -194,6 +194,14 @@ docker compose exec api go test -race ./...
 ```
 Used for detecting concurrency issues
 
+Integration tests (real Postgres container via Testcontainers):
+
+```
+docker compose exec api go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+This runs DB-backed tests that create an isolated Postgres container and apply `dev/db/initial_schema.sql`.
+
 ---
 
 ## Quick Start
@@ -210,4 +218,3 @@ docker compose up --build
 ```
 curl http://localhost:8080/health
 ```
-
