@@ -50,12 +50,15 @@ func main() {
 	clientStore := data_access.NewClientStore(dbPool)
 	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
 	phaseTemplateStore := data_access.NewPhaseTemplateStore(dbPool)
+	stepTemplateStore := data_access.NewStepTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
 	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore, onboardingTemplateStore)
 	phaseTemplateSvc := services.NewPhaseTemplateService(phaseTemplateStore, phaseTemplateStore)
+	stepTemplateSvc := services.NewStepTemplateService(stepTemplateStore, stepTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
 	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
+	stepTemplateHTTP := &handlers.StepTemplateHTTP{Svc: stepTemplateSvc}
 
 	// Gin
 	r := gin.Default()
@@ -84,7 +87,12 @@ func main() {
 	})
 	r.POST("/clients", clientHTTP.CreateClient)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
+	r.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)
 	r.POST("/onboarding-templates/:template_id/phases", phaseTemplateHTTP.AddPhaseToOnboardingTemplate)
+	r.POST("/onboarding-templates/:template_id/phases/reuse", phaseTemplateHTTP.ReusePhaseToOnboardingTemplate)
+	r.GET("/step-templates", stepTemplateHTTP.ListStepTemplates)
+	r.POST("/phase-templates/:phase_template_id/steps", stepTemplateHTTP.AddStepToPhaseTemplate)
+	r.POST("/phase-templates/:phase_template_id/steps/reuse", stepTemplateHTTP.ReuseStepToPhaseTemplate)
 	log.Printf("listening on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)

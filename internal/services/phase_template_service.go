@@ -14,6 +14,8 @@ type PhaseTemplateAuthorizer interface {
 
 type PhaseTemplateRepository interface {
 	AddPhaseToOnboardingTemplate(ctx context.Context, p data_access.AddPhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error)
+	ReusePhaseToOnboardingTemplate(ctx context.Context, p data_access.ReusePhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error)
+	ListPhaseTemplates(ctx context.Context) ([]models.PhaseTemplateCatalogItem, error)
 }
 
 type PhaseTemplateService struct {
@@ -34,6 +36,20 @@ type AddPhaseToOnboardingTemplateInput struct {
 
 type AddPhaseToOnboardingTemplateResult struct {
 	Phase models.OnboardingTemplatePhase
+}
+
+type ReusePhaseToOnboardingTemplateInput struct {
+	TemplateID            string
+	SourcePhaseTemplateID string
+	PhaseOrder            *int
+}
+
+type ReusePhaseToOnboardingTemplateResult struct {
+	Phase models.OnboardingTemplatePhase
+}
+
+type ListPhaseTemplatesResult struct {
+	Phases []models.PhaseTemplateCatalogItem
 }
 
 func (s *PhaseTemplateService) AddPhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in AddPhaseToOnboardingTemplateInput) (AddPhaseToOnboardingTemplateResult, error) {
@@ -82,4 +98,49 @@ func (s *PhaseTemplateService) AddPhaseToOnboardingTemplate(ctx context.Context,
 	}
 
 	return AddPhaseToOnboardingTemplateResult{Phase: added}, nil
+}
+
+func (s *PhaseTemplateService) ReusePhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in ReusePhaseToOnboardingTemplateInput) (ReusePhaseToOnboardingTemplateResult, error) {
+	allowed, err := s.Auth.CanManagePhaseTemplates(ctx, actorUserID)
+	if err != nil {
+		return ReusePhaseToOnboardingTemplateResult{}, err
+	}
+	if !allowed {
+		return ReusePhaseToOnboardingTemplateResult{}, models.ErrForbidden
+	}
+
+	templateID := strings.TrimSpace(in.TemplateID)
+	sourcePhaseID := strings.TrimSpace(in.SourcePhaseTemplateID)
+	if templateID == "" || sourcePhaseID == "" {
+		return ReusePhaseToOnboardingTemplateResult{}, models.ErrValidation
+	}
+	if in.PhaseOrder != nil && *in.PhaseOrder < 1 {
+		return ReusePhaseToOnboardingTemplateResult{}, models.ErrValidation
+	}
+
+	created, err := s.Repo.ReusePhaseToOnboardingTemplate(ctx, data_access.ReusePhaseToOnboardingTemplateParams{
+		TemplateID:            templateID,
+		SourcePhaseTemplateID: sourcePhaseID,
+		PhaseOrder:            in.PhaseOrder,
+	})
+	if err != nil {
+		return ReusePhaseToOnboardingTemplateResult{}, err
+	}
+	return ReusePhaseToOnboardingTemplateResult{Phase: created}, nil
+}
+
+func (s *PhaseTemplateService) ListPhaseTemplates(ctx context.Context, actorUserID string) (ListPhaseTemplatesResult, error) {
+	allowed, err := s.Auth.CanManagePhaseTemplates(ctx, actorUserID)
+	if err != nil {
+		return ListPhaseTemplatesResult{}, err
+	}
+	if !allowed {
+		return ListPhaseTemplatesResult{}, models.ErrForbidden
+	}
+
+	items, err := s.Repo.ListPhaseTemplates(ctx)
+	if err != nil {
+		return ListPhaseTemplatesResult{}, err
+	}
+	return ListPhaseTemplatesResult{Phases: items}, nil
 }

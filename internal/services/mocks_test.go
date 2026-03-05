@@ -72,3 +72,41 @@ func (m *MockPhaseTemplateRepository) AddPhaseToOnboardingTemplate(ctx context.C
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.OnboardingTemplatePhase), args.Error(1)
 }
+
+func (m *MockPhaseTemplateRepository) ReusePhaseToOnboardingTemplate(ctx context.Context, p data_access.ReusePhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplatePhase), args.Error(1)
+}
+
+func (m *MockPhaseTemplateRepository) ListPhaseTemplates(ctx context.Context) ([]models.PhaseTemplateCatalogItem, error) {
+	args := m.Called(ctx)
+	return args.Get(0).([]models.PhaseTemplateCatalogItem), args.Error(1)
+}
+
+type MockStepTemplateAuthorizer struct {
+	mock.Mock
+}
+
+func (m *MockStepTemplateAuthorizer) CanManageStepTemplates(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+type MockStepTemplateRepository struct {
+	mock.Mock
+}
+
+func (m *MockStepTemplateRepository) AddStepToPhaseTemplate(ctx context.Context, p data_access.AddStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplateStep), args.Error(1)
+}
+
+func (m *MockStepTemplateRepository) ReuseStepToPhaseTemplate(ctx context.Context, p data_access.ReuseStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplateStep), args.Error(1)
+}
+
+func (m *MockStepTemplateRepository) ListStepTemplates(ctx context.Context) ([]models.StepTemplateCatalogItem, error) {
+	args := m.Called(ctx)
+	return args.Get(0).([]models.StepTemplateCatalogItem), args.Error(1)
+}

@@ -21,6 +21,8 @@ func setupPhaseTemplateRouter(h *PhaseTemplateHTTP, withUser bool) *gin.Engine {
 		group.Use(testkit.AttachUser("user-123"))
 	}
 	group.POST("/onboarding-templates/:template_id/phases", h.AddPhaseToOnboardingTemplate)
+	group.POST("/onboarding-templates/:template_id/phases/reuse", h.ReusePhaseToOnboardingTemplate)
+	group.GET("/phase-templates", h.ListPhaseTemplates)
 
 	return r
 }
@@ -119,4 +121,55 @@ func TestAddPhaseToOnboardingTemplate_Created_201(t *testing.T) {
 	require.Equal(t, "phase-001", resp["phase_template_id"])
 	require.Equal(t, "New Phase", resp["name"])
 	require.Equal(t, float64(3), resp["phase_order"])
+}
+
+func TestReusePhaseToOnboardingTemplate_Created_201(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+	order := 2
+
+	mockSvc.
+		On(
+			"ReusePhaseToOnboardingTemplate",
+			mock.Anything,
+			"user-123",
+			services.ReusePhaseToOnboardingTemplateInput{
+				TemplateID:            "template-123",
+				SourcePhaseTemplateID: "phase-src-001",
+				PhaseOrder:            &order,
+			},
+		).
+		Return(services.ReusePhaseToOnboardingTemplateResult{
+			Phase: models.OnboardingTemplatePhase{PhaseTemplateID: "phase-002", PhaseOrder: 2, Name: "Copied"},
+		}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"source_phase_template_id": "phase-src-001",
+		"phase_order":              2,
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/onboarding-templates/template-123/phases/reuse", body)
+	require.Equal(t, http.StatusCreated, w.Code)
+}
+
+func TestListPhaseTemplates_OK(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	mockSvc.
+		On("ListPhaseTemplates", mock.Anything, "user-123").
+		Return(services.ListPhaseTemplatesResult{
+			Phases: []models.PhaseTemplateCatalogItem{
+				{PhaseTemplateID: "phase-001", Name: "Kickoff"},
+			},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/phase-templates", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))
+	require.Len(t, resp, 1)
+	require.Equal(t, "phase-001", resp[0]["phase_template_id"])
 }

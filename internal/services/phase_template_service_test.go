@@ -190,3 +190,61 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 		})
 	}
 }
+
+func TestPhaseTemplateService_ReusePhaseToOnboardingTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	order := 2
+
+	auth := new(MockPhaseTemplateAuthorizer)
+	repo := new(MockPhaseTemplateRepository)
+	auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+	repo.On("ReusePhaseToOnboardingTemplate", ctx, data_access.ReusePhaseToOnboardingTemplateParams{
+		TemplateID:            "tmpl-001",
+		SourcePhaseTemplateID: "phase-src-001",
+		PhaseOrder:            &order,
+	}).Return(models.OnboardingTemplatePhase{
+		PhaseTemplateID: "phase-new-001",
+		PhaseOrder:      2,
+		Name:            "Copied Phase",
+	}, nil)
+
+	svc := NewPhaseTemplateService(auth, repo)
+	out, err := svc.ReusePhaseToOnboardingTemplate(ctx, actor, ReusePhaseToOnboardingTemplateInput{
+		TemplateID:            "tmpl-001",
+		SourcePhaseTemplateID: "phase-src-001",
+		PhaseOrder:            &order,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "phase-new-001", out.Phase.PhaseTemplateID)
+	repo.AssertCalled(t, "ReusePhaseToOnboardingTemplate", ctx, data_access.ReusePhaseToOnboardingTemplateParams{
+		TemplateID:            "tmpl-001",
+		SourcePhaseTemplateID: "phase-src-001",
+		PhaseOrder:            &order,
+	})
+}
+
+func TestPhaseTemplateService_ListPhaseTemplates(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockPhaseTemplateAuthorizer)
+	repo := new(MockPhaseTemplateRepository)
+	auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+	repo.On("ListPhaseTemplates", ctx).Return([]models.PhaseTemplateCatalogItem{
+		{
+			PhaseTemplateID: "phase-001",
+			TemplateID:      "tmpl-001",
+			TemplateName:    "Template A",
+			PhaseOrder:      1,
+			Name:            "Kickoff",
+			StepCount:       2,
+		},
+	}, nil)
+
+	svc := NewPhaseTemplateService(auth, repo)
+	out, err := svc.ListPhaseTemplates(ctx, actor)
+	require.NoError(t, err)
+	require.Len(t, out.Phases, 1)
+	require.Equal(t, "phase-001", out.Phases[0].PhaseTemplateID)
+}
