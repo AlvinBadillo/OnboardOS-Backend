@@ -21,6 +21,8 @@ func setupOnboardingTemplateRouter(h *OnboardingTemplateHTTP, withUser bool) *gi
 		group.Use(testkit.AttachUser("user-123"))
 	}
 	group.POST("/onboarding-templates", h.CreateOnboardingTemplate)
+	group.GET("/onboarding-templates", h.ListOnboardingTemplates)
+	group.GET("/onboarding-templates/:template_id", h.GetOnboardingTemplateByID)
 
 	return r
 }
@@ -153,4 +155,36 @@ func TestCreateOnboardingTemplate_Created_201(t *testing.T) {
 	require.Equal(t, "tmpl-001", resp["template_id"])
 	require.Equal(t, "Template A", resp["name"])
 	require.Equal(t, float64(1), resp["version"]) // JSON numbers unmarshal as float64 into map
+}
+
+func TestListOnboardingTemplates_OK(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	mockSvc.
+		On("ListOnboardingTemplates", mock.Anything, "user-123", services.ListOnboardingTemplatesInput{Search: "ent", Limit: 10, Offset: 0}).
+		Return(services.ListOnboardingTemplatesResult{
+			OnboardingTemplates: []models.OnboardingTemplate{{TemplateID: "tmpl-001", Name: "Enterprise", Version: 1}},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-templates?search=ent&limit=10&offset=0", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))
+	require.Len(t, resp, 1)
+	require.Equal(t, "tmpl-001", resp[0]["template_id"])
+}
+
+func TestGetOnboardingTemplateByID_NotFound(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	mockSvc.
+		On("GetOnboardingTemplateByID", mock.Anything, "user-123", "missing-tmpl").
+		Return(services.GetOnboardingTemplateByIDResult{}, models.ErrNotFound)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-templates/missing-tmpl", nil)
+	require.Equal(t, http.StatusNotFound, w.Code)
 }

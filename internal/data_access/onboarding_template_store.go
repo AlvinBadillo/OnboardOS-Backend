@@ -2,6 +2,7 @@ package data_access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -152,4 +153,118 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 	}
 
 	return out, nil
+}
+
+func (s *OnboardingTemplateStore) ListOnboardingTemplates(ctx context.Context, search string, limit int, offset int) ([]models.OnboardingTemplate, error) {
+	const q = `
+SELECT template_id::text, name, version, created_at
+FROM onboarding_template
+WHERE ($1 = '' OR lower(name) LIKE '%' || lower($1) || '%')
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
+`
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(search), limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list onboarding templates: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]models.OnboardingTemplate, 0)
+	for rows.Next() {
+		var tmpl models.OnboardingTemplate
+		if err := rows.Scan(&tmpl.TemplateID, &tmpl.Name, &tmpl.Version, &tmpl.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan onboarding template list row: %w", err)
+		}
+		tmpl.Phases = []models.OnboardingTemplatePhase{}
+		out = append(out, tmpl)
+	}
+	return out, rows.Err()
+}
+
+func (s *OnboardingTemplateStore) GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
+	const templateQ = `
+SELECT template_id::text, name, version, created_at
+FROM onboarding_template
+WHERE template_id = $1::uuid;
+`
+	var tmpl models.OnboardingTemplate
+	if err := s.DB.QueryRow(ctx, templateQ, templateID).Scan(&tmpl.TemplateID, &tmpl.Name, &tmpl.Version, &tmpl.CreatedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.OnboardingTemplate{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplate{}, models.ErrValidation
+		}
+		return models.OnboardingTemplate{}, fmt.Errorf("get onboarding template: %w", err)
+	}
+
+	const phaseQ = `
+SELECT phase_template_id::text, phase_order, name
+FROM phase_template
+WHERE template_id = $1::uuid
+ORDER BY phase_order ASC;
+`
+	phaseRows, err := s.DB.Query(ctx, phaseQ, templateID)
+	if err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("list phase templates for onboarding template: %w", err)
+	}
+	defer phaseRows.Close()
+
+	phases := make([]models.OnboardingTemplatePhase, 0)
+	phaseIDs := make([]string, 0)
+	phaseByID := make(map[string]*models.OnboardingTemplatePhase)
+	for phaseRows.Next() {
+		var phase models.OnboardingTemplatePhase
+		if err := phaseRows.Scan(&phase.PhaseTemplateID, &phase.PhaseOrder, &phase.Name); err != nil {
+			return models.OnboardingTemplate{}, fmt.Errorf("scan phase template row: %w", err)
+		}
+		phase.Tasks = []models.OnboardingTemplateStep{}
+		phases = append(phases, phase)
+		phaseIDs = append(phaseIDs, phase.PhaseTemplateID)
+		phaseByID[phase.PhaseTemplateID] = &phases[len(phases)-1]
+	}
+	if err := phaseRows.Err(); err != nil {
+		return models.OnboardingTemplate{}, err
+	}
+
+	const stepQ = `
+SELECT phase_template_id::text, step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment
+FROM step_template
+WHERE phase_template_id = $1::uuid
+ORDER BY step_order ASC;
+`
+	for _, phaseID := range phaseIDs {
+		stepRows, err := s.DB.Query(ctx, stepQ, phaseID)
+		if err != nil {
+			return models.OnboardingTemplate{}, fmt.Errorf("list step templates for phase: %w", err)
+		}
+
+		for stepRows.Next() {
+			var phaseTemplateID string
+			var step models.OnboardingTemplateStep
+			if err := stepRows.Scan(
+				&phaseTemplateID,
+				&step.StepTemplateID,
+				&step.StepOrder,
+				&step.Name,
+				&step.IsMandatory,
+				&step.RequiresApproval,
+				&step.RequiresAttachment,
+			); err != nil {
+				stepRows.Close()
+				return models.OnboardingTemplate{}, fmt.Errorf("scan step template row: %w", err)
+			}
+			if p, ok := phaseByID[phaseTemplateID]; ok {
+				p.Tasks = append(p.Tasks, step)
+			}
+		}
+		if err := stepRows.Err(); err != nil {
+			stepRows.Close()
+			return models.OnboardingTemplate{}, err
+		}
+		stepRows.Close()
+	}
+
+	tmpl.Phases = phases
+	return tmpl, nil
 }

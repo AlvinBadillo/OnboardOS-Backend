@@ -14,6 +14,8 @@ type UserAuthorizer interface {
 type ClientRepository interface {
 	FindPotentialDuplicates(ctx context.Context, name string, businessEmail string) ([]data_access.DuplicateMatch, error)
 	CreateClient(ctx context.Context, p data_access.CreateClientParams) (data_access.CreatedClient, error)
+	ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error)
+	GetClientByID(ctx context.Context, clientID string) (data_access.ClientDetails, error)
 }
 
 type ClientService struct {
@@ -46,6 +48,20 @@ type CreateClientInput struct {
 type CreateClientResult struct {
 	Client   data_access.CreatedClient
 	Warnings []data_access.DuplicateMatch
+}
+
+type ListClientsInput struct {
+	Search string
+	Limit  int
+	Offset int
+}
+
+type ListClientsResult struct {
+	Clients []data_access.CreatedClient
+}
+
+type GetClientByIDResult struct {
+	Client data_access.ClientDetails
 }
 
 func (s *ClientService) CreateClient(ctx context.Context, actorUserID string, in CreateClientInput) (CreateClientResult, error) {
@@ -87,4 +103,48 @@ func (s *ClientService) CreateClient(ctx context.Context, actorUserID string, in
 	}
 
 	return CreateClientResult{Client: created}, nil
+}
+
+func (s *ClientService) ListClients(ctx context.Context, actorUserID string, in ListClientsInput) (ListClientsResult, error) {
+	allowed, err := s.Users.CanCreateClient(ctx, actorUserID)
+	if err != nil {
+		return ListClientsResult{}, err
+	}
+	if !allowed {
+		return ListClientsResult{}, models.ErrForbidden
+	}
+
+	limit := in.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	clients, err := s.Clients.ListClients(ctx, in.Search, limit, offset)
+	if err != nil {
+		return ListClientsResult{}, err
+	}
+	return ListClientsResult{Clients: clients}, nil
+}
+
+func (s *ClientService) GetClientByID(ctx context.Context, actorUserID string, clientID string) (GetClientByIDResult, error) {
+	allowed, err := s.Users.CanCreateClient(ctx, actorUserID)
+	if err != nil {
+		return GetClientByIDResult{}, err
+	}
+	if !allowed {
+		return GetClientByIDResult{}, models.ErrForbidden
+	}
+
+	client, err := s.Clients.GetClientByID(ctx, clientID)
+	if err != nil {
+		return GetClientByIDResult{}, err
+	}
+	return GetClientByIDResult{Client: client}, nil
 }

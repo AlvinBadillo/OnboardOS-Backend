@@ -20,18 +20,31 @@ func NewStepTemplateStore(db *pgxpool.Pool) *StepTemplateStore {
 }
 
 type AddStepToPhaseTemplateParams struct {
-	PhaseTemplateID     string
-	Name                string
-	StepOrder           *int
-	IsMandatory         bool
-	RequiresApproval    bool
-	RequiresAttachment  bool
+	PhaseTemplateID    string
+	Name               string
+	StepOrder          *int
+	IsMandatory        bool
+	RequiresApproval   bool
+	RequiresAttachment bool
 }
 
 type ReuseStepToPhaseTemplateParams struct {
 	PhaseTemplateID      string
 	SourceStepTemplateID string
 	StepOrder            *int
+}
+
+type UpdateStepTemplateParams struct {
+	StepTemplateID     string
+	Name               *string
+	IsMandatory        *bool
+	RequiresApproval   *bool
+	RequiresAttachment *bool
+}
+
+type ReorderStepsInPhaseParams struct {
+	PhaseTemplateID string
+	StepTemplateIDs []string
 }
 
 func (s *StepTemplateStore) CanManageStepTemplates(ctx context.Context, userID string) (bool, error) {
@@ -188,6 +201,231 @@ ORDER BY ot.name ASC, pt.phase_order ASC, st.step_order ASC;
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+func (s *StepTemplateStore) UpdateStepTemplate(ctx context.Context, p UpdateStepTemplateParams) (models.OnboardingTemplateStep, error) {
+	const currentQ = `
+SELECT name, is_mandatory, requires_approval, requires_attachment
+FROM step_template
+WHERE step_template_id = $1::uuid;
+`
+	var currentName string
+	var currentMandatory bool
+	var currentRequiresApproval bool
+	var currentRequiresAttachment bool
+	if err := s.DB.QueryRow(ctx, currentQ, p.StepTemplateID).Scan(
+		&currentName,
+		&currentMandatory,
+		&currentRequiresApproval,
+		&currentRequiresAttachment,
+	); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.OnboardingTemplateStep{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplateStep{}, models.ErrValidation
+		}
+		return models.OnboardingTemplateStep{}, fmt.Errorf("get step template: %w", err)
+	}
+
+	targetName := currentName
+	targetMandatory := currentMandatory
+	targetRequiresApproval := currentRequiresApproval
+	targetRequiresAttachment := currentRequiresAttachment
+
+	if p.Name != nil {
+		targetName = *p.Name
+	}
+	if p.IsMandatory != nil {
+		targetMandatory = *p.IsMandatory
+	}
+	if p.RequiresApproval != nil {
+		targetRequiresApproval = *p.RequiresApproval
+	}
+	if p.RequiresAttachment != nil {
+		targetRequiresAttachment = *p.RequiresAttachment
+	}
+
+	const updateQ = `
+UPDATE step_template
+SET name = $2,
+    is_mandatory = $3,
+    requires_approval = $4,
+    requires_attachment = $5
+WHERE step_template_id = $1::uuid
+RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
+`
+	var out models.OnboardingTemplateStep
+	if err := s.DB.QueryRow(
+		ctx,
+		updateQ,
+		p.StepTemplateID,
+		targetName,
+		targetMandatory,
+		targetRequiresApproval,
+		targetRequiresAttachment,
+	).Scan(
+		&out.StepTemplateID,
+		&out.StepOrder,
+		&out.Name,
+		&out.IsMandatory,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
+	); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplateStep{}, models.ErrValidation
+		}
+		return models.OnboardingTemplateStep{}, fmt.Errorf("update step template: %w", err)
+	}
+
+	return out, nil
+}
+
+func (s *StepTemplateStore) DeleteStepTemplate(ctx context.Context, stepTemplateID string) error {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const existingQ = `
+SELECT phase_template_id::text, step_order
+FROM step_template
+WHERE step_template_id = $1::uuid;
+`
+	var phaseTemplateID string
+	var deletedOrder int
+	if err := tx.QueryRow(ctx, existingQ, stepTemplateID).Scan(&phaseTemplateID, &deletedOrder); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("get step template to delete: %w", err)
+	}
+
+	const deleteQ = `
+DELETE FROM step_template
+WHERE step_template_id = $1::uuid;
+`
+	if _, err := tx.Exec(ctx, deleteQ, stepTemplateID); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("delete step template: %w", err)
+	}
+
+	const normalizeQ = `
+UPDATE step_template
+SET step_order = step_order - 1
+WHERE phase_template_id = $1::uuid
+  AND step_order > $2;
+`
+	if _, err := tx.Exec(ctx, normalizeQ, phaseTemplateID, deletedOrder); err != nil {
+		return fmt.Errorf("normalize step order after delete: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
+}
+
+func (s *StepTemplateStore) ReorderStepsInPhase(ctx context.Context, p ReorderStepsInPhaseParams) error {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const existsPhaseQ = `
+SELECT EXISTS (
+  SELECT 1
+  FROM phase_template
+  WHERE phase_template_id = $1::uuid
+);
+`
+	var exists bool
+	if err := tx.QueryRow(ctx, existsPhaseQ, p.PhaseTemplateID).Scan(&exists); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("check phase template exists: %w", err)
+	}
+	if !exists {
+		return models.ErrNotFound
+	}
+
+	const listCurrentQ = `
+SELECT step_template_id::text
+FROM step_template
+WHERE phase_template_id = $1::uuid
+ORDER BY step_order ASC;
+`
+	rows, err := tx.Query(ctx, listCurrentQ, p.PhaseTemplateID)
+	if err != nil {
+		return fmt.Errorf("list current steps: %w", err)
+	}
+	defer rows.Close()
+
+	current := make([]string, 0)
+	for rows.Next() {
+		var stepID string
+		if err := rows.Scan(&stepID); err != nil {
+			return fmt.Errorf("scan step id: %w", err)
+		}
+		current = append(current, stepID)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate current steps: %w", err)
+	}
+	if len(current) != len(p.StepTemplateIDs) {
+		return models.ErrValidation
+	}
+
+	currentSet := make(map[string]struct{}, len(current))
+	for _, id := range current {
+		currentSet[id] = struct{}{}
+	}
+	for _, id := range p.StepTemplateIDs {
+		if _, ok := currentSet[id]; !ok {
+			return models.ErrValidation
+		}
+	}
+
+	for i, id := range p.StepTemplateIDs {
+		const tempQ = `
+UPDATE step_template
+SET step_order = $2
+WHERE step_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, tempQ, id, -(i + 1)); err != nil {
+			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+				return models.ErrValidation
+			}
+			return fmt.Errorf("move step to temp order: %w", err)
+		}
+	}
+
+	for i, id := range p.StepTemplateIDs {
+		const finalQ = `
+UPDATE step_template
+SET step_order = $2
+WHERE step_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, finalQ, id, i+1); err != nil {
+			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+				return models.ErrValidation
+			}
+			return fmt.Errorf("set final step order: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
 }
 
 func insertStepTx(

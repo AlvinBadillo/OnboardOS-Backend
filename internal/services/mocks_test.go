@@ -32,6 +32,16 @@ func (m *MockClientRepository) CreateClient(ctx context.Context, p data_access.C
 	return args.Get(0).(data_access.CreatedClient), args.Error(1)
 }
 
+func (m *MockClientRepository) ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error) {
+	args := m.Called(ctx, search, limit, offset)
+	return args.Get(0).([]data_access.CreatedClient), args.Error(1)
+}
+
+func (m *MockClientRepository) GetClientByID(ctx context.Context, clientID string) (data_access.ClientDetails, error) {
+	args := m.Called(ctx, clientID)
+	return args.Get(0).(data_access.ClientDetails), args.Error(1)
+}
+
 type MockOnboardingTemplateAuthorizer struct {
 	mock.Mock
 }
@@ -52,6 +62,16 @@ func (m *MockOnboardingTemplateRepository) ExistsOnboardingTemplateNameCI(ctx co
 
 func (m *MockOnboardingTemplateRepository) CreateOnboardingTemplate(ctx context.Context, p data_access.CreateOnboardingTemplateParams) (models.OnboardingTemplate, error) {
 	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
+}
+
+func (m *MockOnboardingTemplateRepository) ListOnboardingTemplates(ctx context.Context, search string, limit int, offset int) ([]models.OnboardingTemplate, error) {
+	args := m.Called(ctx, search, limit, offset)
+	return args.Get(0).([]models.OnboardingTemplate), args.Error(1)
+}
+
+func (m *MockOnboardingTemplateRepository) GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
+	args := m.Called(ctx, templateID)
 	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
 }
 
@@ -83,6 +103,21 @@ func (m *MockPhaseTemplateRepository) ListPhaseTemplates(ctx context.Context) ([
 	return args.Get(0).([]models.PhaseTemplateCatalogItem), args.Error(1)
 }
 
+func (m *MockPhaseTemplateRepository) UpdatePhaseTemplate(ctx context.Context, p data_access.UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplatePhase), args.Error(1)
+}
+
+func (m *MockPhaseTemplateRepository) DeletePhaseTemplate(ctx context.Context, phaseTemplateID string) error {
+	args := m.Called(ctx, phaseTemplateID)
+	return args.Error(0)
+}
+
+func (m *MockPhaseTemplateRepository) ReorderPhasesInTemplate(ctx context.Context, p data_access.ReorderPhasesInTemplateParams) error {
+	args := m.Called(ctx, p)
+	return args.Error(0)
+}
+
 type MockStepTemplateAuthorizer struct {
 	mock.Mock
 }
@@ -109,4 +144,19 @@ func (m *MockStepTemplateRepository) ReuseStepToPhaseTemplate(ctx context.Contex
 func (m *MockStepTemplateRepository) ListStepTemplates(ctx context.Context) ([]models.StepTemplateCatalogItem, error) {
 	args := m.Called(ctx)
 	return args.Get(0).([]models.StepTemplateCatalogItem), args.Error(1)
+}
+
+func (m *MockStepTemplateRepository) UpdateStepTemplate(ctx context.Context, p data_access.UpdateStepTemplateParams) (models.OnboardingTemplateStep, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplateStep), args.Error(1)
+}
+
+func (m *MockStepTemplateRepository) DeleteStepTemplate(ctx context.Context, stepTemplateID string) error {
+	args := m.Called(ctx, stepTemplateID)
+	return args.Error(0)
+}
+
+func (m *MockStepTemplateRepository) ReorderStepsInPhase(ctx context.Context, p data_access.ReorderStepsInPhaseParams) error {
+	args := m.Called(ctx, p)
+	return args.Error(0)
 }

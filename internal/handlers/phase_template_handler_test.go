@@ -22,7 +22,10 @@ func setupPhaseTemplateRouter(h *PhaseTemplateHTTP, withUser bool) *gin.Engine {
 	}
 	group.POST("/onboarding-templates/:template_id/phases", h.AddPhaseToOnboardingTemplate)
 	group.POST("/onboarding-templates/:template_id/phases/reuse", h.ReusePhaseToOnboardingTemplate)
+	group.POST("/onboarding-templates/:template_id/phases/reorder", h.ReorderPhasesInTemplate)
 	group.GET("/phase-templates", h.ListPhaseTemplates)
+	group.PATCH("/phase-templates/:phase_template_id", h.UpdatePhaseTemplate)
+	group.DELETE("/phase-templates/:phase_template_id", h.DeletePhaseTemplate)
 
 	return r
 }
@@ -172,4 +175,87 @@ func TestListPhaseTemplates_OK(t *testing.T) {
 	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))
 	require.Len(t, resp, 1)
 	require.Equal(t, "phase-001", resp[0]["phase_template_id"])
+}
+
+func TestUpdatePhaseTemplate_OK(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	mockSvc.
+		On("UpdatePhaseTemplate", mock.Anything, "user-123", services.UpdatePhaseTemplateInput{
+			PhaseTemplateID: "phase-001",
+			Name:            func() *string { s := "Renamed"; return &s }(),
+		}).
+		Return(services.UpdatePhaseTemplateResult{
+			Phase: models.OnboardingTemplatePhase{PhaseTemplateID: "phase-001", Name: "Renamed", PhaseOrder: 1},
+		}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{"name": "Renamed"})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-templates/phase-001", body)
+	require.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestUpdatePhaseTemplate_Forbidden(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	mockSvc.
+		On("UpdatePhaseTemplate", mock.Anything, "user-123", mock.AnythingOfType("services.UpdatePhaseTemplateInput")).
+		Return(services.UpdatePhaseTemplateResult{}, models.ErrForbidden)
+
+	body := testkit.MustJSON(t, map[string]any{"name": "Renamed"})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-templates/phase-001", body)
+	require.Equal(t, http.StatusForbidden, w.Code)
+}
+
+func TestDeletePhaseTemplate_NoContent(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	mockSvc.On("DeletePhaseTemplate", mock.Anything, "user-123", "phase-001").Return(nil)
+
+	w := testkit.DoJSON(t, r, http.MethodDelete, "/phase-templates/phase-001", nil)
+	require.Equal(t, http.StatusNoContent, w.Code)
+}
+
+func TestDeletePhaseTemplate_NotFound(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	mockSvc.On("DeletePhaseTemplate", mock.Anything, "user-123", "phase-001").Return(models.ErrNotFound)
+
+	w := testkit.DoJSON(t, r, http.MethodDelete, "/phase-templates/phase-001", nil)
+	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestReorderPhasesInTemplate_NoContent(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	mockSvc.On("ReorderPhasesInTemplate", mock.Anything, "user-123", services.ReorderPhasesInTemplateInput{
+		TemplateID:       "template-123",
+		PhaseTemplateIDs: []string{"phase-2", "phase-1"},
+	}).Return(nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"phase_template_ids": []string{"phase-2", "phase-1"},
+	})
+	w := testkit.DoJSON(t, r, http.MethodPost, "/onboarding-templates/template-123/phases/reorder", body)
+	require.Equal(t, http.StatusNoContent, w.Code)
+}
+
+func TestReorderPhasesInTemplate_BadRequest_BindingError(t *testing.T) {
+	mockSvc := new(MockPhaseTemplateCreator)
+	h := &PhaseTemplateHTTP{Svc: mockSvc}
+	r := setupPhaseTemplateRouter(h, true)
+
+	body := testkit.MustJSON(t, map[string]any{})
+	w := testkit.DoJSON(t, r, http.MethodPost, "/onboarding-templates/template-123/phases/reorder", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	mockSvc.AssertNotCalled(t, "ReorderPhasesInTemplate")
 }

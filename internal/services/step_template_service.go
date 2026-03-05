@@ -16,6 +16,9 @@ type StepTemplateRepository interface {
 	AddStepToPhaseTemplate(ctx context.Context, p data_access.AddStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error)
 	ReuseStepToPhaseTemplate(ctx context.Context, p data_access.ReuseStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error)
 	ListStepTemplates(ctx context.Context) ([]models.StepTemplateCatalogItem, error)
+	UpdateStepTemplate(ctx context.Context, p data_access.UpdateStepTemplateParams) (models.OnboardingTemplateStep, error)
+	DeleteStepTemplate(ctx context.Context, stepTemplateID string) error
+	ReorderStepsInPhase(ctx context.Context, p data_access.ReorderStepsInPhaseParams) error
 }
 
 type StepTemplateService struct {
@@ -28,12 +31,12 @@ func NewStepTemplateService(auth StepTemplateAuthorizer, repo StepTemplateReposi
 }
 
 type AddStepToPhaseTemplateInput struct {
-	PhaseTemplateID     string
-	Name                string
-	StepOrder           *int
-	IsMandatory         bool
-	RequiresApproval    bool
-	RequiresAttachment  bool
+	PhaseTemplateID    string
+	Name               string
+	StepOrder          *int
+	IsMandatory        bool
+	RequiresApproval   bool
+	RequiresAttachment bool
 }
 
 type AddStepToPhaseTemplateResult struct {
@@ -52,6 +55,23 @@ type ReuseStepToPhaseTemplateResult struct {
 
 type ListStepTemplatesResult struct {
 	Steps []models.StepTemplateCatalogItem
+}
+
+type UpdateStepTemplateInput struct {
+	StepTemplateID     string
+	Name               *string
+	IsMandatory        *bool
+	RequiresApproval   *bool
+	RequiresAttachment *bool
+}
+
+type UpdateStepTemplateResult struct {
+	Step models.OnboardingTemplateStep
+}
+
+type ReorderStepsInPhaseInput struct {
+	PhaseTemplateID string
+	StepTemplateIDs []string
 }
 
 func (s *StepTemplateService) AddStepToPhaseTemplate(ctx context.Context, actorUserID string, in AddStepToPhaseTemplateInput) (AddStepToPhaseTemplateResult, error) {
@@ -129,4 +149,94 @@ func (s *StepTemplateService) ListStepTemplates(ctx context.Context, actorUserID
 		return ListStepTemplatesResult{}, err
 	}
 	return ListStepTemplatesResult{Steps: steps}, nil
+}
+
+func (s *StepTemplateService) UpdateStepTemplate(ctx context.Context, actorUserID string, in UpdateStepTemplateInput) (UpdateStepTemplateResult, error) {
+	allowed, err := s.Auth.CanManageStepTemplates(ctx, actorUserID)
+	if err != nil {
+		return UpdateStepTemplateResult{}, err
+	}
+	if !allowed {
+		return UpdateStepTemplateResult{}, models.ErrForbidden
+	}
+
+	stepTemplateID := strings.TrimSpace(in.StepTemplateID)
+	if stepTemplateID == "" {
+		return UpdateStepTemplateResult{}, models.ErrValidation
+	}
+	if in.Name == nil && in.IsMandatory == nil && in.RequiresApproval == nil && in.RequiresAttachment == nil {
+		return UpdateStepTemplateResult{}, models.ErrValidation
+	}
+
+	var name *string
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		if trimmed == "" {
+			return UpdateStepTemplateResult{}, models.ErrValidation
+		}
+		name = &trimmed
+	}
+
+	step, err := s.Repo.UpdateStepTemplate(ctx, data_access.UpdateStepTemplateParams{
+		StepTemplateID:     stepTemplateID,
+		Name:               name,
+		IsMandatory:        in.IsMandatory,
+		RequiresApproval:   in.RequiresApproval,
+		RequiresAttachment: in.RequiresAttachment,
+	})
+	if err != nil {
+		return UpdateStepTemplateResult{}, err
+	}
+	return UpdateStepTemplateResult{Step: step}, nil
+}
+
+func (s *StepTemplateService) DeleteStepTemplate(ctx context.Context, actorUserID string, stepTemplateID string) error {
+	allowed, err := s.Auth.CanManageStepTemplates(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return models.ErrForbidden
+	}
+
+	stepTemplateID = strings.TrimSpace(stepTemplateID)
+	if stepTemplateID == "" {
+		return models.ErrValidation
+	}
+
+	return s.Repo.DeleteStepTemplate(ctx, stepTemplateID)
+}
+
+func (s *StepTemplateService) ReorderStepsInPhase(ctx context.Context, actorUserID string, in ReorderStepsInPhaseInput) error {
+	allowed, err := s.Auth.CanManageStepTemplates(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return models.ErrForbidden
+	}
+
+	phaseTemplateID := strings.TrimSpace(in.PhaseTemplateID)
+	if phaseTemplateID == "" || len(in.StepTemplateIDs) == 0 {
+		return models.ErrValidation
+	}
+
+	stepIDs := make([]string, 0, len(in.StepTemplateIDs))
+	seen := make(map[string]struct{}, len(in.StepTemplateIDs))
+	for _, rawID := range in.StepTemplateIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			return models.ErrValidation
+		}
+		if _, ok := seen[id]; ok {
+			return models.ErrValidation
+		}
+		seen[id] = struct{}{}
+		stepIDs = append(stepIDs, id)
+	}
+
+	return s.Repo.ReorderStepsInPhase(ctx, data_access.ReorderStepsInPhaseParams{
+		PhaseTemplateID: phaseTemplateID,
+		StepTemplateIDs: stepIDs,
+	})
 }

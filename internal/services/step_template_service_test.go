@@ -31,33 +31,33 @@ func TestStepTemplateService_AddStepToPhaseTemplate_TableDriven(t *testing.T) {
 		expectCreate bool
 	}{
 		{
-			name:        "forbidden when user not allowed",
-			allow:       false,
-			in:          AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A"},
-			wantErrIs:   models.ErrForbidden,
+			name:         "forbidden when user not allowed",
+			allow:        false,
+			in:           AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A"},
+			wantErrIs:    models.ErrForbidden,
 			expectCreate: false,
 		},
 		{
-			name:        "invalid payload",
-			allow:       true,
-			in:          AddStepToPhaseTemplateInput{PhaseTemplateID: " ", Name: " "},
-			wantErrIs:   models.ErrValidation,
+			name:         "invalid payload",
+			allow:        true,
+			in:           AddStepToPhaseTemplateInput{PhaseTemplateID: " ", Name: " "},
+			wantErrIs:    models.ErrValidation,
 			expectCreate: false,
 		},
 		{
-			name:      "success",
-			allow:     true,
-			in:        AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A", StepOrder: &order, IsMandatory: true},
+			name:         "success",
+			allow:        true,
+			in:           AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A", StepOrder: &order, IsMandatory: true},
 			expectCreate: true,
-			repoResult: models.OnboardingTemplateStep{StepTemplateID: "step-001", StepOrder: 2, Name: "Task A"},
+			repoResult:   models.OnboardingTemplateStep{StepTemplateID: "step-001", StepOrder: 2, Name: "Task A"},
 		},
 		{
-			name:      "repo error bubbles up",
-			allow:     true,
-			in:        AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A"},
+			name:         "repo error bubbles up",
+			allow:        true,
+			in:           AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A"},
 			expectCreate: true,
-			repoErr:   assert.AnError,
-			wantErrIs: assert.AnError,
+			repoErr:      assert.AnError,
+			wantErrIs:    assert.AnError,
 		},
 		{
 			name:      "permission error bubbles up",
@@ -147,4 +147,117 @@ func TestStepTemplateService_ListStepTemplates(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out.Steps, 1)
 	require.Equal(t, "step-1", out.Steps[0].StepTemplateID)
+}
+
+func TestStepTemplateService_UpdateStepTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	name := "Updated Task"
+	required := false
+
+	auth := new(MockStepTemplateAuthorizer)
+	repo := new(MockStepTemplateRepository)
+	auth.On("CanManageStepTemplates", ctx, actor).Return(true, nil)
+	repo.On("UpdateStepTemplate", ctx, data_access.UpdateStepTemplateParams{
+		StepTemplateID: "step-1",
+		Name:           &name,
+		IsMandatory:    &required,
+	}).Return(models.OnboardingTemplateStep{
+		StepTemplateID: "step-1",
+		Name:           "Updated Task",
+		StepOrder:      1,
+	}, nil)
+
+	svc := NewStepTemplateService(auth, repo)
+	out, err := svc.UpdateStepTemplate(ctx, actor, UpdateStepTemplateInput{
+		StepTemplateID: "step-1",
+		Name:           &name,
+		IsMandatory:    &required,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "step-1", out.Step.StepTemplateID)
+}
+
+func TestStepTemplateService_DeleteStepTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockStepTemplateAuthorizer)
+	repo := new(MockStepTemplateRepository)
+	auth.On("CanManageStepTemplates", ctx, actor).Return(true, nil)
+	repo.On("DeleteStepTemplate", ctx, "step-1").Return(nil)
+
+	svc := NewStepTemplateService(auth, repo)
+	err := svc.DeleteStepTemplate(ctx, actor, "step-1")
+	require.NoError(t, err)
+}
+
+func TestStepTemplateService_ReorderStepsInPhase(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockStepTemplateAuthorizer)
+	repo := new(MockStepTemplateRepository)
+	auth.On("CanManageStepTemplates", ctx, actor).Return(true, nil)
+	repo.On("ReorderStepsInPhase", ctx, data_access.ReorderStepsInPhaseParams{
+		PhaseTemplateID: "phase-1",
+		StepTemplateIDs: []string{"step-2", "step-1"},
+	}).Return(nil)
+
+	svc := NewStepTemplateService(auth, repo)
+	err := svc.ReorderStepsInPhase(ctx, actor, ReorderStepsInPhaseInput{
+		PhaseTemplateID: "phase-1",
+		StepTemplateIDs: []string{"step-2", "step-1"},
+	})
+	require.NoError(t, err)
+}
+
+func TestStepTemplateService_UpdateStepTemplate_ValidationAndAuth(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	name := "Updated"
+
+	t.Run("forbidden when not allowed", func(t *testing.T) {
+		auth := new(MockStepTemplateAuthorizer)
+		repo := new(MockStepTemplateRepository)
+		auth.On("CanManageStepTemplates", ctx, actor).Return(false, nil)
+
+		svc := NewStepTemplateService(auth, repo)
+		_, err := svc.UpdateStepTemplate(ctx, actor, UpdateStepTemplateInput{
+			StepTemplateID: "step-1",
+			Name:           &name,
+		})
+		require.ErrorIs(t, err, models.ErrForbidden)
+		repo.AssertNotCalled(t, "UpdateStepTemplate")
+	})
+
+	t.Run("invalid when no fields to update", func(t *testing.T) {
+		auth := new(MockStepTemplateAuthorizer)
+		repo := new(MockStepTemplateRepository)
+		auth.On("CanManageStepTemplates", ctx, actor).Return(true, nil)
+
+		svc := NewStepTemplateService(auth, repo)
+		_, err := svc.UpdateStepTemplate(ctx, actor, UpdateStepTemplateInput{
+			StepTemplateID: "step-1",
+		})
+		require.ErrorIs(t, err, models.ErrValidation)
+		repo.AssertNotCalled(t, "UpdateStepTemplate")
+	})
+}
+
+func TestStepTemplateService_ReorderStepsInPhase_Validation(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockStepTemplateAuthorizer)
+	repo := new(MockStepTemplateRepository)
+	auth.On("CanManageStepTemplates", ctx, actor).Return(true, nil)
+
+	svc := NewStepTemplateService(auth, repo)
+	err := svc.ReorderStepsInPhase(ctx, actor, ReorderStepsInPhaseInput{
+		PhaseTemplateID: "phase-1",
+		StepTemplateIDs: []string{"step-2", "step-2"},
+	})
+	require.ErrorIs(t, err, models.ErrValidation)
+	repo.AssertNotCalled(t, "ReorderStepsInPhase")
 }

@@ -108,9 +108,14 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 			expectRepoCall: false,
 		},
 		{
-			name:      "validation fails for invalid phase order",
-			allow:     true,
-			in:        func() AddPhaseToOnboardingTemplateInput { in := cloneInput(); zero := 0; in.PhaseOrder = &zero; return in }(),
+			name:  "validation fails for invalid phase order",
+			allow: true,
+			in: func() AddPhaseToOnboardingTemplateInput {
+				in := cloneInput()
+				zero := 0
+				in.PhaseOrder = &zero
+				return in
+			}(),
 			wantErrIs: models.ErrValidation,
 		},
 		{
@@ -137,9 +142,14 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 			expectRepoCall: true,
 		},
 		{
-			name:           "success trims values and returns phase",
-			allow:          true,
-			in:             func() AddPhaseToOnboardingTemplateInput { in := cloneInput(); in.Name = "  New Phase  "; in.Tasks[0].Name = "  Task 1  "; return in }(),
+			name:  "success trims values and returns phase",
+			allow: true,
+			in: func() AddPhaseToOnboardingTemplateInput {
+				in := cloneInput()
+				in.Name = "  New Phase  "
+				in.Tasks[0].Name = "  Task 1  "
+				return in
+			}(),
 			expectRepoCall: true,
 			repoResult: models.OnboardingTemplatePhase{
 				PhaseTemplateID: "phase-001",
@@ -247,4 +257,117 @@ func TestPhaseTemplateService_ListPhaseTemplates(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out.Phases, 1)
 	require.Equal(t, "phase-001", out.Phases[0].PhaseTemplateID)
+}
+
+func TestPhaseTemplateService_UpdatePhaseTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	name := "Renamed Phase"
+	order := 2
+
+	auth := new(MockPhaseTemplateAuthorizer)
+	repo := new(MockPhaseTemplateRepository)
+	auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+	repo.On("UpdatePhaseTemplate", ctx, data_access.UpdatePhaseTemplateParams{
+		PhaseTemplateID: "phase-1",
+		Name:            &name,
+		PhaseOrder:      &order,
+	}).Return(models.OnboardingTemplatePhase{
+		PhaseTemplateID: "phase-1",
+		Name:            "Renamed Phase",
+		PhaseOrder:      2,
+	}, nil)
+
+	svc := NewPhaseTemplateService(auth, repo)
+	out, err := svc.UpdatePhaseTemplate(ctx, actor, UpdatePhaseTemplateInput{
+		PhaseTemplateID: "phase-1",
+		Name:            &name,
+		PhaseOrder:      &order,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "phase-1", out.Phase.PhaseTemplateID)
+}
+
+func TestPhaseTemplateService_DeletePhaseTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockPhaseTemplateAuthorizer)
+	repo := new(MockPhaseTemplateRepository)
+	auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+	repo.On("DeletePhaseTemplate", ctx, "phase-1").Return(nil)
+
+	svc := NewPhaseTemplateService(auth, repo)
+	err := svc.DeletePhaseTemplate(ctx, actor, "phase-1")
+	require.NoError(t, err)
+}
+
+func TestPhaseTemplateService_ReorderPhasesInTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockPhaseTemplateAuthorizer)
+	repo := new(MockPhaseTemplateRepository)
+	auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+	repo.On("ReorderPhasesInTemplate", ctx, data_access.ReorderPhasesInTemplateParams{
+		TemplateID:       "tmpl-1",
+		PhaseTemplateIDs: []string{"phase-2", "phase-1"},
+	}).Return(nil)
+
+	svc := NewPhaseTemplateService(auth, repo)
+	err := svc.ReorderPhasesInTemplate(ctx, actor, ReorderPhasesInTemplateInput{
+		TemplateID:       "tmpl-1",
+		PhaseTemplateIDs: []string{"phase-2", "phase-1"},
+	})
+	require.NoError(t, err)
+}
+
+func TestPhaseTemplateService_UpdatePhaseTemplate_ValidationAndAuth(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	name := "Renamed"
+
+	t.Run("forbidden when not allowed", func(t *testing.T) {
+		auth := new(MockPhaseTemplateAuthorizer)
+		repo := new(MockPhaseTemplateRepository)
+		auth.On("CanManagePhaseTemplates", ctx, actor).Return(false, nil)
+
+		svc := NewPhaseTemplateService(auth, repo)
+		_, err := svc.UpdatePhaseTemplate(ctx, actor, UpdatePhaseTemplateInput{
+			PhaseTemplateID: "phase-1",
+			Name:            &name,
+		})
+		require.ErrorIs(t, err, models.ErrForbidden)
+		repo.AssertNotCalled(t, "UpdatePhaseTemplate")
+	})
+
+	t.Run("invalid when no fields to update", func(t *testing.T) {
+		auth := new(MockPhaseTemplateAuthorizer)
+		repo := new(MockPhaseTemplateRepository)
+		auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+
+		svc := NewPhaseTemplateService(auth, repo)
+		_, err := svc.UpdatePhaseTemplate(ctx, actor, UpdatePhaseTemplateInput{
+			PhaseTemplateID: "phase-1",
+		})
+		require.ErrorIs(t, err, models.ErrValidation)
+		repo.AssertNotCalled(t, "UpdatePhaseTemplate")
+	})
+}
+
+func TestPhaseTemplateService_ReorderPhasesInTemplate_Validation(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	auth := new(MockPhaseTemplateAuthorizer)
+	repo := new(MockPhaseTemplateRepository)
+	auth.On("CanManagePhaseTemplates", ctx, actor).Return(true, nil)
+
+	svc := NewPhaseTemplateService(auth, repo)
+	err := svc.ReorderPhasesInTemplate(ctx, actor, ReorderPhasesInTemplateInput{
+		TemplateID:       "tmpl-1",
+		PhaseTemplateIDs: []string{"phase-2", "phase-2"},
+	})
+	require.ErrorIs(t, err, models.ErrValidation)
+	repo.AssertNotCalled(t, "ReorderPhasesInTemplate")
 }

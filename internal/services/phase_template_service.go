@@ -16,6 +16,9 @@ type PhaseTemplateRepository interface {
 	AddPhaseToOnboardingTemplate(ctx context.Context, p data_access.AddPhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error)
 	ReusePhaseToOnboardingTemplate(ctx context.Context, p data_access.ReusePhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error)
 	ListPhaseTemplates(ctx context.Context) ([]models.PhaseTemplateCatalogItem, error)
+	UpdatePhaseTemplate(ctx context.Context, p data_access.UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error)
+	DeletePhaseTemplate(ctx context.Context, phaseTemplateID string) error
+	ReorderPhasesInTemplate(ctx context.Context, p data_access.ReorderPhasesInTemplateParams) error
 }
 
 type PhaseTemplateService struct {
@@ -50,6 +53,21 @@ type ReusePhaseToOnboardingTemplateResult struct {
 
 type ListPhaseTemplatesResult struct {
 	Phases []models.PhaseTemplateCatalogItem
+}
+
+type UpdatePhaseTemplateInput struct {
+	PhaseTemplateID string
+	Name            *string
+	PhaseOrder      *int
+}
+
+type UpdatePhaseTemplateResult struct {
+	Phase models.OnboardingTemplatePhase
+}
+
+type ReorderPhasesInTemplateInput struct {
+	TemplateID       string
+	PhaseTemplateIDs []string
 }
 
 func (s *PhaseTemplateService) AddPhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in AddPhaseToOnboardingTemplateInput) (AddPhaseToOnboardingTemplateResult, error) {
@@ -143,4 +161,96 @@ func (s *PhaseTemplateService) ListPhaseTemplates(ctx context.Context, actorUser
 		return ListPhaseTemplatesResult{}, err
 	}
 	return ListPhaseTemplatesResult{Phases: items}, nil
+}
+
+func (s *PhaseTemplateService) UpdatePhaseTemplate(ctx context.Context, actorUserID string, in UpdatePhaseTemplateInput) (UpdatePhaseTemplateResult, error) {
+	allowed, err := s.Auth.CanManagePhaseTemplates(ctx, actorUserID)
+	if err != nil {
+		return UpdatePhaseTemplateResult{}, err
+	}
+	if !allowed {
+		return UpdatePhaseTemplateResult{}, models.ErrForbidden
+	}
+
+	phaseTemplateID := strings.TrimSpace(in.PhaseTemplateID)
+	if phaseTemplateID == "" {
+		return UpdatePhaseTemplateResult{}, models.ErrValidation
+	}
+	if in.Name == nil && in.PhaseOrder == nil {
+		return UpdatePhaseTemplateResult{}, models.ErrValidation
+	}
+	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
+		return UpdatePhaseTemplateResult{}, models.ErrValidation
+	}
+	if in.PhaseOrder != nil && *in.PhaseOrder < 1 {
+		return UpdatePhaseTemplateResult{}, models.ErrValidation
+	}
+
+	var name *string
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		name = &trimmed
+	}
+
+	phase, err := s.Repo.UpdatePhaseTemplate(ctx, data_access.UpdatePhaseTemplateParams{
+		PhaseTemplateID: phaseTemplateID,
+		Name:            name,
+		PhaseOrder:      in.PhaseOrder,
+	})
+	if err != nil {
+		return UpdatePhaseTemplateResult{}, err
+	}
+
+	return UpdatePhaseTemplateResult{Phase: phase}, nil
+}
+
+func (s *PhaseTemplateService) DeletePhaseTemplate(ctx context.Context, actorUserID string, phaseTemplateID string) error {
+	allowed, err := s.Auth.CanManagePhaseTemplates(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return models.ErrForbidden
+	}
+
+	phaseTemplateID = strings.TrimSpace(phaseTemplateID)
+	if phaseTemplateID == "" {
+		return models.ErrValidation
+	}
+
+	return s.Repo.DeletePhaseTemplate(ctx, phaseTemplateID)
+}
+
+func (s *PhaseTemplateService) ReorderPhasesInTemplate(ctx context.Context, actorUserID string, in ReorderPhasesInTemplateInput) error {
+	allowed, err := s.Auth.CanManagePhaseTemplates(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return models.ErrForbidden
+	}
+
+	templateID := strings.TrimSpace(in.TemplateID)
+	if templateID == "" || len(in.PhaseTemplateIDs) == 0 {
+		return models.ErrValidation
+	}
+
+	phaseIDs := make([]string, 0, len(in.PhaseTemplateIDs))
+	seen := make(map[string]struct{}, len(in.PhaseTemplateIDs))
+	for _, rawID := range in.PhaseTemplateIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			return models.ErrValidation
+		}
+		if _, ok := seen[id]; ok {
+			return models.ErrValidation
+		}
+		seen[id] = struct{}{}
+		phaseIDs = append(phaseIDs, id)
+	}
+
+	return s.Repo.ReorderPhasesInTemplate(ctx, data_access.ReorderPhasesInTemplateParams{
+		TemplateID:       templateID,
+		PhaseTemplateIDs: phaseIDs,
+	})
 }

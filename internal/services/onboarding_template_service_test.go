@@ -245,3 +245,40 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 		})
 	}
 }
+
+func TestOnboardingTemplateService_ListOnboardingTemplates(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	auth := new(MockOnboardingTemplateAuthorizer)
+	repo := new(MockOnboardingTemplateRepository)
+
+	auth.On("CanManageOnboardingTemplates", ctx, actor).Return(true, nil)
+	repo.On("ListOnboardingTemplates", ctx, "ent", 50, 0).Return([]models.OnboardingTemplate{
+		{TemplateID: "tmpl-001", Name: "Enterprise", Version: 1},
+	}, nil)
+
+	svc := NewOnboardingTemplateService(auth, repo)
+	out, err := svc.ListOnboardingTemplates(ctx, actor, ListOnboardingTemplatesInput{Search: "ent"})
+	require.NoError(t, err)
+	require.Len(t, out.OnboardingTemplates, 1)
+	require.Equal(t, "tmpl-001", out.OnboardingTemplates[0].TemplateID)
+}
+
+func TestOnboardingTemplateService_GetOnboardingTemplateByID(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	auth := new(MockOnboardingTemplateAuthorizer)
+	repo := new(MockOnboardingTemplateRepository)
+
+	auth.On("CanManageOnboardingTemplates", ctx, actor).Return(true, nil)
+	repo.On("GetOnboardingTemplateByID", ctx, "tmpl-001").Return(models.OnboardingTemplate{
+		TemplateID: "tmpl-001",
+		Name:       "Enterprise",
+		Version:    1,
+	}, nil)
+
+	svc := NewOnboardingTemplateService(auth, repo)
+	out, err := svc.GetOnboardingTemplateByID(ctx, actor, "tmpl-001")
+	require.NoError(t, err)
+	require.Equal(t, "tmpl-001", out.OnboardingTemplate.TemplateID)
+}

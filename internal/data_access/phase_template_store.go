@@ -27,9 +27,20 @@ type AddPhaseToOnboardingTemplateParams struct {
 }
 
 type ReusePhaseToOnboardingTemplateParams struct {
-	TemplateID           string
+	TemplateID            string
 	SourcePhaseTemplateID string
-	PhaseOrder           *int
+	PhaseOrder            *int
+}
+
+type UpdatePhaseTemplateParams struct {
+	PhaseTemplateID string
+	Name            *string
+	PhaseOrder      *int
+}
+
+type ReorderPhasesInTemplateParams struct {
+	TemplateID       string
+	PhaseTemplateIDs []string
 }
 
 func (s *PhaseTemplateStore) CanManagePhaseTemplates(ctx context.Context, userID string) (bool, error) {
@@ -207,6 +218,261 @@ ORDER BY ot.name ASC, pt.phase_order ASC;
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+func (s *PhaseTemplateStore) UpdatePhaseTemplate(ctx context.Context, p UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return models.OnboardingTemplatePhase{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const currentPhaseQ = `
+SELECT template_id::text, phase_order, name
+FROM phase_template
+WHERE phase_template_id = $1::uuid;
+`
+	var templateID string
+	var currentOrder int
+	var currentName string
+	if err := tx.QueryRow(ctx, currentPhaseQ, p.PhaseTemplateID).Scan(&templateID, &currentOrder, &currentName); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.OnboardingTemplatePhase{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplatePhase{}, models.ErrValidation
+		}
+		return models.OnboardingTemplatePhase{}, fmt.Errorf("get phase template: %w", err)
+	}
+
+	targetName := currentName
+	if p.Name != nil {
+		targetName = *p.Name
+	}
+
+	targetOrder := currentOrder
+	if p.PhaseOrder != nil {
+		targetOrder = *p.PhaseOrder
+	}
+
+	const maxOrderQ = `
+SELECT COALESCE(MAX(phase_order), 0)
+FROM phase_template
+WHERE template_id = $1::uuid;
+`
+	var maxOrder int
+	if err := tx.QueryRow(ctx, maxOrderQ, templateID).Scan(&maxOrder); err != nil {
+		return models.OnboardingTemplatePhase{}, fmt.Errorf("select max phase order: %w", err)
+	}
+	if targetOrder < 1 || targetOrder > maxOrder {
+		return models.OnboardingTemplatePhase{}, models.ErrValidation
+	}
+
+	if targetOrder != currentOrder {
+		const parkQ = `
+UPDATE phase_template
+SET phase_order = 0
+WHERE phase_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, parkQ, p.PhaseTemplateID); err != nil {
+			return models.OnboardingTemplatePhase{}, fmt.Errorf("park phase template: %w", err)
+		}
+
+		if targetOrder < currentOrder {
+			const shiftDownQ = `
+UPDATE phase_template
+SET phase_order = phase_order + 1
+WHERE template_id = $1::uuid
+  AND phase_order >= $2
+  AND phase_order < $3;
+`
+			if _, err := tx.Exec(ctx, shiftDownQ, templateID, targetOrder, currentOrder); err != nil {
+				return models.OnboardingTemplatePhase{}, fmt.Errorf("shift phases down: %w", err)
+			}
+		} else {
+			const shiftUpQ = `
+UPDATE phase_template
+SET phase_order = phase_order - 1
+WHERE template_id = $1::uuid
+  AND phase_order <= $2
+  AND phase_order > $3;
+`
+			if _, err := tx.Exec(ctx, shiftUpQ, templateID, targetOrder, currentOrder); err != nil {
+				return models.OnboardingTemplatePhase{}, fmt.Errorf("shift phases up: %w", err)
+			}
+		}
+	}
+
+	const updateQ = `
+UPDATE phase_template
+SET name = $2, phase_order = $3
+WHERE phase_template_id = $1::uuid
+RETURNING phase_template_id::text, phase_order, name;
+`
+	var out models.OnboardingTemplatePhase
+	if err := tx.QueryRow(ctx, updateQ, p.PhaseTemplateID, targetName, targetOrder).Scan(
+		&out.PhaseTemplateID,
+		&out.PhaseOrder,
+		&out.Name,
+	); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplatePhase{}, models.ErrValidation
+		}
+		return models.OnboardingTemplatePhase{}, fmt.Errorf("update phase template: %w", err)
+	}
+	out.Tasks = []models.OnboardingTemplateStep{}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.OnboardingTemplatePhase{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
+}
+
+func (s *PhaseTemplateStore) DeletePhaseTemplate(ctx context.Context, phaseTemplateID string) error {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const existingQ = `
+SELECT template_id::text, phase_order
+FROM phase_template
+WHERE phase_template_id = $1::uuid;
+`
+	var templateID string
+	var deletedOrder int
+	if err := tx.QueryRow(ctx, existingQ, phaseTemplateID).Scan(&templateID, &deletedOrder); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("get phase template to delete: %w", err)
+	}
+
+	const deleteQ = `
+DELETE FROM phase_template
+WHERE phase_template_id = $1::uuid;
+`
+	if _, err := tx.Exec(ctx, deleteQ, phaseTemplateID); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("delete phase template: %w", err)
+	}
+
+	const normalizeQ = `
+UPDATE phase_template
+SET phase_order = phase_order - 1
+WHERE template_id = $1::uuid
+  AND phase_order > $2;
+`
+	if _, err := tx.Exec(ctx, normalizeQ, templateID, deletedOrder); err != nil {
+		return fmt.Errorf("normalize phase order after delete: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
+}
+
+func (s *PhaseTemplateStore) ReorderPhasesInTemplate(ctx context.Context, p ReorderPhasesInTemplateParams) error {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const existsTemplateQ = `
+SELECT EXISTS (
+  SELECT 1
+  FROM onboarding_template
+  WHERE template_id = $1::uuid
+);
+`
+	var exists bool
+	if err := tx.QueryRow(ctx, existsTemplateQ, p.TemplateID).Scan(&exists); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("check onboarding template exists: %w", err)
+	}
+	if !exists {
+		return models.ErrNotFound
+	}
+
+	const listCurrentQ = `
+SELECT phase_template_id::text
+FROM phase_template
+WHERE template_id = $1::uuid
+ORDER BY phase_order ASC;
+`
+	rows, err := tx.Query(ctx, listCurrentQ, p.TemplateID)
+	if err != nil {
+		return fmt.Errorf("list current phases: %w", err)
+	}
+	defer rows.Close()
+
+	current := make([]string, 0)
+	for rows.Next() {
+		var phaseID string
+		if err := rows.Scan(&phaseID); err != nil {
+			return fmt.Errorf("scan phase id: %w", err)
+		}
+		current = append(current, phaseID)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate current phases: %w", err)
+	}
+	if len(current) != len(p.PhaseTemplateIDs) {
+		return models.ErrValidation
+	}
+
+	currentSet := make(map[string]struct{}, len(current))
+	for _, id := range current {
+		currentSet[id] = struct{}{}
+	}
+	for _, id := range p.PhaseTemplateIDs {
+		if _, ok := currentSet[id]; !ok {
+			return models.ErrValidation
+		}
+	}
+
+	for i, id := range p.PhaseTemplateIDs {
+		const tempQ = `
+UPDATE phase_template
+SET phase_order = $2
+WHERE phase_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, tempQ, id, -(i + 1)); err != nil {
+			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+				return models.ErrValidation
+			}
+			return fmt.Errorf("move phase to temp order: %w", err)
+		}
+	}
+
+	for i, id := range p.PhaseTemplateIDs {
+		const finalQ = `
+UPDATE phase_template
+SET phase_order = $2
+WHERE phase_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, finalQ, id, i+1); err != nil {
+			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+				return models.ErrValidation
+			}
+			return fmt.Errorf("set final phase order: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
 }
 
 func insertPhaseWithTasksTx(

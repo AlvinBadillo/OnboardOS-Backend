@@ -22,6 +22,8 @@ func setupClientRouter(h *ClientHTTP, withUser bool) *gin.Engine {
 		group.Use(testkit.AttachUser("user-123"))
 	}
 	group.POST("/clients", h.CreateClient)
+	group.GET("/clients", h.ListClients)
+	group.GET("/clients/:client_id", h.GetClientByID)
 
 	return r
 }
@@ -135,4 +137,36 @@ func TestCreateClient_Created_201(t *testing.T) {
 	require.Equal(t, "client-001", resp["client_id"])
 	require.Equal(t, "Acme", resp["name"])
 	require.Equal(t, "draft", resp["status"])
+}
+
+func TestListClients_OK(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	mockSvc.
+		On("ListClients", mock.Anything, "user-123", services.ListClientsInput{Search: "ac", Limit: 10, Offset: 0}).
+		Return(services.ListClientsResult{
+			Clients: []data_access.CreatedClient{{ClientID: "client-001", Name: "Acme", Status: "draft"}},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/clients?search=ac&limit=10&offset=0", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))
+	require.Len(t, resp, 1)
+	require.Equal(t, "client-001", resp[0]["client_id"])
+}
+
+func TestGetClientByID_NotFound(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	mockSvc.
+		On("GetClientByID", mock.Anything, "user-123", "missing-id").
+		Return(services.GetClientByIDResult{}, models.ErrNotFound)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/clients/missing-id", nil)
+	require.Equal(t, http.StatusNotFound, w.Code)
 }

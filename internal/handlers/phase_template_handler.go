@@ -15,6 +15,9 @@ type PhaseTemplateCreator interface {
 	AddPhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in services.AddPhaseToOnboardingTemplateInput) (services.AddPhaseToOnboardingTemplateResult, error)
 	ReusePhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in services.ReusePhaseToOnboardingTemplateInput) (services.ReusePhaseToOnboardingTemplateResult, error)
 	ListPhaseTemplates(ctx context.Context, actorUserID string) (services.ListPhaseTemplatesResult, error)
+	UpdatePhaseTemplate(ctx context.Context, actorUserID string, in services.UpdatePhaseTemplateInput) (services.UpdatePhaseTemplateResult, error)
+	DeletePhaseTemplate(ctx context.Context, actorUserID string, phaseTemplateID string) error
+	ReorderPhasesInTemplate(ctx context.Context, actorUserID string, in services.ReorderPhasesInTemplateInput) error
 }
 
 type PhaseTemplateHTTP struct {
@@ -30,6 +33,15 @@ type AddPhaseToOnboardingTemplateRequest struct {
 type ReusePhaseToOnboardingTemplateRequest struct {
 	SourcePhaseTemplateID string `json:"source_phase_template_id" binding:"required"`
 	PhaseOrder            *int   `json:"phase_order"`
+}
+
+type UpdatePhaseTemplateRequest struct {
+	Name       *string `json:"name"`
+	PhaseOrder *int    `json:"phase_order"`
+}
+
+type ReorderPhasesInTemplateRequest struct {
+	PhaseTemplateIDs []string `json:"phase_template_ids" binding:"required"`
 }
 
 func (h *PhaseTemplateHTTP) AddPhaseToOnboardingTemplate(c *gin.Context) {
@@ -160,4 +172,122 @@ func (h *PhaseTemplateHTTP) ListPhaseTemplates(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, out.Phases)
+}
+
+func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	phaseTemplateID := strings.TrimSpace(c.Param("phase_template_id"))
+	if phaseTemplateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template_id"})
+		return
+	}
+
+	var req UpdatePhaseTemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	out, err := h.Svc.UpdatePhaseTemplate(c.Request.Context(), actorUserID, services.UpdatePhaseTemplateInput{
+		PhaseTemplateID: phaseTemplateID,
+		Name:            req.Name,
+		PhaseOrder:      req.PhaseOrder,
+	})
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "phase_template not found"})
+			return
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template update payload"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update phase_template"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, out.Phase)
+}
+
+func (h *PhaseTemplateHTTP) DeletePhaseTemplate(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	phaseTemplateID := strings.TrimSpace(c.Param("phase_template_id"))
+	if phaseTemplateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template_id"})
+		return
+	}
+
+	if err := h.Svc.DeletePhaseTemplate(c.Request.Context(), actorUserID, phaseTemplateID); err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "phase_template not found"})
+			return
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template_id"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete phase_template"})
+			return
+		}
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *PhaseTemplateHTTP) ReorderPhasesInTemplate(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	templateID := strings.TrimSpace(c.Param("template_id"))
+	if templateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template_id"})
+		return
+	}
+
+	var req ReorderPhasesInTemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.Svc.ReorderPhasesInTemplate(c.Request.Context(), actorUserID, services.ReorderPhasesInTemplateInput{
+		TemplateID:       templateID,
+		PhaseTemplateIDs: req.PhaseTemplateIDs,
+	}); err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_template not found"})
+			return
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase reorder payload"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reorder phase_templates"})
+			return
+		}
+	}
+
+	c.Status(http.StatusNoContent)
 }
