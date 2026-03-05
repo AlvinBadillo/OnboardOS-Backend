@@ -6,6 +6,7 @@ import (
 	"onboarding-backend/internal/models"
 	"onboarding-backend/internal/services"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -13,6 +14,8 @@ import (
 
 type ClientCreator interface {
 	CreateClient(ctx context.Context, actorUserID string, in services.CreateClientInput) (services.CreateClientResult, error)
+	ListClients(ctx context.Context, actorUserID string, in services.ListClientsInput) (services.ListClientsResult, error)
+	GetClientByID(ctx context.Context, actorUserID string, clientID string) (services.GetClientByIDResult, error)
 }
 
 type ClientHTTP struct {
@@ -114,4 +117,79 @@ func (h *ClientHTTP) CreateClient(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, out.Client)
+}
+
+func (h *ClientHTTP) ListClients(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	limit := 50
+	offset := 0
+	var err error
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		limit, err = strconv.Atoi(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limit"})
+			return
+		}
+	}
+	if raw := strings.TrimSpace(c.Query("offset")); raw != "" {
+		offset, err = strconv.Atoi(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid offset"})
+			return
+		}
+	}
+
+	out, svcErr := h.Svc.ListClients(c.Request.Context(), actorUserID, services.ListClientsInput{
+		Search: strings.TrimSpace(c.Query("search")),
+		Limit:  limit,
+		Offset: offset,
+	})
+	if svcErr != nil {
+		switch svcErr {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid query parameters"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list clients"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.Clients)
+}
+
+func (h *ClientHTTP) GetClientByID(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	clientID := strings.TrimSpace(c.Param("client_id"))
+	if clientID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid client_id"})
+		return
+	}
+
+	out, err := h.Svc.GetClientByID(c.Request.Context(), actorUserID, clientID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid client_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "client not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load client"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out.Client)
 }

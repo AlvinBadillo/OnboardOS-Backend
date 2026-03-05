@@ -1,0 +1,23 @@
+package models
+
+type PhaseTemplateCatalogItem struct {
+	PhaseTemplateID string `json:"phase_template_id"`
+	TemplateID      string `json:"template_id"`
+	TemplateName    string `json:"template_name"`
+	PhaseOrder      int    `json:"phase_order"`
+	Name            string `json:"name"`
+	StepCount       int    `json:"step_count"`
+}
+
+type StepTemplateCatalogItem struct {
+	StepTemplateID   string `json:"step_template_id"`
+	PhaseTemplateID  string `json:"phase_template_id"`
+	TemplateID       string `json:"template_id"`
+	TemplateName     string `json:"template_name"`
+	PhaseName        string `json:"phase_name"`
+	StepOrder        int    `json:"step_order"`
+	Name             string `json:"name"`
+	IsMandatory      bool   `json:"is_mandatory"`
+	RequiresApproval bool   `json:"requires_approval"`
+	RequiresAttachment bool `json:"requires_attachment"`
+}

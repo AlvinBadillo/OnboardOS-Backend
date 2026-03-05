@@ -8,12 +8,24 @@ import (
 	"onboarding-backend/internal/models"
 )
 
-type OnboardingTemplateService struct {
-	OnboardingTemplates *data_access.OnboardingTemplateStore
+type OnboardingTemplateAuthorizer interface {
+	CanManageOnboardingTemplates(ctx context.Context, userID string) (bool, error)
 }
 
-func NewOnboardingTemplateService(onboardingTemplates *data_access.OnboardingTemplateStore) *OnboardingTemplateService {
-	return &OnboardingTemplateService{OnboardingTemplates: onboardingTemplates}
+type OnboardingTemplateRepository interface {
+	ExistsOnboardingTemplateNameCI(ctx context.Context, name string) (bool, error)
+	CreateOnboardingTemplate(ctx context.Context, p data_access.CreateOnboardingTemplateParams) (models.OnboardingTemplate, error)
+	ListOnboardingTemplates(ctx context.Context, search string, limit int, offset int) ([]models.OnboardingTemplate, error)
+	GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error)
+}
+
+type OnboardingTemplateService struct {
+	Auth OnboardingTemplateAuthorizer
+	Repo OnboardingTemplateRepository
+}
+
+func NewOnboardingTemplateService(auth OnboardingTemplateAuthorizer, repo OnboardingTemplateRepository) *OnboardingTemplateService {
+	return &OnboardingTemplateService{Auth: auth, Repo: repo}
 }
 
 type CreateOnboardingTemplateTaskInput struct {
@@ -38,13 +50,34 @@ type CreateOnboardingTemplateResult struct {
 	OnboardingTemplate models.OnboardingTemplate
 }
 
+type ListOnboardingTemplatesInput struct {
+	Search string
+	Limit  int
+	Offset int
+}
+
+type ListOnboardingTemplatesResult struct {
+	OnboardingTemplates []models.OnboardingTemplate
+}
+
+type GetOnboardingTemplateByIDResult struct {
+	OnboardingTemplate models.OnboardingTemplate
+}
+
 func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context, actorUserID string, in CreateOnboardingTemplateInput) (CreateOnboardingTemplateResult, error) {
-	allowed, err := s.OnboardingTemplates.CanManageOnboardingTemplates(ctx, actorUserID)
+	allowed, err := s.Auth.CanManageOnboardingTemplates(ctx, actorUserID)
 	if err != nil {
 		return CreateOnboardingTemplateResult{}, err
 	}
 	if !allowed {
 		return CreateOnboardingTemplateResult{}, models.ErrForbidden
+	}
+
+	if in.Status == "published" {
+		// Current DB schema does not store onboarding_template status.
+		// This publish input is validated at request time only.
+	} else if in.Status != "draft" {
+		return CreateOnboardingTemplateResult{}, models.ErrValidation
 	}
 
 	name := strings.TrimSpace(in.Name)
@@ -70,19 +103,12 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 		}
 	}
 
-	exists, err := s.OnboardingTemplates.ExistsOnboardingTemplateNameCI(ctx, name)
+	exists, err := s.Repo.ExistsOnboardingTemplateNameCI(ctx, name)
 	if err != nil {
 		return CreateOnboardingTemplateResult{}, err
 	}
 	if exists {
 		return CreateOnboardingTemplateResult{}, models.ErrConflict
-	}
-
-	if in.Status == "published" {
-		// Current DB schema does not store onboarding_template status.
-		// This publish input is validated at request time only.
-	} else if in.Status != "draft" {
-		return CreateOnboardingTemplateResult{}, models.ErrValidation
 	}
 
 	phases := make([]data_access.CreateOnboardingTemplatePhaseParams, 0, len(in.Phases))
@@ -102,7 +128,7 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 		})
 	}
 
-	created, err := s.OnboardingTemplates.CreateOnboardingTemplate(ctx, data_access.CreateOnboardingTemplateParams{
+	created, err := s.Repo.CreateOnboardingTemplate(ctx, data_access.CreateOnboardingTemplateParams{
 		Name:    name,
 		Version: 1,
 		Phases:  phases,
@@ -112,4 +138,48 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 	}
 
 	return CreateOnboardingTemplateResult{OnboardingTemplate: created}, nil
+}
+
+func (s *OnboardingTemplateService) ListOnboardingTemplates(ctx context.Context, actorUserID string, in ListOnboardingTemplatesInput) (ListOnboardingTemplatesResult, error) {
+	allowed, err := s.Auth.CanManageOnboardingTemplates(ctx, actorUserID)
+	if err != nil {
+		return ListOnboardingTemplatesResult{}, err
+	}
+	if !allowed {
+		return ListOnboardingTemplatesResult{}, models.ErrForbidden
+	}
+
+	limit := in.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	out, err := s.Repo.ListOnboardingTemplates(ctx, in.Search, limit, offset)
+	if err != nil {
+		return ListOnboardingTemplatesResult{}, err
+	}
+	return ListOnboardingTemplatesResult{OnboardingTemplates: out}, nil
+}
+
+func (s *OnboardingTemplateService) GetOnboardingTemplateByID(ctx context.Context, actorUserID string, templateID string) (GetOnboardingTemplateByIDResult, error) {
+	allowed, err := s.Auth.CanManageOnboardingTemplates(ctx, actorUserID)
+	if err != nil {
+		return GetOnboardingTemplateByIDResult{}, err
+	}
+	if !allowed {
+		return GetOnboardingTemplateByIDResult{}, models.ErrForbidden
+	}
+
+	out, err := s.Repo.GetOnboardingTemplateByID(ctx, templateID)
+	if err != nil {
+		return GetOnboardingTemplateByIDResult{}, err
+	}
+	return GetOnboardingTemplateByIDResult{OnboardingTemplate: out}, nil
 }

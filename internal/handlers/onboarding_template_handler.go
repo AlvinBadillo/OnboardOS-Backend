@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"onboarding-backend/internal/models"
@@ -10,8 +12,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type OnboardingTemplateCreator interface {
+	CreateOnboardingTemplate(ctx context.Context, actorUserID string, in services.CreateOnboardingTemplateInput) (services.CreateOnboardingTemplateResult, error)
+	ListOnboardingTemplates(ctx context.Context, actorUserID string, in services.ListOnboardingTemplatesInput) (services.ListOnboardingTemplatesResult, error)
+	GetOnboardingTemplateByID(ctx context.Context, actorUserID string, templateID string) (services.GetOnboardingTemplateByIDResult, error)
+}
+
 type OnboardingTemplateHTTP struct {
-	Svc *services.OnboardingTemplateService
+	Svc OnboardingTemplateCreator
 }
 
 type CreateOnboardingTemplateTaskRequest struct {
@@ -94,4 +102,79 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, out.OnboardingTemplate)
+}
+
+func (h *OnboardingTemplateHTTP) ListOnboardingTemplates(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	limit := 50
+	offset := 0
+	var err error
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		limit, err = strconv.Atoi(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limit"})
+			return
+		}
+	}
+	if raw := strings.TrimSpace(c.Query("offset")); raw != "" {
+		offset, err = strconv.Atoi(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid offset"})
+			return
+		}
+	}
+
+	out, svcErr := h.Svc.ListOnboardingTemplates(c.Request.Context(), actorUserID, services.ListOnboardingTemplatesInput{
+		Search: strings.TrimSpace(c.Query("search")),
+		Limit:  limit,
+		Offset: offset,
+	})
+	if svcErr != nil {
+		switch svcErr {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid query parameters"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list onboarding_templates"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.OnboardingTemplates)
+}
+
+func (h *OnboardingTemplateHTTP) GetOnboardingTemplateByID(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	templateID := strings.TrimSpace(c.Param("template_id"))
+	if templateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template_id"})
+		return
+	}
+
+	out, err := h.Svc.GetOnboardingTemplateByID(c.Request.Context(), actorUserID, templateID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_template not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load onboarding_template"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out.OnboardingTemplate)
 }

@@ -1,0 +1,284 @@
+package services
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"onboarding-backend/internal/data_access"
+	"onboarding-backend/internal/models"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	baseInput := CreateOnboardingTemplateInput{
+		Name:   "Template A",
+		Status: "draft",
+		Phases: []CreateOnboardingTemplatePhaseInput{
+			{
+				Name: "Phase 1",
+				Tasks: []CreateOnboardingTemplateTaskInput{
+					{Name: "Task 1", IsMandatory: true},
+				},
+			},
+		},
+	}
+
+	expectedParamsFor := func(in CreateOnboardingTemplateInput) data_access.CreateOnboardingTemplateParams {
+		phases := make([]data_access.CreateOnboardingTemplatePhaseParams, 0, len(in.Phases))
+		for _, ph := range in.Phases {
+			tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(ph.Tasks))
+			for _, tk := range ph.Tasks {
+				tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
+					Name:               strings.TrimSpace(tk.Name),
+					IsMandatory:        tk.IsMandatory,
+					RequiresApproval:   tk.RequiresApproval,
+					RequiresAttachment: tk.RequiresAttachment,
+				})
+			}
+			phases = append(phases, data_access.CreateOnboardingTemplatePhaseParams{
+				Name:  strings.TrimSpace(ph.Name),
+				Tasks: tasks,
+			})
+		}
+
+		return data_access.CreateOnboardingTemplateParams{
+			Name:    strings.TrimSpace(in.Name),
+			Version: 1,
+			Phases:  phases,
+		}
+	}
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		exists    bool
+		existsErr error
+
+		createResult models.OnboardingTemplate
+		createErr    error
+
+		in CreateOnboardingTemplateInput
+
+		wantErrIs       error
+		expectExists    bool
+		expectCreate    bool
+		wantTemplateID  string
+		wantTemplateName string
+	}{
+		{
+			name:         "forbidden when user not allowed",
+			allow:        false,
+			in:           baseInput,
+			wantErrIs:    models.ErrForbidden,
+			expectExists: false,
+			expectCreate: false,
+		},
+		{
+			name:         "permission check error bubbles up",
+			allowErr:     assert.AnError,
+			in:           baseInput,
+			wantErrIs:    assert.AnError,
+			expectExists: false,
+			expectCreate: false,
+		},
+		{
+			name:         "invalid status",
+			allow:        true,
+			in:           func() CreateOnboardingTemplateInput { in := baseInput; in.Status = "nope"; return in }(),
+			wantErrIs:    models.ErrValidation,
+			expectExists: false,
+			expectCreate: false,
+		},
+		{
+			name:         "validation fails for blank name",
+			allow:        true,
+			in:           func() CreateOnboardingTemplateInput { in := baseInput; in.Name = "  "; return in }(),
+			wantErrIs:    models.ErrValidation,
+			expectExists: false,
+			expectCreate: false,
+		},
+		{
+			name:         "validation fails for no phases",
+			allow:        true,
+			in:           func() CreateOnboardingTemplateInput { in := baseInput; in.Phases = nil; return in }(),
+			wantErrIs:    models.ErrValidation,
+			expectExists: false,
+			expectCreate: false,
+		},
+		{
+			name:  "validation fails for phase with no tasks",
+			allow: true,
+			in: func() CreateOnboardingTemplateInput {
+				in := baseInput
+				in.Phases = []CreateOnboardingTemplatePhaseInput{{Name: "Phase 1", Tasks: nil}}
+				return in
+			}(),
+			wantErrIs:    models.ErrValidation,
+			expectExists: false,
+			expectCreate: false,
+		},
+		{
+			name:         "conflict when name already exists",
+			allow:        true,
+			exists:       true,
+			in:           baseInput,
+			wantErrIs:    models.ErrConflict,
+			expectExists: true,
+			expectCreate: false,
+		},
+		{
+			name:         "exists lookup error bubbles up",
+			allow:        true,
+			existsErr:    assert.AnError,
+			in:           baseInput,
+			wantErrIs:    assert.AnError,
+			expectExists: true,
+			expectCreate: false,
+		},
+		{
+			name:         "create error bubbles up",
+			allow:        true,
+			in:           baseInput,
+			exists:       false,
+			createErr:    assert.AnError,
+			wantErrIs:    assert.AnError,
+			expectExists: true,
+			expectCreate: true,
+		},
+		{
+			name:   "created successfully (trims names)",
+			allow:  true,
+			exists: false,
+			in: func() CreateOnboardingTemplateInput {
+				in := baseInput
+				in.Name = "  Template A  "
+				in.Phases[0].Name = "  Phase 1  "
+				in.Phases[0].Tasks[0].Name = "  Task 1  "
+				return in
+			}(),
+			createResult: models.OnboardingTemplate{
+				TemplateID: "tmpl-001",
+				Name:       "Template A",
+				Version:    1,
+				CreatedAt:  time.Now(),
+			},
+			expectExists:      true,
+			expectCreate:      true,
+			wantTemplateID:    "tmpl-001",
+			wantTemplateName:  "Template A",
+		},
+		{
+			name:   "published status allowed when valid",
+			allow:  true,
+			exists: false,
+			in: func() CreateOnboardingTemplateInput {
+				in := baseInput
+				in.Status = "published"
+				return in
+			}(),
+			createResult: models.OnboardingTemplate{TemplateID: "tmpl-002", Name: "Template A", Version: 1, CreatedAt: time.Now()},
+			expectExists:      true,
+			expectCreate:      true,
+			wantTemplateID:    "tmpl-002",
+			wantTemplateName:  "Template A",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			auth := new(MockOnboardingTemplateAuthorizer)
+			repo := new(MockOnboardingTemplateRepository)
+
+			if tc.allowErr != nil {
+				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(tc.allow, nil)
+			}
+
+			in := tc.in
+
+			if tc.expectExists {
+				repo.On("ExistsOnboardingTemplateNameCI", ctx, "Template A").Return(tc.exists, tc.existsErr)
+			}
+
+			if tc.expectCreate {
+				repo.On("CreateOnboardingTemplate", ctx, expectedParamsFor(in)).Return(tc.createResult, tc.createErr)
+			}
+
+			svc := NewOnboardingTemplateService(auth, repo)
+			out, err := svc.CreateOnboardingTemplate(ctx, actor, in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+			}
+
+			if tc.wantTemplateID != "" {
+				require.Equal(t, tc.wantTemplateID, out.OnboardingTemplate.TemplateID)
+				require.Equal(t, tc.wantTemplateName, out.OnboardingTemplate.Name)
+			}
+
+			if tc.expectExists {
+				repo.AssertCalled(t, "ExistsOnboardingTemplateNameCI", ctx, "Template A")
+			} else {
+				repo.AssertNotCalled(t, "ExistsOnboardingTemplateNameCI")
+			}
+
+			if tc.expectCreate {
+				repo.AssertCalled(t, "CreateOnboardingTemplate", ctx, expectedParamsFor(in))
+			} else {
+				repo.AssertNotCalled(t, "CreateOnboardingTemplate")
+			}
+		})
+	}
+}
+
+func TestOnboardingTemplateService_ListOnboardingTemplates(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	auth := new(MockOnboardingTemplateAuthorizer)
+	repo := new(MockOnboardingTemplateRepository)
+
+	auth.On("CanManageOnboardingTemplates", ctx, actor).Return(true, nil)
+	repo.On("ListOnboardingTemplates", ctx, "ent", 50, 0).Return([]models.OnboardingTemplate{
+		{TemplateID: "tmpl-001", Name: "Enterprise", Version: 1},
+	}, nil)
+
+	svc := NewOnboardingTemplateService(auth, repo)
+	out, err := svc.ListOnboardingTemplates(ctx, actor, ListOnboardingTemplatesInput{Search: "ent"})
+	require.NoError(t, err)
+	require.Len(t, out.OnboardingTemplates, 1)
+	require.Equal(t, "tmpl-001", out.OnboardingTemplates[0].TemplateID)
+}
+
+func TestOnboardingTemplateService_GetOnboardingTemplateByID(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	auth := new(MockOnboardingTemplateAuthorizer)
+	repo := new(MockOnboardingTemplateRepository)
+
+	auth.On("CanManageOnboardingTemplates", ctx, actor).Return(true, nil)
+	repo.On("GetOnboardingTemplateByID", ctx, "tmpl-001").Return(models.OnboardingTemplate{
+		TemplateID: "tmpl-001",
+		Name:       "Enterprise",
+		Version:    1,
+	}, nil)
+
+	svc := NewOnboardingTemplateService(auth, repo)
+	out, err := svc.GetOnboardingTemplateByID(ctx, actor, "tmpl-001")
+	require.NoError(t, err)
+	require.Equal(t, "tmpl-001", out.OnboardingTemplate.TemplateID)
+}

@@ -49,10 +49,16 @@ func main() {
 	userStore := data_access.NewUserStore(dbPool)
 	clientStore := data_access.NewClientStore(dbPool)
 	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
+	phaseTemplateStore := data_access.NewPhaseTemplateStore(dbPool)
+	stepTemplateStore := data_access.NewStepTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
-	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore)
+	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore, onboardingTemplateStore)
+	phaseTemplateSvc := services.NewPhaseTemplateService(phaseTemplateStore, phaseTemplateStore)
+	stepTemplateSvc := services.NewStepTemplateService(stepTemplateStore, stepTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
+	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
+	stepTemplateHTTP := &handlers.StepTemplateHTTP{Svc: stepTemplateSvc}
 
 	// Gin
 	r := gin.Default()
@@ -80,7 +86,23 @@ func main() {
 		c.JSON(http.StatusOK, gin.H{"db": "up"})
 	})
 	r.POST("/clients", clientHTTP.CreateClient)
+	r.GET("/clients", clientHTTP.ListClients)
+	r.GET("/clients/:client_id", clientHTTP.GetClientByID)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
+	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
+	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
+	r.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)
+	r.PATCH("/phase-templates/:phase_template_id", phaseTemplateHTTP.UpdatePhaseTemplate)
+	r.DELETE("/phase-templates/:phase_template_id", phaseTemplateHTTP.DeletePhaseTemplate)
+	r.POST("/onboarding-templates/:template_id/phases", phaseTemplateHTTP.AddPhaseToOnboardingTemplate)
+	r.POST("/onboarding-templates/:template_id/phases/reuse", phaseTemplateHTTP.ReusePhaseToOnboardingTemplate)
+	r.POST("/onboarding-templates/:template_id/phases/reorder", phaseTemplateHTTP.ReorderPhasesInTemplate)
+	r.GET("/step-templates", stepTemplateHTTP.ListStepTemplates)
+	r.PATCH("/step-templates/:step_template_id", stepTemplateHTTP.UpdateStepTemplate)
+	r.DELETE("/step-templates/:step_template_id", stepTemplateHTTP.DeleteStepTemplate)
+	r.POST("/phase-templates/:phase_template_id/steps", stepTemplateHTTP.AddStepToPhaseTemplate)
+	r.POST("/phase-templates/:phase_template_id/steps/reuse", stepTemplateHTTP.ReuseStepToPhaseTemplate)
+	r.POST("/phase-templates/:phase_template_id/steps/reorder", stepTemplateHTTP.ReorderStepsInPhase)
 	log.Printf("listening on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)

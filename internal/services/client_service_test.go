@@ -227,3 +227,40 @@ func TestClientService_CreateClient_TableDriven(t *testing.T) {
 		})
 	}
 }
+
+func TestClientService_ListClients(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	users := new(MockUserAuthorizer)
+	clients := new(MockClientRepository)
+
+	users.On("CanCreateClient", ctx, actor).Return(true, nil)
+	clients.On("ListClients", ctx, "ac", 50, 0).Return([]data_access.CreatedClient{
+		{ClientID: "client-001", Name: "Acme", Status: "draft"},
+	}, nil)
+
+	svc := NewClientService(users, clients)
+	out, err := svc.ListClients(ctx, actor, ListClientsInput{Search: "ac"})
+	require.NoError(t, err)
+	require.Len(t, out.Clients, 1)
+	require.Equal(t, "client-001", out.Clients[0].ClientID)
+}
+
+func TestClientService_GetClientByID(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	users := new(MockUserAuthorizer)
+	clients := new(MockClientRepository)
+
+	users.On("CanCreateClient", ctx, actor).Return(true, nil)
+	clients.On("GetClientByID", ctx, "client-001").Return(data_access.ClientDetails{
+		ClientID: "client-001",
+		Name:     "Acme",
+		Status:   "draft",
+	}, nil)
+
+	svc := NewClientService(users, clients)
+	out, err := svc.GetClientByID(ctx, actor, "client-001")
+	require.NoError(t, err)
+	require.Equal(t, "client-001", out.Client.ClientID)
+}

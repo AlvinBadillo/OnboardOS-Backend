@@ -2,11 +2,13 @@ package data_access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"onboarding-backend/internal/models"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -56,6 +58,25 @@ type CreatedClient struct {
 	Name      string    `json:"name"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type ClientDetails struct {
+	ClientID              string     `json:"client_id"`
+	Name                  string     `json:"name"`
+	BusinessEmail         string     `json:"business_email"`
+	PrimaryContactName    string     `json:"primary_contact_name"`
+	PrimaryContactEmail   string     `json:"primary_contact_email"`
+	PhoneNumber           string     `json:"phone_number"`
+	CountryRegion         string     `json:"country_region"`
+	SecondaryContactName  *string    `json:"secondary_contact_name"`
+	SecondaryContactEmail *string    `json:"secondary_contact_email"`
+	TimeZone              *string    `json:"time_zone"`
+	BillingAddress        *string    `json:"billing_address"`
+	Notes                 *string    `json:"notes"`
+	Status                string     `json:"status"`
+	CreatedByUserID       *string    `json:"created_by_user_id"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
 }
 
 type CreateClientParams struct {
@@ -119,5 +140,82 @@ RETURNING client_id::text, name, status::text, created_at;
 		return CreatedClient{}, fmt.Errorf("insert client: %w", err)
 	}
 
+	return out, nil
+}
+
+func (s *ClientStore) ListClients(ctx context.Context, search string, limit int, offset int) ([]CreatedClient, error) {
+	const q = `
+SELECT client_id::text, name, status::text, created_at
+FROM client
+WHERE ($1 = '' OR lower(name) LIKE '%' || lower($1) || '%')
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
+`
+	rows, err := s.DB.Query(ctx, q, search, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list clients: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]CreatedClient, 0)
+	for rows.Next() {
+		var c CreatedClient
+		if err := rows.Scan(&c.ClientID, &c.Name, &c.Status, &c.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan client list row: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *ClientStore) GetClientByID(ctx context.Context, clientID string) (ClientDetails, error) {
+	const q = `
+SELECT
+  client_id::text,
+  name,
+  business_email::text,
+  primary_contact_name,
+  primary_contact_email::text,
+  phone_number,
+  country_region,
+  secondary_contact_name,
+  secondary_contact_email::text,
+  time_zone,
+  billing_address,
+  notes,
+  status::text,
+  created_by_user_id::text,
+  created_at,
+  updated_at
+FROM client
+WHERE client_id = $1::uuid;
+`
+	var out ClientDetails
+	if err := s.DB.QueryRow(ctx, q, clientID).Scan(
+		&out.ClientID,
+		&out.Name,
+		&out.BusinessEmail,
+		&out.PrimaryContactName,
+		&out.PrimaryContactEmail,
+		&out.PhoneNumber,
+		&out.CountryRegion,
+		&out.SecondaryContactName,
+		&out.SecondaryContactEmail,
+		&out.TimeZone,
+		&out.BillingAddress,
+		&out.Notes,
+		&out.Status,
+		&out.CreatedByUserID,
+		&out.CreatedAt,
+		&out.UpdatedAt,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ClientDetails{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return ClientDetails{}, models.ErrValidation
+		}
+		return ClientDetails{}, fmt.Errorf("get client by id: %w", err)
+	}
 	return out, nil
 }
