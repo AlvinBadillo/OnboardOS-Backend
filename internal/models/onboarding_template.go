@@ -22,6 +22,8 @@ type OnboardingTemplate struct {
 	TemplateID string                    `json:"template_id"`
 	Name       string                    `json:"name"`
 	Version    int                       `json:"version"`
+	Status     string                    `json:"status"`
+	Category   string                    `json:"category"`
 	CreatedAt  time.Time                 `json:"created_at"`
 	Phases     []OnboardingTemplatePhase `json:"phases"`
 }

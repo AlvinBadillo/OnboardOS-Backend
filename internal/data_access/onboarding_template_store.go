@@ -34,9 +34,11 @@ type CreateOnboardingTemplatePhaseParams struct {
 }
 
 type CreateOnboardingTemplateParams struct {
-	Name    string
-	Version int
-	Phases  []CreateOnboardingTemplatePhaseParams
+	Name     string
+	Version  int
+	Status   string
+	Category string
+	Phases   []CreateOnboardingTemplatePhaseParams
 }
 
 func (s *OnboardingTemplateStore) CanManageOnboardingTemplates(ctx context.Context, userID string) (bool, error) {
@@ -79,13 +81,22 @@ func (s *OnboardingTemplateStore) CreateOnboardingTemplate(ctx context.Context, 
 	defer tx.Rollback(ctx)
 
 	const insertOnboardingTemplateQ = `
-INSERT INTO onboarding_template (name, version)
-VALUES ($1, $2)
-RETURNING template_id::text, name, version, created_at;
+INSERT INTO onboarding_template (name, version, status, category)
+VALUES ($1, $2, $3, $4)
+RETURNING template_id::text, name, version, status::text, category, created_at;
 `
 
 	var out models.OnboardingTemplate
-	if err := tx.QueryRow(ctx, insertOnboardingTemplateQ, p.Name, p.Version).Scan(&out.TemplateID, &out.Name, &out.Version, &out.CreatedAt); err != nil {
+	status := strings.TrimSpace(p.Status)
+	if status == "" {
+		status = "draft"
+	}
+	category := strings.TrimSpace(p.Category)
+	if category == "" {
+		category = "general"
+	}
+
+	if err := tx.QueryRow(ctx, insertOnboardingTemplateQ, p.Name, p.Version, status, category).Scan(&out.TemplateID, &out.Name, &out.Version, &out.Status, &out.Category, &out.CreatedAt); err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
 			return models.OnboardingTemplate{}, models.ErrConflict
 		}
@@ -157,7 +168,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 
 func (s *OnboardingTemplateStore) ListOnboardingTemplates(ctx context.Context, search string, limit int, offset int) ([]models.OnboardingTemplate, error) {
 	const q = `
-SELECT template_id::text, name, version, created_at
+SELECT template_id::text, name, version, status::text, category, created_at
 FROM onboarding_template
 WHERE ($1 = '' OR lower(name) LIKE '%' || lower($1) || '%')
 ORDER BY created_at DESC
@@ -172,7 +183,7 @@ LIMIT $2 OFFSET $3;
 	out := make([]models.OnboardingTemplate, 0)
 	for rows.Next() {
 		var tmpl models.OnboardingTemplate
-		if err := rows.Scan(&tmpl.TemplateID, &tmpl.Name, &tmpl.Version, &tmpl.CreatedAt); err != nil {
+		if err := rows.Scan(&tmpl.TemplateID, &tmpl.Name, &tmpl.Version, &tmpl.Status, &tmpl.Category, &tmpl.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan onboarding template list row: %w", err)
 		}
 		tmpl.Phases = []models.OnboardingTemplatePhase{}
@@ -183,12 +194,12 @@ LIMIT $2 OFFSET $3;
 
 func (s *OnboardingTemplateStore) GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
 	const templateQ = `
-SELECT template_id::text, name, version, created_at
+SELECT template_id::text, name, version, status::text, category, created_at
 FROM onboarding_template
 WHERE template_id = $1::uuid;
 `
 	var tmpl models.OnboardingTemplate
-	if err := s.DB.QueryRow(ctx, templateQ, templateID).Scan(&tmpl.TemplateID, &tmpl.Name, &tmpl.Version, &tmpl.CreatedAt); err != nil {
+	if err := s.DB.QueryRow(ctx, templateQ, templateID).Scan(&tmpl.TemplateID, &tmpl.Name, &tmpl.Version, &tmpl.Status, &tmpl.Category, &tmpl.CreatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.OnboardingTemplate{}, models.ErrNotFound
 		}
@@ -266,5 +277,35 @@ ORDER BY step_order ASC;
 	}
 
 	tmpl.Phases = phases
+	return tmpl, nil
+}
+
+func (s *OnboardingTemplateStore) PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
+	const q = `
+UPDATE onboarding_template
+SET status = 'published'
+WHERE template_id = $1::uuid
+RETURNING template_id::text, name, version, status::text, category, created_at;
+`
+
+	var tmpl models.OnboardingTemplate
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(templateID)).Scan(
+		&tmpl.TemplateID,
+		&tmpl.Name,
+		&tmpl.Version,
+		&tmpl.Status,
+		&tmpl.Category,
+		&tmpl.CreatedAt,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.OnboardingTemplate{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplate{}, models.ErrValidation
+		}
+		return models.OnboardingTemplate{}, fmt.Errorf("publish onboarding template: %w", err)
+	}
+
+	tmpl.Phases = []models.OnboardingTemplatePhase{}
 	return tmpl, nil
 }

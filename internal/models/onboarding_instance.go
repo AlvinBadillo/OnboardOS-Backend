@@ -12,12 +12,16 @@ type OnboardingInstance struct {
 }
 
 type PhaseInstance struct {
-	PhaseInstanceID string         `json:"phase_instance_id"`
-	PhaseTemplateID string         `json:"phase_template_id"`
-	Name            string         `json:"name"`
-	PhaseOrder      int            `json:"phase_order"`
-	Status          string         `json:"status"`
-	Steps           []StepInstance `json:"steps,omitempty"`
+	PhaseInstanceID    string         `json:"phase_instance_id"`
+	PhaseTemplateID    *string        `json:"phase_template_id,omitempty"`
+	Name               string         `json:"name"`
+	Description        *string        `json:"description,omitempty"`
+	PhaseOrder         int            `json:"phase_order"`
+	TargetDurationDays *int           `json:"target_duration_days,omitempty"`
+	InternalNotes      *string        `json:"internal_notes,omitempty"`
+	IsClientSpecific   bool           `json:"is_client_specific"`
+	Status             string         `json:"status"`
+	Steps              []StepInstance `json:"steps,omitempty"`
 }
 
 type StepInstance struct {

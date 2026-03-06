@@ -130,3 +130,65 @@ func TestPhaseInstanceService_CreatePhaseInstance_TableDriven(t *testing.T) {
 		})
 	}
 }
+
+func TestPhaseInstanceService_CreateUpdateDeleteClientPhase(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(MockPhaseInstanceRepository)
+	svc := NewPhaseInstanceService(repo)
+
+	desc := "custom"
+	notes := "internal"
+	days := 7
+
+	repo.On("CanManagePhaseInstances", ctx, actor).Return(true, nil).Times(3)
+	repo.On("CreateClientPhase", ctx, data_access.CreateClientPhaseParams{
+		InstanceID:         "inst-1",
+		Name:               "Compliance",
+		Description:        &desc,
+		SequencePosition:   2,
+		TargetDurationDays: &days,
+		InternalNotes:      &notes,
+		ChangedByUserID:    actor,
+	}).Return(models.PhaseInstance{PhaseInstanceID: "phase-inst-1", Name: "Compliance", IsClientSpecific: true}, nil)
+	repo.On("UpdateClientPhase", ctx, data_access.UpdateClientPhaseParams{
+		PhaseInstanceID:    "phase-inst-1",
+		Name:               "Compliance Updated",
+		Description:        &desc,
+		TargetDurationDays: &days,
+		InternalNotes:      &notes,
+		ChangedByUserID:    actor,
+	}).Return(models.PhaseInstance{PhaseInstanceID: "phase-inst-1", Name: "Compliance Updated", IsClientSpecific: true}, nil)
+	repo.On("DeleteClientPhase", ctx, data_access.DeleteClientPhaseParams{
+		PhaseInstanceID: "phase-inst-1",
+		ChangedByUserID: actor,
+		Reason:          &desc,
+	}).Return(nil)
+
+	createOut, err := svc.CreateClientPhase(ctx, actor, CreateClientPhaseInput{
+		InstanceID:         "inst-1",
+		Name:               "Compliance",
+		Description:        &desc,
+		SequencePosition:   2,
+		TargetDurationDays: &days,
+		InternalNotes:      &notes,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "phase-inst-1", createOut.PhaseInstance.PhaseInstanceID)
+
+	updateOut, err := svc.UpdateClientPhase(ctx, actor, UpdateClientPhaseInput{
+		PhaseInstanceID:    "phase-inst-1",
+		Name:               "Compliance Updated",
+		Description:        &desc,
+		TargetDurationDays: &days,
+		InternalNotes:      &notes,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Compliance Updated", updateOut.PhaseInstance.Name)
+
+	err = svc.DeleteClientPhase(ctx, actor, DeleteClientPhaseInput{
+		PhaseInstanceID: "phase-inst-1",
+		Reason:          &desc,
+	})
+	require.NoError(t, err)
+}

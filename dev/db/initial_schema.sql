@@ -6,7 +6,8 @@ CREATE EXTENSION IF NOT EXISTS citext;
 CREATE TABLE IF NOT EXISTS app_user (
     user_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
-    email text NOT NULL UNIQUE
+    email text NOT NULL UNIQUE,
+    is_active boolean NOT NULL DEFAULT true
 );
 
 CREATE TABLE IF NOT EXISTS client (
@@ -77,6 +78,8 @@ CREATE TABLE IF NOT EXISTS onboarding_template (
     template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
     version int NOT NULL,
+    status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    category text NOT NULL DEFAULT 'general',
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (name, version)
 );
@@ -127,7 +130,14 @@ CREATE INDEX IF NOT EXISTS idx_onboarding_instance_template ON onboarding_instan
 CREATE TABLE IF NOT EXISTS phase_instance (
     phase_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     instance_id uuid NOT NULL REFERENCES onboarding_instance (instance_id) ON DELETE CASCADE,
-    phase_template_id uuid NOT NULL REFERENCES phase_template (phase_template_id) ON DELETE RESTRICT,
+    phase_template_id uuid NULL REFERENCES phase_template (phase_template_id) ON DELETE RESTRICT,
+    phase_order int NOT NULL DEFAULT 1,
+    name text NOT NULL DEFAULT '',
+    description text NULL,
+    target_duration_days int NULL,
+    internal_notes text NULL,
+    is_client_specific boolean NOT NULL DEFAULT false,
+    deleted_at timestamptz NULL,
     status text NOT NULL,
     CONSTRAINT phase_instance_status_chk CHECK (
         status IN (
@@ -146,6 +156,7 @@ CREATE TABLE IF NOT EXISTS phase_instance (
 CREATE INDEX IF NOT EXISTS idx_phase_instance_instance ON phase_instance (instance_id);
 
 CREATE INDEX IF NOT EXISTS idx_phase_instance_template ON phase_instance (phase_template_id);
+CREATE INDEX IF NOT EXISTS idx_phase_instance_order ON phase_instance (instance_id, phase_order);
 
 CREATE TABLE IF NOT EXISTS step_instance (
     step_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -182,3 +193,40 @@ CREATE INDEX idx_onboarding_instance_status ON onboarding_instance (status);
 CREATE INDEX idx_phase_instance_status ON phase_instance (status);
 
 CREATE INDEX idx_step_instance_status ON step_instance (status);
+CREATE INDEX IF NOT EXISTS idx_onboarding_template_status ON onboarding_template (status);
+
+CREATE TABLE IF NOT EXISTS step_owner_assignment_audit (
+    audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    previous_owner_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    new_owner_user_id uuid NOT NULL REFERENCES app_user (user_id) ON DELETE RESTRICT,
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    reason text NULL,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_owner_assignment_audit_step ON step_owner_assignment_audit (step_instance_id);
+
+CREATE TABLE IF NOT EXISTS onboarding_template_assignment_audit (
+    assignment_audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    client_id uuid NOT NULL REFERENCES client (client_id) ON DELETE RESTRICT,
+    template_id uuid NOT NULL REFERENCES onboarding_template (template_id) ON DELETE RESTRICT,
+    instance_id uuid NOT NULL REFERENCES onboarding_instance (instance_id) ON DELETE CASCADE,
+    assigned_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    override_used boolean NOT NULL DEFAULT false,
+    assigned_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_onboarding_assignment_audit_client ON onboarding_template_assignment_audit (client_id);
+
+CREATE TABLE IF NOT EXISTS phase_instance_audit (
+    phase_audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    phase_instance_id uuid NOT NULL REFERENCES phase_instance (phase_instance_id) ON DELETE CASCADE,
+    instance_id uuid NOT NULL REFERENCES onboarding_instance (instance_id) ON DELETE CASCADE,
+    action text NOT NULL CHECK (action IN ('created', 'updated', 'deleted')),
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    reason text NULL,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_phase_instance_audit_phase ON phase_instance_audit (phase_instance_id);

@@ -14,6 +14,7 @@ import (
 
 type StepInstanceCreator interface {
 	CreateStepInstance(ctx context.Context, actorUserID string, in services.CreateStepInstanceInput) (services.CreateStepInstanceResult, error)
+	AssignStepOwner(ctx context.Context, actorUserID string, in services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error)
 }
 
 type StepInstanceHTTP struct {
@@ -26,6 +27,11 @@ type CreateStepInstanceRequest struct {
 	Status          *string `json:"status"`
 	Responsibility  *string `json:"responsibility"`
 	OwnerUserID     *string `json:"owner_user_id"`
+}
+
+type AssignStepOwnerRequest struct {
+	OwnerUserID string  `json:"owner_user_id" binding:"required"`
+	Reason      *string `json:"reason"`
 }
 
 func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
@@ -82,4 +88,53 @@ func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, out.StepInstance)
+}
+
+func (h *StepInstanceHTTP) AssignStepOwner(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	stepInstanceID := strings.TrimSpace(c.Param("step_instance_id"))
+	if stepInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance_id"})
+		return
+	}
+
+	var req AssignStepOwnerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	ownerUserID := strings.TrimSpace(req.OwnerUserID)
+	reason := (*string)(nil)
+	if req.Reason != nil {
+		trimmed := strings.TrimSpace(*req.Reason)
+		reason = &trimmed
+	}
+
+	out, err := h.Svc.AssignStepOwner(c.Request.Context(), actorUserID, services.AssignStepOwnerInput{
+		StepInstanceID: stepInstanceID,
+		OwnerUserID:    ownerUserID,
+		Reason:         reason,
+	})
+	if err != nil {
+		log.Printf("AssignStepOwner error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid owner assignment"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to assign step owner"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out.StepInstance)
 }

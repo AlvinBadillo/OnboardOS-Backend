@@ -143,3 +143,137 @@ func TestStepInstanceService_CreateStepInstance_TableDriven(t *testing.T) {
 		})
 	}
 }
+
+func TestStepInstanceService_AssignStepOwner_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	baseInput := AssignStepOwnerInput{
+		StepInstanceID: "step-inst-1",
+		OwnerUserID:    "owner-1",
+	}
+
+	cases := []struct {
+		name string
+
+		allowAssign bool
+		allowErr    error
+
+		assignable    bool
+		assignableErr error
+
+		in AssignStepOwnerInput
+
+		assignResult models.StepInstance
+		assignErr    error
+
+		wantErrIs          error
+		expectAssignable   bool
+		expectAssignCalled bool
+	}{
+		{
+			name:             "forbidden when actor lacks role",
+			allowAssign:      false,
+			in:               baseInput,
+			wantErrIs:        models.ErrForbidden,
+			expectAssignable: false,
+		},
+		{
+			name:             "role check error bubbles up",
+			allowErr:         assert.AnError,
+			in:               baseInput,
+			wantErrIs:        assert.AnError,
+			expectAssignable: false,
+		},
+		{
+			name:             "validation when missing ids",
+			allowAssign:      true,
+			in:               AssignStepOwnerInput{StepInstanceID: " ", OwnerUserID: ""},
+			wantErrIs:        models.ErrValidation,
+			expectAssignable: false,
+		},
+		{
+			name:             "validation when owner not assignable",
+			allowAssign:      true,
+			assignable:       false,
+			in:               baseInput,
+			wantErrIs:        models.ErrValidation,
+			expectAssignable: true,
+		},
+		{
+			name:             "assignability check error bubbles up",
+			allowAssign:      true,
+			assignableErr:    assert.AnError,
+			in:               baseInput,
+			wantErrIs:        assert.AnError,
+			expectAssignable: true,
+		},
+		{
+			name:        "success assigns owner",
+			allowAssign: true,
+			assignable:  true,
+			in: AssignStepOwnerInput{
+				StepInstanceID: "step-inst-1",
+				OwnerUserID:    "owner-1",
+			},
+			assignResult:       models.StepInstance{StepInstanceID: "step-inst-1", OwnerUserID: ptrString("owner-1")},
+			expectAssignable:   true,
+			expectAssignCalled: true,
+		},
+		{
+			name:               "assign error bubbles up",
+			allowAssign:        true,
+			assignable:         true,
+			in:                 baseInput,
+			assignErr:          models.ErrNotFound,
+			wantErrIs:          models.ErrNotFound,
+			expectAssignable:   true,
+			expectAssignCalled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockStepInstanceRepository)
+
+			if tc.allowErr != nil {
+				repo.On("CanAssignStepOwners", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				repo.On("CanAssignStepOwners", ctx, actor).Return(tc.allowAssign, nil)
+			}
+
+			if tc.expectAssignable {
+				repo.On("IsAssignableStepOwner", ctx, "step-inst-1", "owner-1").
+					Return(tc.assignable, tc.assignableErr)
+			}
+
+			if tc.expectAssignCalled {
+				repo.On("AssignStepOwner", ctx, data_access.AssignStepOwnerParams{
+					StepInstanceID:  "step-inst-1",
+					NewOwnerUserID:  "owner-1",
+					ChangedByUserID: "user-123",
+					Reason:          nil,
+				}).Return(tc.assignResult, tc.assignErr)
+			}
+
+			svc := NewStepInstanceService(repo)
+			out, err := svc.AssignStepOwner(ctx, actor, tc.in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+			}
+
+			if tc.expectAssignCalled && tc.wantErrIs == nil {
+				require.Equal(t, "step-inst-1", out.StepInstance.StepInstanceID)
+			}
+		})
+	}
+}
+
+func ptrString(v string) *string {
+	return &v
+}

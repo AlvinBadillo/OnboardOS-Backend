@@ -18,8 +18,9 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 	actor := "user-123"
 
 	baseInput := CreateOnboardingTemplateInput{
-		Name:   "Template A",
-		Status: "draft",
+		Name:     "Template A",
+		Status:   "draft",
+		Category: "general",
 		Phases: []CreateOnboardingTemplatePhaseInput{
 			{
 				Name: "Phase 1",
@@ -49,9 +50,11 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 		}
 
 		return data_access.CreateOnboardingTemplateParams{
-			Name:    strings.TrimSpace(in.Name),
-			Version: 1,
-			Phases:  phases,
+			Name:     strings.TrimSpace(in.Name),
+			Version:  1,
+			Status:   in.Status,
+			Category: in.Category,
+			Phases:   phases,
 		}
 	}
 
@@ -69,10 +72,10 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 
 		in CreateOnboardingTemplateInput
 
-		wantErrIs       error
-		expectExists    bool
-		expectCreate    bool
-		wantTemplateID  string
+		wantErrIs        error
+		expectExists     bool
+		expectCreate     bool
+		wantTemplateID   string
 		wantTemplateName string
 	}{
 		{
@@ -172,10 +175,10 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 				Version:    1,
 				CreatedAt:  time.Now(),
 			},
-			expectExists:      true,
-			expectCreate:      true,
-			wantTemplateID:    "tmpl-001",
-			wantTemplateName:  "Template A",
+			expectExists:     true,
+			expectCreate:     true,
+			wantTemplateID:   "tmpl-001",
+			wantTemplateName: "Template A",
 		},
 		{
 			name:   "published status allowed when valid",
@@ -186,11 +189,11 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 				in.Status = "published"
 				return in
 			}(),
-			createResult: models.OnboardingTemplate{TemplateID: "tmpl-002", Name: "Template A", Version: 1, CreatedAt: time.Now()},
-			expectExists:      true,
-			expectCreate:      true,
-			wantTemplateID:    "tmpl-002",
-			wantTemplateName:  "Template A",
+			createResult:     models.OnboardingTemplate{TemplateID: "tmpl-002", Name: "Template A", Version: 1, CreatedAt: time.Now()},
+			expectExists:     true,
+			expectCreate:     true,
+			wantTemplateID:   "tmpl-002",
+			wantTemplateName: "Template A",
 		},
 	}
 
@@ -281,4 +284,95 @@ func TestOnboardingTemplateService_GetOnboardingTemplateByID(t *testing.T) {
 	out, err := svc.GetOnboardingTemplateByID(ctx, actor, "tmpl-001")
 	require.NoError(t, err)
 	require.Equal(t, "tmpl-001", out.OnboardingTemplate.TemplateID)
+}
+
+func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		templateID string
+		publishErr error
+
+		wantErrIs     error
+		expectPublish bool
+	}{
+		{
+			name:          "forbidden when user not allowed",
+			allow:         false,
+			templateID:    "tmpl-001",
+			wantErrIs:     models.ErrForbidden,
+			expectPublish: false,
+		},
+		{
+			name:          "validation fails for blank template id",
+			allow:         true,
+			templateID:    "   ",
+			wantErrIs:     models.ErrValidation,
+			expectPublish: false,
+		},
+		{
+			name:          "publish not found bubbles up",
+			allow:         true,
+			templateID:    "missing-tmpl",
+			publishErr:    models.ErrNotFound,
+			wantErrIs:     models.ErrNotFound,
+			expectPublish: true,
+		},
+		{
+			name:          "publish succeeds",
+			allow:         true,
+			templateID:    "tmpl-001",
+			expectPublish: true,
+		},
+		{
+			name:          "permission check error bubbles up",
+			allowErr:      assert.AnError,
+			templateID:    "tmpl-001",
+			wantErrIs:     assert.AnError,
+			expectPublish: false,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			auth := new(MockOnboardingTemplateAuthorizer)
+			repo := new(MockOnboardingTemplateRepository)
+
+			if tc.allowErr != nil {
+				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(tc.allow, nil)
+			}
+
+			if tc.expectPublish {
+				repo.
+					On("PublishOnboardingTemplate", ctx, strings.TrimSpace(tc.templateID)).
+					Return(models.OnboardingTemplate{TemplateID: "tmpl-001", Status: "published"}, tc.publishErr)
+			}
+
+			svc := NewOnboardingTemplateService(auth, repo)
+			out, err := svc.PublishOnboardingTemplate(ctx, actor, tc.templateID)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, "published", out.OnboardingTemplate.Status)
+			}
+
+			if tc.expectPublish {
+				repo.AssertCalled(t, "PublishOnboardingTemplate", ctx, strings.TrimSpace(tc.templateID))
+			} else {
+				repo.AssertNotCalled(t, "PublishOnboardingTemplate")
+			}
+		})
+	}
 }

@@ -23,6 +23,7 @@ func setupOnboardingTemplateRouter(h *OnboardingTemplateHTTP, withUser bool) *gi
 	group.POST("/onboarding-templates", h.CreateOnboardingTemplate)
 	group.GET("/onboarding-templates", h.ListOnboardingTemplates)
 	group.GET("/onboarding-templates/:template_id", h.GetOnboardingTemplateByID)
+	group.PATCH("/onboarding-templates/:template_id/publish", h.PublishOnboardingTemplate)
 
 	return r
 }
@@ -187,4 +188,56 @@ func TestGetOnboardingTemplateByID_NotFound(t *testing.T) {
 
 	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-templates/missing-tmpl", nil)
 	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestPublishOnboardingTemplate_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, false)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001/publish", nil)
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+
+	mockSvc.AssertNotCalled(t, "PublishOnboardingTemplate")
+}
+
+func TestPublishOnboardingTemplate_NotFound(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	mockSvc.
+		On("PublishOnboardingTemplate", mock.Anything, "user-123", "missing-tmpl").
+		Return(services.PublishOnboardingTemplateResult{}, models.ErrNotFound)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/missing-tmpl/publish", nil)
+	require.Equal(t, http.StatusNotFound, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "onboarding_template not found", resp["error"])
+}
+
+func TestPublishOnboardingTemplate_OK(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	mockSvc.
+		On("PublishOnboardingTemplate", mock.Anything, "user-123", "tmpl-001").
+		Return(services.PublishOnboardingTemplateResult{
+			OnboardingTemplate: models.OnboardingTemplate{
+				TemplateID: "tmpl-001",
+				Name:       "Template A",
+				Version:    1,
+				Status:     "published",
+				Category:   "general",
+			},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001/publish", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "tmpl-001", resp["template_id"])
+	require.Equal(t, "published", resp["status"])
 }

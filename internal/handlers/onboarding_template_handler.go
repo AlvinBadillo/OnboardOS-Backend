@@ -16,6 +16,7 @@ type OnboardingTemplateCreator interface {
 	CreateOnboardingTemplate(ctx context.Context, actorUserID string, in services.CreateOnboardingTemplateInput) (services.CreateOnboardingTemplateResult, error)
 	ListOnboardingTemplates(ctx context.Context, actorUserID string, in services.ListOnboardingTemplatesInput) (services.ListOnboardingTemplatesResult, error)
 	GetOnboardingTemplateByID(ctx context.Context, actorUserID string, templateID string) (services.GetOnboardingTemplateByIDResult, error)
+	PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (services.PublishOnboardingTemplateResult, error)
 }
 
 type OnboardingTemplateHTTP struct {
@@ -35,9 +36,10 @@ type CreateOnboardingTemplatePhaseRequest struct {
 }
 
 type CreateOnboardingTemplateRequest struct {
-	Name   string                                 `json:"name" binding:"required"`
-	Status *string                                `json:"status"`
-	Phases []CreateOnboardingTemplatePhaseRequest `json:"phases" binding:"required"`
+	Name     string                                 `json:"name" binding:"required"`
+	Status   *string                                `json:"status"`
+	Category *string                                `json:"category"`
+	Phases   []CreateOnboardingTemplatePhaseRequest `json:"phases" binding:"required"`
 }
 
 func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
@@ -56,6 +58,10 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 	status := "draft"
 	if req.Status != nil {
 		status = strings.ToLower(strings.TrimSpace(*req.Status))
+	}
+	category := ""
+	if req.Category != nil {
+		category = strings.TrimSpace(*req.Category)
 	}
 
 	phases := make([]services.CreateOnboardingTemplatePhaseInput, 0, len(req.Phases))
@@ -80,9 +86,10 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 	}
 
 	out, err := h.Svc.CreateOnboardingTemplate(c.Request.Context(), actorUserID, services.CreateOnboardingTemplateInput{
-		Name:   req.Name,
-		Status: status,
-		Phases: phases,
+		Name:     req.Name,
+		Status:   status,
+		Category: category,
+		Phases:   phases,
 	})
 	if err != nil {
 		switch err {
@@ -172,6 +179,37 @@ func (h *OnboardingTemplateHTTP) GetOnboardingTemplateByID(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_template not found"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load onboarding_template"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out.OnboardingTemplate)
+}
+
+func (h *OnboardingTemplateHTTP) PublishOnboardingTemplate(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	templateID := strings.TrimSpace(c.Param("template_id"))
+	if templateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template_id"})
+		return
+	}
+
+	out, err := h.Svc.PublishOnboardingTemplate(c.Request.Context(), actorUserID, templateID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_template not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to publish onboarding_template"})
 		}
 		return
 	}

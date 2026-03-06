@@ -1,0 +1,283 @@
+package services
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"onboarding-backend/internal/data_access"
+	"onboarding-backend/internal/models"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	baseInput := CreateOnboardingInstanceInput{
+		ClientID:       "client-1",
+		TemplateID:     "template-1",
+		Status:         "",
+		Responsibility: "",
+		AdminOverride:  false,
+	}
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		templatePublished bool
+		templateErr       error
+
+		clientDraft bool
+		clientErr   error
+
+		hasActive bool
+		activeErr error
+
+		isAdmin  bool
+		adminErr error
+
+		cancelErr error
+
+		in CreateOnboardingInstanceInput
+
+		createResult models.OnboardingInstance
+		createErr    error
+
+		wantErrIs          error
+		expectCancelCalled bool
+		expectCreateCalled bool
+	}{
+		{
+			name:      "forbidden when actor lacks role",
+			allow:     false,
+			in:        baseInput,
+			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:      "requires published template",
+			allow:     true,
+			in:        baseInput,
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:              "requires draft client",
+			allow:             true,
+			templatePublished: true,
+			clientDraft:       false,
+			in:                baseInput,
+			wantErrIs:         models.ErrValidation,
+		},
+		{
+			name:              "blocks active onboarding without override",
+			allow:             true,
+			templatePublished: true,
+			clientDraft:       true,
+			hasActive:         true,
+			in:                baseInput,
+			wantErrIs:         models.ErrConflict,
+		},
+		{
+			name:              "override requires admin",
+			allow:             true,
+			templatePublished: true,
+			clientDraft:       true,
+			hasActive:         true,
+			in: func() CreateOnboardingInstanceInput {
+				in := baseInput
+				in.AdminOverride = true
+				return in
+			}(),
+			isAdmin:   false,
+			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:              "override cancels active then creates",
+			allow:             true,
+			templatePublished: true,
+			clientDraft:       true,
+			hasActive:         true,
+			isAdmin:           true,
+			in: func() CreateOnboardingInstanceInput {
+				in := baseInput
+				in.AdminOverride = true
+				return in
+			}(),
+			createResult:       models.OnboardingInstance{InstanceID: "inst-1", Status: "active", StartDate: time.Now()},
+			expectCancelCalled: true,
+			expectCreateCalled: true,
+		},
+		{
+			name:               "creates with defaults",
+			allow:              true,
+			templatePublished:  true,
+			clientDraft:        true,
+			hasActive:          false,
+			in:                 baseInput,
+			createResult:       models.OnboardingInstance{InstanceID: "inst-2", Status: "active", StartDate: time.Now()},
+			expectCreateCalled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockOnboardingInstanceRepository)
+
+			if tc.allowErr != nil {
+				repo.On("CanManageOnboardingInstances", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				repo.On("CanManageOnboardingInstances", ctx, actor).Return(tc.allow, nil)
+			}
+
+			if tc.allow {
+				repo.On("IsTemplatePublished", ctx, "template-1").Return(tc.templatePublished, tc.templateErr)
+				if tc.templatePublished {
+					repo.On("IsClientDraft", ctx, "client-1").Return(tc.clientDraft, tc.clientErr)
+					if tc.clientDraft {
+						repo.On("HasActiveOnboarding", ctx, "client-1").Return(tc.hasActive, tc.activeErr)
+						if tc.hasActive && tc.in.AdminOverride {
+							repo.On("IsAdmin", ctx, actor).Return(tc.isAdmin, tc.adminErr)
+							if tc.isAdmin {
+								repo.On("CancelActiveOnboardingForClient", ctx, "client-1").Return(tc.cancelErr)
+							}
+						}
+					}
+				}
+			}
+
+			if tc.expectCreateCalled {
+				repo.On("CreateFromTemplate", ctx, mock.MatchedBy(func(p data_access.CreateOnboardingInstanceParams) bool {
+					return p.ClientID == "client-1" &&
+						p.TemplateID == "template-1" &&
+						p.Status == "active" &&
+						p.Responsibility == "client" &&
+						p.AssignedByUserID == actor &&
+						p.OverrideUsed == tc.in.AdminOverride
+				})).Return(tc.createResult, tc.createErr)
+			}
+
+			svc := NewOnboardingInstanceService(repo)
+			out, err := svc.CreateOnboardingInstance(ctx, actor, tc.in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+			}
+
+			if tc.expectCreateCalled && tc.wantErrIs == nil {
+				require.NotEmpty(t, out.OnboardingInstance.InstanceID)
+			}
+
+			if tc.expectCancelCalled {
+				repo.AssertCalled(t, "CancelActiveOnboardingForClient", ctx, "client-1")
+			}
+		})
+	}
+}
+
+func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	instanceID := "inst-1"
+
+	completed := "completed"
+	inProgress := "in_progress"
+	inst := models.OnboardingInstance{
+		InstanceID: instanceID,
+		ClientID:   "client-1",
+		TemplateID: "template-1",
+		Status:     "active",
+		StartDate:  time.Now(),
+		Phases: []models.PhaseInstance{
+			{
+				PhaseInstanceID: "phase-1",
+				Status:          "in_progress",
+				Steps: []models.StepInstance{
+					{StepInstanceID: "step-1", Status: completed},
+					{StepInstanceID: "step-2", Status: inProgress},
+				},
+			},
+			{
+				PhaseInstanceID: "phase-2",
+				Status:          "in_progress",
+				Steps: []models.StepInstance{
+					{StepInstanceID: "step-3", Status: completed},
+				},
+			},
+		},
+	}
+
+	cases := []struct {
+		name      string
+		allow     bool
+		allowErr  error
+		getResult models.OnboardingInstance
+		getErr    error
+		wantErrIs error
+	}{
+		{
+			name:      "forbidden when actor lacks role",
+			allow:     false,
+			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:      "invalid when instance id is blank",
+			allow:     true,
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:      "not found bubbles up",
+			allow:     true,
+			getErr:    models.ErrNotFound,
+			wantErrIs: models.ErrNotFound,
+		},
+		{
+			name:      "returns instance with computed progress",
+			allow:     true,
+			getResult: inst,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockOnboardingInstanceRepository)
+			repo.On("CanManageOnboardingInstances", ctx, actor).Return(tc.allow, tc.allowErr)
+
+			inputInstanceID := instanceID
+			if tc.name == "invalid when instance id is blank" {
+				inputInstanceID = "   "
+			}
+			if tc.allow && strings.TrimSpace(inputInstanceID) != "" {
+				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
+			}
+
+			svc := NewOnboardingInstanceService(repo)
+			out, err := svc.GetOnboardingInstance(ctx, actor, inputInstanceID)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, instanceID, out.OnboardingInstance.InstanceID)
+			require.Equal(t, 3, out.Progress.TotalTasks)
+			require.Equal(t, 2, out.Progress.CompletedTasks)
+			require.Equal(t, 2, out.Progress.TotalPhases)
+			require.Equal(t, 1, out.Progress.CompletedPhases)
+			require.InDelta(t, 66.666, out.Progress.TaskCompletionPercent, 0.1)
+			require.False(t, out.Progress.IsComplete)
+		})
+	}
+}
