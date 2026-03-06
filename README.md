@@ -169,7 +169,7 @@ docker compose up
 If you want to run all tests:
 
 ```
-docker compose exec api go test./... -count=1 -v
+docker compose exec api go test ./... -count=1 -v
 ```
 
 ./... runs all tests in every package
@@ -194,6 +194,23 @@ docker compose exec api go test -race ./...
 ```
 Used for detecting concurrency issues
 
+Integration tests (real Postgres container via Testcontainers):
+
+```
+docker compose exec api go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+This runs DB-backed tests that create an isolated Postgres container and apply `dev/db/initial_schema.sql`.
+
+Keep test DB alive for inspection (DataGrip):
+
+```
+docker compose exec -e KEEP_TEST_DB=1 api go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+When `KEEP_TEST_DB=1` is set, the test logs print host/port/db/user/password and do not terminate the test Postgres container.
+The integration test runner also disables the Testcontainers reaper in this mode so the container remains available after test exit.
+
 ---
 
 ## Quick Start
@@ -210,4 +227,3 @@ docker compose up --build
 ```
 curl http://localhost:8080/health
 ```
-
