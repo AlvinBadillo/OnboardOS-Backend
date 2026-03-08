@@ -213,6 +213,28 @@ The integration test runner also disables the Testcontainers reaper in this mode
 
 ---
 
+### Running Integration Tests from the Host Machine
+
+If the integration tests fail when running inside the `api` container (for example with Docker or Testcontainers errors), you can run them directly from your local machine instead.
+
+This allows Testcontainers to communicate with the Docker daemon running on your host.
+
+```
+go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+
+Keep test DB alive for inspection (DataGrip):
+
+```
+KEEP_TEST_DB=1 go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+
+Note: Running tests from the host requires **Go to be installed locally** and **Docker to be running**.
+
+---
+
 ## Quick Start
 
 1. Copy environment file:
