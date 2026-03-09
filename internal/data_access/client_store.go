@@ -61,22 +61,25 @@ type CreatedClient struct {
 }
 
 type ClientDetails struct {
-	ClientID              string     `json:"client_id"`
-	Name                  string     `json:"name"`
-	BusinessEmail         string     `json:"business_email"`
-	PrimaryContactName    string     `json:"primary_contact_name"`
-	PrimaryContactEmail   string     `json:"primary_contact_email"`
-	PhoneNumber           string     `json:"phone_number"`
-	CountryRegion         string     `json:"country_region"`
-	SecondaryContactName  *string    `json:"secondary_contact_name"`
-	SecondaryContactEmail *string    `json:"secondary_contact_email"`
-	TimeZone              *string    `json:"time_zone"`
-	BillingAddress        *string    `json:"billing_address"`
-	Notes                 *string    `json:"notes"`
-	Status                string     `json:"status"`
-	CreatedByUserID       *string    `json:"created_by_user_id"`
-	CreatedAt             time.Time  `json:"created_at"`
-	UpdatedAt             time.Time  `json:"updated_at"`
+	ClientID              string    `json:"client_id"`
+	Name                  string    `json:"name"`
+	BusinessEmail         string    `json:"business_email"`
+	PrimaryContactName    string    `json:"primary_contact_name"`
+	PrimaryContactEmail   string    `json:"primary_contact_email"`
+	PhoneNumber           string    `json:"phone_number"`
+	CountryRegion         string    `json:"country_region"`
+	SecondaryContactName  *string   `json:"secondary_contact_name"`
+	SecondaryContactEmail *string   `json:"secondary_contact_email"`
+	TimeZone              *string   `json:"time_zone"`
+	BillingAddress        *string   `json:"billing_address"`
+	Notes                 *string   `json:"notes"`
+	Status                string    `json:"status"`
+	CreatedByUserID       *string   `json:"created_by_user_id"`
+	OnboardingInstanceID  *string   `json:"onboarding_instance_id,omitempty"`
+	OnboardingTemplateID  *string   `json:"onboarding_template_id,omitempty"`
+	OnboardingStatus      *string   `json:"onboarding_status,omitempty"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 type CreateClientParams struct {
@@ -171,24 +174,37 @@ LIMIT $2 OFFSET $3;
 func (s *ClientStore) GetClientByID(ctx context.Context, clientID string) (ClientDetails, error) {
 	const q = `
 SELECT
-  client_id::text,
-  name,
-  business_email::text,
-  primary_contact_name,
-  primary_contact_email::text,
-  phone_number,
-  country_region,
-  secondary_contact_name,
-  secondary_contact_email::text,
-  time_zone,
-  billing_address,
-  notes,
-  status::text,
-  created_by_user_id::text,
-  created_at,
-  updated_at
-FROM client
-WHERE client_id = $1::uuid;
+  c.client_id::text,
+  c.name,
+  c.business_email::text,
+  c.primary_contact_name,
+  c.primary_contact_email::text,
+  c.phone_number,
+  c.country_region,
+  c.secondary_contact_name,
+  c.secondary_contact_email::text,
+  c.time_zone,
+  c.billing_address,
+  c.notes,
+  c.status::text,
+  c.created_by_user_id::text,
+  oi.instance_id,
+  oi.template_id,
+  oi.instance_status,
+  c.created_at,
+  c.updated_at
+FROM client c
+LEFT JOIN LATERAL (
+  SELECT
+    instance_id::text AS instance_id,
+    template_id::text AS template_id,
+    status::text AS instance_status
+  FROM onboarding_instance
+  WHERE client_id = c.client_id
+  ORDER BY start_date DESC, instance_id DESC
+  LIMIT 1
+) oi ON true
+WHERE c.client_id = $1::uuid;
 `
 	var out ClientDetails
 	if err := s.DB.QueryRow(ctx, q, clientID).Scan(
@@ -206,6 +222,9 @@ WHERE client_id = $1::uuid;
 		&out.Notes,
 		&out.Status,
 		&out.CreatedByUserID,
+		&out.OnboardingInstanceID,
+		&out.OnboardingTemplateID,
+		&out.OnboardingStatus,
 		&out.CreatedAt,
 		&out.UpdatedAt,
 	); err != nil {

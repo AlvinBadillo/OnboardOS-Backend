@@ -170,3 +170,33 @@ func TestGetClientByID_NotFound(t *testing.T) {
 	w := testkit.DoJSON(t, r, http.MethodGet, "/clients/missing-id", nil)
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
+
+func TestGetClientByID_OK_IncludesOnboardingInstanceMetadata(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	instanceID := "instance-001"
+	templateID := "template-001"
+	onboardingStatus := "active"
+
+	mockSvc.
+		On("GetClientByID", mock.Anything, "user-123", "client-001").
+		Return(services.GetClientByIDResult{
+			Client: data_access.ClientDetails{
+				ClientID:             "client-001",
+				Name:                 "Acme",
+				OnboardingInstanceID: &instanceID,
+				OnboardingTemplateID: &templateID,
+				OnboardingStatus:     &onboardingStatus,
+			},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/clients/client-001", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "instance-001", resp["onboarding_instance_id"])
+	require.Equal(t, "template-001", resp["onboarding_template_id"])
+	require.Equal(t, "active", resp["onboarding_status"])
+}

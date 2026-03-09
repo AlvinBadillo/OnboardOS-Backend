@@ -223,7 +223,7 @@ ORDER BY phase_order ASC;
 
 	phases := make([]models.OnboardingTemplatePhase, 0)
 	phaseIDs := make([]string, 0)
-	phaseByID := make(map[string]*models.OnboardingTemplatePhase)
+	phaseIndexByID := make(map[string]int)
 	for phaseRows.Next() {
 		var phase models.OnboardingTemplatePhase
 		if err := phaseRows.Scan(&phase.PhaseTemplateID, &phase.PhaseOrder, &phase.Name); err != nil {
@@ -232,7 +232,7 @@ ORDER BY phase_order ASC;
 		phase.Tasks = []models.OnboardingTemplateStep{}
 		phases = append(phases, phase)
 		phaseIDs = append(phaseIDs, phase.PhaseTemplateID)
-		phaseByID[phase.PhaseTemplateID] = &phases[len(phases)-1]
+		phaseIndexByID[phase.PhaseTemplateID] = len(phases) - 1
 	}
 	if err := phaseRows.Err(); err != nil {
 		return models.OnboardingTemplate{}, err
@@ -265,8 +265,8 @@ ORDER BY step_order ASC;
 				stepRows.Close()
 				return models.OnboardingTemplate{}, fmt.Errorf("scan step template row: %w", err)
 			}
-			if p, ok := phaseByID[phaseTemplateID]; ok {
-				p.Tasks = append(p.Tasks, step)
+			if idx, ok := phaseIndexByID[phaseTemplateID]; ok {
+				phases[idx].Tasks = append(phases[idx].Tasks, step)
 			}
 		}
 		if err := stepRows.Err(); err != nil {
