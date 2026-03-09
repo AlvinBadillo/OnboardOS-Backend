@@ -19,6 +19,7 @@ type CreateOnboardingInstanceRequest struct {
 	TemplateID     string  `json:"template_id" binding:"required"`
 	Status         *string `json:"status"`
 	Responsibility *string `json:"responsibility"`
+	AdminOverride  bool    `json:"admin_override"`
 }
 
 func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
@@ -48,6 +49,7 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 		TemplateID:     req.TemplateID,
 		Status:         status,
 		Responsibility: resp,
+		AdminOverride:  req.AdminOverride,
 	})
 	if err != nil {
 		log.Printf("CreateOnboardingInstance error: %v", err)
@@ -57,7 +59,7 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 		case models.ErrValidation:
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid onboarding_instance payload"})
 		case models.ErrConflict:
-			c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
+			c.JSON(http.StatusConflict, gin.H{"error": "client already has an active onboarding pipeline"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create onboarding_instance"})
 		}
@@ -65,4 +67,36 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, out.OnboardingInstance)
+}
+
+func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	instanceID := strings.TrimSpace(c.Param("instance_id"))
+	if instanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid instance_id"})
+		return
+	}
+
+	out, err := h.Svc.GetOnboardingInstance(c.Request.Context(), actorUserID, instanceID)
+	if err != nil {
+		log.Printf("GetOnboardingInstance error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid instance_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load onboarding_instance"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out)
 }

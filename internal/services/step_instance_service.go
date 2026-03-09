@@ -11,6 +11,9 @@ import (
 type StepInstanceRepository interface {
 	CanManageStepInstances(ctx context.Context, userID string) (bool, error)
 	CreateStepInstance(ctx context.Context, p data_access.CreateStepInstanceParams) (models.StepInstance, error)
+	CanAssignStepOwners(ctx context.Context, userID string) (bool, error)
+	IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error)
+	AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error)
 }
 
 type StepInstanceService struct {
@@ -30,6 +33,16 @@ type CreateStepInstanceInput struct {
 }
 
 type CreateStepInstanceResult struct {
+	StepInstance models.StepInstance `json:"step_instance"`
+}
+
+type AssignStepOwnerInput struct {
+	StepInstanceID string
+	OwnerUserID    string
+	Reason         *string
+}
+
+type AssignStepOwnerResult struct {
 	StepInstance models.StepInstance `json:"step_instance"`
 }
 
@@ -75,4 +88,40 @@ func (s *StepInstanceService) CreateStepInstance(ctx context.Context, actorUserI
 	}
 
 	return CreateStepInstanceResult{StepInstance: created}, nil
+}
+
+func (s *StepInstanceService) AssignStepOwner(ctx context.Context, actorUserID string, in AssignStepOwnerInput) (AssignStepOwnerResult, error) {
+	allowed, err := s.Steps.CanAssignStepOwners(ctx, actorUserID)
+	if err != nil {
+		return AssignStepOwnerResult{}, err
+	}
+	if !allowed {
+		return AssignStepOwnerResult{}, models.ErrForbidden
+	}
+
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	ownerUserID := strings.TrimSpace(in.OwnerUserID)
+	if stepInstanceID == "" || ownerUserID == "" {
+		return AssignStepOwnerResult{}, models.ErrValidation
+	}
+
+	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, ownerUserID)
+	if err != nil {
+		return AssignStepOwnerResult{}, err
+	}
+	if !assignable {
+		return AssignStepOwnerResult{}, models.ErrValidation
+	}
+
+	updated, err := s.Steps.AssignStepOwner(ctx, data_access.AssignStepOwnerParams{
+		StepInstanceID:  stepInstanceID,
+		NewOwnerUserID:  ownerUserID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Reason:          in.Reason,
+	})
+	if err != nil {
+		return AssignStepOwnerResult{}, err
+	}
+
+	return AssignStepOwnerResult{StepInstance: updated}, nil
 }

@@ -20,6 +20,7 @@ func setupStepInstanceRouter(h *StepInstanceHTTP, withUser bool) *gin.Engine {
 		group.Use(testkit.AttachUser("user-123"))
 	}
 	group.POST("/step-instances", h.CreateStepInstance)
+	group.PATCH("/step-instances/:step_instance_id/owner", h.AssignStepOwner)
 	return r
 }
 
@@ -128,4 +129,102 @@ func TestCreateStepInstance_ErrorMapping(t *testing.T) {
 			require.Equal(t, tc.errorText, resp["error"])
 		})
 	}
+}
+
+func TestAssignStepOwner_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, false)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"owner_user_id": "owner-1",
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/owner", body)
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	mockSvc.AssertNotCalled(t, "AssignStepOwner")
+}
+
+func TestAssignStepOwner_BadRequest_InvalidPayload(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	body := testkit.MustJSON(t, map[string]any{})
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/owner", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	mockSvc.AssertNotCalled(t, "AssignStepOwner")
+}
+
+func TestAssignStepOwner_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	reason := "workload balancing"
+	mockSvc.
+		On("AssignStepOwner", mock.Anything, "user-123", services.AssignStepOwnerInput{
+			StepInstanceID: "step-inst-1",
+			OwnerUserID:    "owner-1",
+			Reason:         &reason,
+		}).
+		Return(services.AssignStepOwnerResult{StepInstance: models.StepInstance{StepInstanceID: "step-inst-1", OwnerUserID: ptrOwner("owner-1")}}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"owner_user_id": " owner-1 ",
+		"reason":        " workload balancing ",
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/owner", body)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "step-inst-1", resp["step_instance_id"])
+	require.Equal(t, "owner-1", resp["owner_user_id"])
+}
+
+func TestAssignStepOwner_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid owner assignment"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to assign step owner"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			mockSvc.
+				On("AssignStepOwner", mock.Anything, "user-123", services.AssignStepOwnerInput{
+					StepInstanceID: "step-inst-1",
+					OwnerUserID:    "owner-1",
+					Reason:         (*string)(nil),
+				}).
+				Return(services.AssignStepOwnerResult{}, tc.err)
+
+			body := testkit.MustJSON(t, map[string]any{
+				"owner_user_id": "owner-1",
+			})
+
+			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/owner", body)
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
+func ptrOwner(v string) *string {
+	return &v
 }

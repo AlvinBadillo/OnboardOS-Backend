@@ -152,6 +152,162 @@ func TestOnboardingInstanceStore_CreateFromTemplate_ValidationRollback_Integrati
 	})
 }
 
+func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+	stepStore := NewStepInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Assign Owner Integration",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Step One", IsMandatory: true}}}},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "active",
+		StartDate:      time.Now(),
+		Responsibility: "client",
+	})
+	require.NoError(t, err)
+	require.Len(t, inst.Phases, 1)
+	require.Len(t, inst.Phases[0].Steps, 1)
+
+	stepInstanceID := inst.Phases[0].Steps[0].StepInstanceID
+	actorUserID := insertIntegrationUser(t, ctx, pool, "actor")
+	ownerOneID := insertIntegrationUser(t, ctx, pool, "owner-one")
+	ownerTwoID := insertIntegrationUser(t, ctx, pool, "owner-two")
+	assignRoleToUser(t, ctx, pool, actorUserID, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, ownerOneID, "account_manager")
+	assignRoleToUser(t, ctx, pool, ownerTwoID, "admin")
+
+	assignable, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerOneID)
+	require.NoError(t, err)
+	require.True(t, assignable)
+
+	reason := "initial assignment"
+	updated, err := stepStore.AssignStepOwner(ctx, AssignStepOwnerParams{
+		StepInstanceID:  stepInstanceID,
+		NewOwnerUserID:  ownerOneID,
+		ChangedByUserID: actorUserID,
+		Reason:          &reason,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, updated.OwnerUserID)
+	require.Equal(t, ownerOneID, *updated.OwnerUserID)
+
+	reassigned, err := stepStore.AssignStepOwner(ctx, AssignStepOwnerParams{
+		StepInstanceID:  stepInstanceID,
+		NewOwnerUserID:  ownerTwoID,
+		ChangedByUserID: actorUserID,
+		Reason:          nil,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, reassigned.OwnerUserID)
+	require.Equal(t, ownerTwoID, *reassigned.OwnerUserID)
+
+	audits := listStepOwnerAudits(t, ctx, pool, stepInstanceID)
+	require.Len(t, audits, 2)
+	require.Nil(t, audits[0].PreviousOwner)
+	require.Equal(t, ownerOneID, audits[0].NewOwner)
+	require.Equal(t, "initial assignment", audits[0].Reason)
+	require.NotNil(t, audits[1].PreviousOwner)
+	require.Equal(t, ownerOneID, *audits[1].PreviousOwner)
+	require.Equal(t, ownerTwoID, audits[1].NewOwner)
+	require.Equal(t, "", audits[1].Reason)
+}
+
+func TestPhaseInstanceStore_ClientPhaseLifecycle_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+	phaseStore := NewPhaseInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Client Phase Lifecycle",
+		Version: 1,
+		Status:  "published",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{Name: "Phase A", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Task A", IsMandatory: true}}},
+			{Name: "Phase B", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Task B", IsMandatory: true}}},
+		},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "active",
+		StartDate:      time.Now(),
+		Responsibility: "client",
+	})
+	require.NoError(t, err)
+	require.Len(t, inst.Phases, 2)
+
+	actor := insertIntegrationUser(t, ctx, pool, "phase-actor")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+
+	description := "client-specific requirement"
+	custom, err := phaseStore.CreateClientPhase(ctx, CreateClientPhaseParams{
+		InstanceID:       inst.InstanceID,
+		Name:             "Custom Middle",
+		Description:      &description,
+		SequencePosition: 2,
+		ChangedByUserID:  actor,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, custom.PhaseOrder)
+	require.True(t, custom.IsClientSpecific)
+
+	phases := listActivePhasesForInstance(t, ctx, pool, inst.InstanceID)
+	require.Len(t, phases, 3)
+	require.Equal(t, "Phase A", phases[0].name)
+	require.Equal(t, 1, phases[0].order)
+	require.Equal(t, "Custom Middle", phases[1].name)
+	require.Equal(t, 2, phases[1].order)
+	require.Equal(t, "Phase B", phases[2].name)
+	require.Equal(t, 3, phases[2].order)
+
+	templatePhaseCount := countTemplatePhases(t, ctx, pool, tpl.TemplateID)
+	require.Equal(t, 2, templatePhaseCount)
+
+	_, err = pool.Exec(ctx, `UPDATE phase_instance SET status='completed' WHERE phase_instance_id = $1::uuid`, custom.PhaseInstanceID)
+	require.NoError(t, err)
+	err = phaseStore.DeleteClientPhase(ctx, DeleteClientPhaseParams{
+		PhaseInstanceID: custom.PhaseInstanceID,
+		ChangedByUserID: actor,
+	})
+	require.ErrorIs(t, err, models.ErrConflict)
+
+	_, err = pool.Exec(ctx, `UPDATE phase_instance SET status='not_started' WHERE phase_instance_id = $1::uuid`, custom.PhaseInstanceID)
+	require.NoError(t, err)
+	reason := "cleanup"
+	err = phaseStore.DeleteClientPhase(ctx, DeleteClientPhaseParams{
+		PhaseInstanceID: custom.PhaseInstanceID,
+		ChangedByUserID: actor,
+		Reason:          &reason,
+	})
+	require.NoError(t, err)
+
+	phases = listActivePhasesForInstance(t, ctx, pool, inst.InstanceID)
+	require.Len(t, phases, 2)
+	require.Equal(t, "Phase A", phases[0].name)
+	require.Equal(t, 1, phases[0].order)
+	require.Equal(t, "Phase B", phases[1].name)
+	require.Equal(t, 2, phases[1].order)
+
+	require.Equal(t, 1, countPhaseAuditActions(t, ctx, pool, custom.PhaseInstanceID, "deleted"))
+}
+
 func insertIntegrationUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool, suffix string) string {
 	t.Helper()
 	const q = `
@@ -216,5 +372,83 @@ func countOnboardingInstances(t *testing.T, ctx context.Context, pool *pgxpool.P
 	var c int
 	err := pool.QueryRow(ctx, q).Scan(&c)
 	require.NoError(t, err)
+	return c
+}
+
+type stepOwnerAudit struct {
+	PreviousOwner *string
+	NewOwner      string
+	Reason        string
+}
+
+func listStepOwnerAudits(t *testing.T, ctx context.Context, pool *pgxpool.Pool, stepInstanceID string) []stepOwnerAudit {
+	t.Helper()
+	const q = `
+SELECT previous_owner_user_id::text, new_owner_user_id::text, coalesce(reason, '')
+FROM step_owner_assignment_audit
+WHERE step_instance_id = $1::uuid
+ORDER BY changed_at ASC, audit_id ASC;
+`
+
+	rows, err := pool.Query(ctx, q, stepInstanceID)
+	require.NoError(t, err)
+	defer rows.Close()
+
+	out := []stepOwnerAudit{}
+	for rows.Next() {
+		var item stepOwnerAudit
+		require.NoError(t, rows.Scan(&item.PreviousOwner, &item.NewOwner, &item.Reason))
+		out = append(out, item)
+	}
+	require.NoError(t, rows.Err())
+	return out
+}
+
+type phaseRow struct {
+	name  string
+	order int
+}
+
+func listActivePhasesForInstance(t *testing.T, ctx context.Context, pool *pgxpool.Pool, instanceID string) []phaseRow {
+	t.Helper()
+	const q = `
+SELECT name, phase_order
+FROM phase_instance
+WHERE instance_id = $1::uuid
+  AND deleted_at IS NULL
+ORDER BY phase_order ASC;
+`
+	rows, err := pool.Query(ctx, q, instanceID)
+	require.NoError(t, err)
+	defer rows.Close()
+
+	out := []phaseRow{}
+	for rows.Next() {
+		var p phaseRow
+		require.NoError(t, rows.Scan(&p.name, &p.order))
+		out = append(out, p)
+	}
+	require.NoError(t, rows.Err())
+	return out
+}
+
+func countTemplatePhases(t *testing.T, ctx context.Context, pool *pgxpool.Pool, templateID string) int {
+	t.Helper()
+	const q = `SELECT count(*) FROM phase_template WHERE template_id = $1::uuid;`
+	var c int
+	require.NoError(t, pool.QueryRow(ctx, q, templateID).Scan(&c))
+	return c
+}
+
+func countPhaseAuditActions(t *testing.T, ctx context.Context, pool *pgxpool.Pool, phaseInstanceID string, action string) int {
+	t.Helper()
+	const q = `
+SELECT count(*)
+FROM phase_instance_audit
+WHERE phase_instance_id = $1::uuid
+  AND action = $2;
+`
+	var c int
+	require.NoError(t, pool.QueryRow(ctx, q, phaseInstanceID, action).Scan(&c))
 	return c
 }

@@ -56,7 +56,8 @@ func TestPhaseAndStepInstanceStores_Integration(t *testing.T) {
 	require.NoError(t, err)
 	t.Logf("CreatePhaseInstance duration: %s", time.Since(phaseStart))
 
-	require.Equal(t, tpl.Phases[0].PhaseTemplateID, phase.PhaseTemplateID)
+	require.NotNil(t, phase.PhaseTemplateID)
+	require.Equal(t, tpl.Phases[0].PhaseTemplateID, *phase.PhaseTemplateID)
 	require.Equal(t, "Phase One", phase.Name)
 	require.Equal(t, 1, phase.PhaseOrder)
 	require.Equal(t, "not_started", phase.Status)

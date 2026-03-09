@@ -26,6 +26,21 @@ func (m *MockPhaseInstanceCreator) CreatePhaseInstance(ctx context.Context, acto
 	return args.Get(0).(services.CreatePhaseInstanceResult), args.Error(1)
 }
 
+func (m *MockPhaseInstanceCreator) CreateClientPhase(ctx context.Context, actorUserID string, in services.CreateClientPhaseInput) (services.CreateClientPhaseResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.CreateClientPhaseResult), args.Error(1)
+}
+
+func (m *MockPhaseInstanceCreator) UpdateClientPhase(ctx context.Context, actorUserID string, in services.UpdateClientPhaseInput) (services.UpdateClientPhaseResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateClientPhaseResult), args.Error(1)
+}
+
+func (m *MockPhaseInstanceCreator) DeleteClientPhase(ctx context.Context, actorUserID string, in services.DeleteClientPhaseInput) error {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Error(0)
+}
+
 type MockStepInstanceCreator struct {
 	mock.Mock
 }
@@ -33,6 +48,11 @@ type MockStepInstanceCreator struct {
 func (m *MockStepInstanceCreator) CreateStepInstance(ctx context.Context, actorUserID string, in services.CreateStepInstanceInput) (services.CreateStepInstanceResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.CreateStepInstanceResult), args.Error(1)
+}
+
+func (m *MockStepInstanceCreator) AssignStepOwner(ctx context.Context, actorUserID string, in services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.AssignStepOwnerResult), args.Error(1)
 }
 
 func (m *MockClientCreator) ListClients(ctx context.Context, actorUserID string, in services.ListClientsInput) (services.ListClientsResult, error) {
@@ -62,6 +82,11 @@ func (m *MockOnboardingTemplateCreator) ListOnboardingTemplates(ctx context.Cont
 func (m *MockOnboardingTemplateCreator) GetOnboardingTemplateByID(ctx context.Context, actorUserID string, templateID string) (services.GetOnboardingTemplateByIDResult, error) {
 	args := m.Called(ctx, actorUserID, templateID)
 	return args.Get(0).(services.GetOnboardingTemplateByIDResult), args.Error(1)
+}
+
+func (m *MockOnboardingTemplateCreator) PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (services.PublishOnboardingTemplateResult, error) {
+	args := m.Called(ctx, actorUserID, templateID)
+	return args.Get(0).(services.PublishOnboardingTemplateResult), args.Error(1)
 }
 
 type MockPhaseTemplateCreator struct {

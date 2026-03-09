@@ -17,6 +17,7 @@ type OnboardingTemplateRepository interface {
 	CreateOnboardingTemplate(ctx context.Context, p data_access.CreateOnboardingTemplateParams) (models.OnboardingTemplate, error)
 	ListOnboardingTemplates(ctx context.Context, search string, limit int, offset int) ([]models.OnboardingTemplate, error)
 	GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error)
+	PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error)
 }
 
 type OnboardingTemplateService struct {
@@ -41,9 +42,10 @@ type CreateOnboardingTemplatePhaseInput struct {
 }
 
 type CreateOnboardingTemplateInput struct {
-	Name   string
-	Status string
-	Phases []CreateOnboardingTemplatePhaseInput
+	Name     string
+	Status   string
+	Category string
+	Phases   []CreateOnboardingTemplatePhaseInput
 }
 
 type CreateOnboardingTemplateResult struct {
@@ -64,6 +66,10 @@ type GetOnboardingTemplateByIDResult struct {
 	OnboardingTemplate models.OnboardingTemplate
 }
 
+type PublishOnboardingTemplateResult struct {
+	OnboardingTemplate models.OnboardingTemplate
+}
+
 func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context, actorUserID string, in CreateOnboardingTemplateInput) (CreateOnboardingTemplateResult, error) {
 	allowed, err := s.Auth.CanManageOnboardingTemplates(ctx, actorUserID)
 	if err != nil {
@@ -74,10 +80,12 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 	}
 
 	if in.Status == "published" {
-		// Current DB schema does not store onboarding_template status.
-		// This publish input is validated at request time only.
 	} else if in.Status != "draft" {
 		return CreateOnboardingTemplateResult{}, models.ErrValidation
+	}
+	category := strings.TrimSpace(in.Category)
+	if category == "" {
+		category = "general"
 	}
 
 	name := strings.TrimSpace(in.Name)
@@ -129,9 +137,11 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 	}
 
 	created, err := s.Repo.CreateOnboardingTemplate(ctx, data_access.CreateOnboardingTemplateParams{
-		Name:    name,
-		Version: 1,
-		Phases:  phases,
+		Name:     name,
+		Version:  1,
+		Status:   in.Status,
+		Category: category,
+		Phases:   phases,
 	})
 	if err != nil {
 		return CreateOnboardingTemplateResult{}, err
@@ -182,4 +192,25 @@ func (s *OnboardingTemplateService) GetOnboardingTemplateByID(ctx context.Contex
 		return GetOnboardingTemplateByIDResult{}, err
 	}
 	return GetOnboardingTemplateByIDResult{OnboardingTemplate: out}, nil
+}
+
+func (s *OnboardingTemplateService) PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (PublishOnboardingTemplateResult, error) {
+	allowed, err := s.Auth.CanManageOnboardingTemplates(ctx, actorUserID)
+	if err != nil {
+		return PublishOnboardingTemplateResult{}, err
+	}
+	if !allowed {
+		return PublishOnboardingTemplateResult{}, models.ErrForbidden
+	}
+
+	id := strings.TrimSpace(templateID)
+	if id == "" {
+		return PublishOnboardingTemplateResult{}, models.ErrValidation
+	}
+
+	out, err := s.Repo.PublishOnboardingTemplate(ctx, id)
+	if err != nil {
+		return PublishOnboardingTemplateResult{}, err
+	}
+	return PublishOnboardingTemplateResult{OnboardingTemplate: out}, nil
 }

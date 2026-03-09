@@ -20,6 +20,9 @@ func setupPhaseInstanceRouter(h *PhaseInstanceHTTP, withUser bool) *gin.Engine {
 		group.Use(testkit.AttachUser("user-123"))
 	}
 	group.POST("/phase-instances", h.CreatePhaseInstance)
+	group.POST("/onboarding-instances/:instance_id/phases", h.CreateClientPhase)
+	group.PATCH("/phase-instances/:phase_instance_id/client", h.UpdateClientPhase)
+	group.DELETE("/phase-instances/:phase_instance_id/client", h.DeleteClientPhase)
 	return r
 }
 
@@ -120,6 +123,66 @@ func TestCreatePhaseInstance_ErrorMapping(t *testing.T) {
 			require.Equal(t, tc.errorText, resp["error"])
 		})
 	}
+}
+
+func TestCreateClientPhase_Created201(t *testing.T) {
+	mockSvc := new(MockPhaseInstanceCreator)
+	h := &PhaseInstanceHTTP{Svc: mockSvc}
+	r := setupPhaseInstanceRouter(h, true)
+
+	mockSvc.
+		On("CreateClientPhase", mock.Anything, "user-123", services.CreateClientPhaseInput{
+			InstanceID:       "inst-1",
+			Name:             "Custom Phase",
+			SequencePosition: 2,
+		}).
+		Return(services.CreateClientPhaseResult{PhaseInstance: models.PhaseInstance{PhaseInstanceID: "phase-inst-custom", Name: "Custom Phase"}}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":              "Custom Phase",
+		"sequence_position": 2,
+	})
+	w := testkit.DoJSON(t, r, http.MethodPost, "/onboarding-instances/inst-1/phases", body)
+	require.Equal(t, http.StatusCreated, w.Code)
+}
+
+func TestUpdateClientPhase_ConflictCompleted(t *testing.T) {
+	mockSvc := new(MockPhaseInstanceCreator)
+	h := &PhaseInstanceHTTP{Svc: mockSvc}
+	r := setupPhaseInstanceRouter(h, true)
+
+	mockSvc.
+		On("UpdateClientPhase", mock.Anything, "user-123", services.UpdateClientPhaseInput{
+			PhaseInstanceID: "phase-inst-1",
+			Name:            "Renamed",
+		}).
+		Return(services.UpdateClientPhaseResult{}, models.ErrConflict)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name": "Renamed",
+	})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-instances/phase-inst-1/client", body)
+	require.Equal(t, http.StatusConflict, w.Code)
+}
+
+func TestDeleteClientPhase_Deleted200(t *testing.T) {
+	mockSvc := new(MockPhaseInstanceCreator)
+	h := &PhaseInstanceHTTP{Svc: mockSvc}
+	r := setupPhaseInstanceRouter(h, true)
+
+	reason := "not needed"
+	mockSvc.
+		On("DeleteClientPhase", mock.Anything, "user-123", services.DeleteClientPhaseInput{
+			PhaseInstanceID: "phase-inst-1",
+			Reason:          &reason,
+		}).
+		Return(nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"reason": "not needed",
+	})
+	w := testkit.DoJSON(t, r, http.MethodDelete, "/phase-instances/phase-inst-1/client", body)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 var assertErr = mockError("assert error")

@@ -46,6 +46,21 @@ func (m *MockPhaseInstanceRepository) CreatePhaseInstance(ctx context.Context, p
 	return args.Get(0).(models.PhaseInstance), args.Error(1)
 }
 
+func (m *MockPhaseInstanceRepository) CreateClientPhase(ctx context.Context, p data_access.CreateClientPhaseParams) (models.PhaseInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.PhaseInstance), args.Error(1)
+}
+
+func (m *MockPhaseInstanceRepository) UpdateClientPhase(ctx context.Context, p data_access.UpdateClientPhaseParams) (models.PhaseInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.PhaseInstance), args.Error(1)
+}
+
+func (m *MockPhaseInstanceRepository) DeleteClientPhase(ctx context.Context, p data_access.DeleteClientPhaseParams) error {
+	args := m.Called(ctx, p)
+	return args.Error(0)
+}
+
 type MockStepInstanceRepository struct {
 	mock.Mock
 }
@@ -56,6 +71,21 @@ func (m *MockStepInstanceRepository) CanManageStepInstances(ctx context.Context,
 }
 
 func (m *MockStepInstanceRepository) CreateStepInstance(ctx context.Context, p data_access.CreateStepInstanceParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) CanAssignStepOwners(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error) {
+	args := m.Called(ctx, stepInstanceID, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.StepInstance), args.Error(1)
 }
@@ -99,6 +129,11 @@ func (m *MockOnboardingTemplateRepository) ListOnboardingTemplates(ctx context.C
 }
 
 func (m *MockOnboardingTemplateRepository) GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
+	args := m.Called(ctx, templateID)
+	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
+}
+
+func (m *MockOnboardingTemplateRepository) PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
 	args := m.Called(ctx, templateID)
 	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
 }
@@ -187,4 +222,48 @@ func (m *MockStepTemplateRepository) DeleteStepTemplate(ctx context.Context, ste
 func (m *MockStepTemplateRepository) ReorderStepsInPhase(ctx context.Context, p data_access.ReorderStepsInPhaseParams) error {
 	args := m.Called(ctx, p)
 	return args.Error(0)
+}
+
+type MockOnboardingInstanceRepository struct {
+	mock.Mock
+}
+
+func (m *MockOnboardingInstanceRepository) CanManageOnboardingInstances(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) IsTemplatePublished(ctx context.Context, templateID string) (bool, error) {
+	args := m.Called(ctx, templateID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) IsClientDraft(ctx context.Context, clientID string) (bool, error) {
+	args := m.Called(ctx, clientID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) HasActiveOnboarding(ctx context.Context, clientID string) (bool, error) {
+	args := m.Called(ctx, clientID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) CancelActiveOnboardingForClient(ctx context.Context, clientID string) error {
+	args := m.Called(ctx, clientID)
+	return args.Error(0)
+}
+
+func (m *MockOnboardingInstanceRepository) CreateFromTemplate(ctx context.Context, p data_access.CreateOnboardingInstanceParams) (models.OnboardingInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingInstance), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
+	args := m.Called(ctx, instanceID)
+	return args.Get(0).(models.OnboardingInstance), args.Error(1)
 }
