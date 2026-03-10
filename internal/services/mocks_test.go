@@ -75,6 +75,11 @@ func (m *MockStepInstanceRepository) CreateStepInstance(ctx context.Context, p d
 	return args.Get(0).(models.StepInstance), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) CreateClientStep(ctx context.Context, p data_access.CreateClientStepParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
 func (m *MockStepInstanceRepository) CanAssignStepOwners(ctx context.Context, userID string) (bool, error) {
 	args := m.Called(ctx, userID)
 	return args.Bool(0), args.Error(1)
@@ -266,4 +271,9 @@ func (m *MockOnboardingInstanceRepository) CreateFromTemplate(ctx context.Contex
 func (m *MockOnboardingInstanceRepository) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
 	args := m.Called(ctx, instanceID)
 	return args.Get(0).(models.OnboardingInstance), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
+	args := m.Called(ctx, limit, offset)
+	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
 }

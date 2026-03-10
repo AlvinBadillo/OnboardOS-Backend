@@ -50,6 +50,19 @@ type CreateOnboardingInstanceParams struct {
 	OverrideUsed     bool
 }
 
+type OnboardingInstanceListItem struct {
+	InstanceID      string
+	ClientID        string
+	TemplateID      string
+	OnboardingName  string
+	Status          string
+	StartDate       time.Time
+	TotalTasks      int
+	CompletedTasks  int
+	TotalPhases     int
+	CompletedPhases int
+}
+
 func (s *OnboardingInstanceStore) IsTemplatePublished(ctx context.Context, templateID string) (bool, error) {
 	const q = `
 SELECT EXISTS (
@@ -196,11 +209,11 @@ FROM step_template
 WHERE phase_template_id = $1::uuid
 ORDER BY step_order ASC;
 `
-	const insertStepInstanceQ = `
+const insertStepInstanceQ = `
 INSERT INTO step_instance (
-  phase_instance_id, step_template_id, status, responsibility, owner_user_id, opened_at, closed_at
+  phase_instance_id, step_template_id, name, step_order, status, responsibility, owner_user_id, opened_at, closed_at
 )
-VALUES ($1::uuid, $2::uuid, $3, $4, NULL, now(), NULL)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, NULL, now(), NULL)
 RETURNING step_instance_id::text, opened_at;
 `
 
@@ -269,6 +282,8 @@ RETURNING step_instance_id::text, opened_at;
 				insertStepInstanceQ,
 				phaseInstanceID,
 				st.id,
+				st.name,
+				st.order,
 				"not_started",
 				p.Responsibility,
 			).Scan(&stepInstanceID, &openedAt); err != nil {
@@ -387,18 +402,17 @@ ORDER BY phase_order ASC;
 		const stepQ = `
 SELECT
   si.step_instance_id::text,
-  si.step_template_id::text,
-  st.name,
-  st.step_order,
+  COALESCE(si.step_template_id::text, ''),
+  si.name,
+  si.step_order,
   si.status::text,
   si.responsibility,
   si.owner_user_id::text,
   si.opened_at,
   si.closed_at
 FROM step_instance si
-JOIN step_template st ON st.step_template_id = si.step_template_id
 WHERE si.phase_instance_id = $1::uuid
-ORDER BY st.step_order ASC;
+ORDER BY si.step_order ASC;
 `
 		stepRows, err := s.DB.Query(ctx, stepQ, ph.PhaseInstanceID)
 		if err != nil {
@@ -437,4 +451,77 @@ ORDER BY st.step_order ASC;
 	}
 
 	return inst, nil
+}
+
+func (s *OnboardingInstanceStore) ListInstances(ctx context.Context, limit, offset int) ([]OnboardingInstanceListItem, error) {
+	const q = `
+WITH phase_stats AS (
+  SELECT
+    pi.instance_id,
+    pi.phase_instance_id,
+    pi.status::text AS phase_status,
+    COUNT(si.step_instance_id)::int AS total_steps,
+    COUNT(*) FILTER (WHERE si.status = 'completed')::int AS completed_steps
+  FROM phase_instance pi
+  LEFT JOIN step_instance si ON si.phase_instance_id = pi.phase_instance_id
+  WHERE pi.deleted_at IS NULL
+  GROUP BY pi.instance_id, pi.phase_instance_id, pi.status
+),
+instance_stats AS (
+  SELECT
+    ps.instance_id,
+    COUNT(ps.phase_instance_id)::int AS total_phases,
+    COALESCE(SUM(ps.total_steps), 0)::int AS total_tasks,
+    COALESCE(SUM(ps.completed_steps), 0)::int AS completed_tasks,
+    COUNT(*) FILTER (
+      WHERE (ps.total_steps > 0 AND ps.completed_steps = ps.total_steps)
+         OR (ps.total_steps = 0 AND ps.phase_status = 'completed')
+    )::int AS completed_phases
+  FROM phase_stats ps
+  GROUP BY ps.instance_id
+)
+SELECT
+  oi.instance_id::text,
+  oi.client_id::text,
+  oi.template_id::text,
+  ot.name,
+  oi.status::text,
+  oi.start_date,
+  COALESCE(s.total_tasks, 0)::int,
+  COALESCE(s.completed_tasks, 0)::int,
+  COALESCE(s.total_phases, 0)::int,
+  COALESCE(s.completed_phases, 0)::int
+FROM onboarding_instance oi
+JOIN onboarding_template ot ON ot.template_id = oi.template_id
+LEFT JOIN instance_stats s ON s.instance_id = oi.instance_id
+ORDER BY oi.start_date DESC, oi.instance_id DESC
+LIMIT $1 OFFSET $2;
+`
+
+	rows, err := s.DB.Query(ctx, q, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list onboarding instances: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]OnboardingInstanceListItem, 0)
+	for rows.Next() {
+		var item OnboardingInstanceListItem
+		if err := rows.Scan(
+			&item.InstanceID,
+			&item.ClientID,
+			&item.TemplateID,
+			&item.OnboardingName,
+			&item.Status,
+			&item.StartDate,
+			&item.TotalTasks,
+			&item.CompletedTasks,
+			&item.TotalPhases,
+			&item.CompletedPhases,
+		); err != nil {
+			return nil, fmt.Errorf("scan onboarding instance list row: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }

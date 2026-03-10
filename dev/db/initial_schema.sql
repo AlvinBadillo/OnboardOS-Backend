@@ -161,7 +161,9 @@ CREATE INDEX IF NOT EXISTS idx_phase_instance_order ON phase_instance (instance_
 CREATE TABLE IF NOT EXISTS step_instance (
     step_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     phase_instance_id uuid NOT NULL REFERENCES phase_instance (phase_instance_id) ON DELETE CASCADE,
-    step_template_id uuid NOT NULL REFERENCES step_template (step_template_id) ON DELETE RESTRICT,
+    step_template_id uuid NULL REFERENCES step_template (step_template_id) ON DELETE SET NULL,
+    name text NOT NULL DEFAULT '',
+    step_order int NOT NULL DEFAULT 1,
     status text NOT NULL,
     responsibility text NOT NULL,
     owner_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,

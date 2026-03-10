@@ -52,10 +52,12 @@ func main() {
 	phaseTemplateStore := data_access.NewPhaseTemplateStore(dbPool)
 	stepTemplateStore := data_access.NewStepTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
+	userSvc := services.NewUserService(userStore)
 	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore, onboardingTemplateStore)
 	phaseTemplateSvc := services.NewPhaseTemplateService(phaseTemplateStore, phaseTemplateStore)
 	stepTemplateSvc := services.NewStepTemplateService(stepTemplateStore, stepTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
+	userHTTP := &handlers.UserHTTP{Svc: userSvc}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
 	instanceStore := data_access.NewOnboardingInstanceStore(dbPool)
 	instanceSvc := services.NewOnboardingInstanceService(instanceStore)
@@ -97,14 +99,18 @@ func main() {
 	r.POST("/clients", clientHTTP.CreateClient)
 	r.GET("/clients", clientHTTP.ListClients)
 	r.GET("/clients/:client_id", clientHTTP.GetClientByID)
+	r.POST("/users", userHTTP.CreateUser)
+	r.GET("/users", userHTTP.ListUsers)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
 	r.POST("/onboarding-instances", instanceHTTP.CreateOnboardingInstance)
+	r.GET("/onboarding-instances", instanceHTTP.ListOnboardingInstances)
 	r.GET("/onboarding-instances/:instance_id", instanceHTTP.GetOnboardingInstance)
 	r.POST("/phase-instances", phaseInstanceHTTP.CreatePhaseInstance)
 	r.POST("/onboarding-instances/:instance_id/phases", phaseInstanceHTTP.CreateClientPhase)
 	r.PATCH("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.UpdateClientPhase)
 	r.DELETE("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.DeleteClientPhase)
 	r.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
+	r.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 	r.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
 
 	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)

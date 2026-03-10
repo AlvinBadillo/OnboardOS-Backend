@@ -152,6 +152,53 @@ func TestCreateOnboardingInstanceFromTemplate_Integration(t *testing.T) {
 	require.Equal(t, "not_started", out.Phases[0].Steps[0].Status)
 }
 
+func TestStepInstanceStore_CreateClientStep_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	phaseStore := NewPhaseInstanceStore(pool)
+	stepStore := NewStepInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Client Step Template",
+		Version: 1,
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{
+				Name: "Base Phase",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Base Task", IsMandatory: true},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	instanceID := insertIntegrationOnboardingInstance(t, ctx, pool, clientID, tpl.TemplateID)
+
+	customPhase, err := phaseStore.CreateClientPhase(ctx, CreateClientPhaseParams{
+		InstanceID:       instanceID,
+		Name:             "Custom Client Phase",
+		SequencePosition: 1,
+	})
+	require.NoError(t, err)
+	require.True(t, customPhase.IsClientSpecific)
+
+	step, err := stepStore.CreateClientStep(ctx, CreateClientStepParams{
+		PhaseInstanceID: customPhase.PhaseInstanceID,
+		Name:            "Collect signed NDA",
+		Status:          "not_started",
+		Responsibility:  "client",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "", step.StepTemplateID)
+	require.Equal(t, "Collect signed NDA", step.Name)
+	require.Equal(t, 1, step.StepOrder)
+	require.Equal(t, "not_started", step.Status)
+	require.Equal(t, "client", step.Responsibility)
+}
+
 func insertIntegrationClient(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 	t.Helper()
 

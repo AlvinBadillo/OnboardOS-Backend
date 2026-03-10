@@ -274,6 +274,115 @@ func TestStepInstanceService_AssignStepOwner_TableDriven(t *testing.T) {
 	}
 }
 
+func TestStepInstanceService_CreateClientStep_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	baseInput := CreateClientStepInput{
+		PhaseInstanceID: "phase-inst-1",
+		Name:            "Collect NDA",
+		Status:          "",
+		Responsibility:  "",
+	}
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		in CreateClientStepInput
+
+		createResult models.StepInstance
+		createErr    error
+
+		wantErrIs          error
+		expectCreateCalled bool
+	}{
+		{
+			name:               "forbidden when actor lacks role",
+			allow:              false,
+			in:                 baseInput,
+			wantErrIs:          models.ErrForbidden,
+			expectCreateCalled: false,
+		},
+		{
+			name:               "validation fails when name missing",
+			allow:              true,
+			in:                 CreateClientStepInput{PhaseInstanceID: "phase-inst-1", Name: " "},
+			wantErrIs:          models.ErrValidation,
+			expectCreateCalled: false,
+		},
+		{
+			name:               "validation fails when step order invalid",
+			allow:              true,
+			in:                 CreateClientStepInput{PhaseInstanceID: "phase-inst-1", Name: "Custom", StepOrder: ptrInt(0)},
+			wantErrIs:          models.ErrValidation,
+			expectCreateCalled: false,
+		},
+		{
+			name:               "validation fails on invalid status",
+			allow:              true,
+			in:                 CreateClientStepInput{PhaseInstanceID: "phase-inst-1", Name: "Custom", Status: "bad"},
+			wantErrIs:          models.ErrValidation,
+			expectCreateCalled: false,
+		},
+		{
+			name:  "defaults status and responsibility",
+			allow: true,
+			in:    baseInput,
+			createResult: models.StepInstance{
+				StepInstanceID: "step-inst-custom-1",
+				Status:         "not_started",
+				Responsibility: "client",
+			},
+			expectCreateCalled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockStepInstanceRepository)
+
+			if tc.allowErr != nil {
+				repo.On("CanManageStepInstances", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				repo.On("CanManageStepInstances", ctx, actor).Return(tc.allow, nil)
+			}
+
+			if tc.expectCreateCalled {
+				repo.On("CreateClientStep", ctx, data_access.CreateClientStepParams{
+					PhaseInstanceID: "phase-inst-1",
+					Name:            "Collect NDA",
+					StepOrder:       (*int)(nil),
+					Status:          "not_started",
+					Responsibility:  "client",
+					OwnerUserID:     (*string)(nil),
+				}).Return(tc.createResult, tc.createErr)
+			}
+
+			svc := NewStepInstanceService(repo)
+			out, err := svc.CreateClientStep(ctx, actor, tc.in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+				return
+			}
+
+			require.NoError(t, err)
+			if tc.expectCreateCalled {
+				require.Equal(t, "step-inst-custom-1", out.StepInstance.StepInstanceID)
+			}
+		})
+	}
+}
+
 func ptrString(v string) *string {
+	return &v
+}
+
+func ptrInt(v int) *int {
 	return &v
 }

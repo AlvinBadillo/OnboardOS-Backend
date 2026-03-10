@@ -281,13 +281,16 @@ func (h *PhaseTemplateHTTP) ReorderPhasesInTemplate(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_template not found"})
 			return
 		case models.ErrValidation:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase reorder payload"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase reorder payload: provide all phase_template_ids for this template exactly once"})
+			return
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "phase reorder conflict: refresh template data and retry"})
 			return
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reorder phase_templates"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reorder phase_templates due to an unexpected server error"})
 			return
 		}
 	}
 
-	c.Status(http.StatusNoContent)
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }

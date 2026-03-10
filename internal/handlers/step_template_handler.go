@@ -277,12 +277,15 @@ func (h *StepTemplateHTTP) ReorderStepsInPhase(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "phase_template not found"})
 			return
 		case models.ErrValidation:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step reorder payload"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step reorder payload: provide all step_template_ids for this phase exactly once"})
+			return
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "step reorder conflict: refresh template data and retry"})
 			return
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reorder step_templates"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reorder step_templates due to an unexpected server error"})
 			return
 		}
 	}
-	c.Status(http.StatusNoContent)
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }

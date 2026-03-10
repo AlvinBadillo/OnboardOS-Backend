@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -201,6 +202,7 @@ func (h *OnboardingTemplateHTTP) PublishOnboardingTemplate(c *gin.Context) {
 
 	out, err := h.Svc.PublishOnboardingTemplate(c.Request.Context(), actorUserID, templateID)
 	if err != nil {
+		log.Printf("PublishOnboardingTemplate error: %v", err)
 		switch err {
 		case models.ErrForbidden:
 			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})

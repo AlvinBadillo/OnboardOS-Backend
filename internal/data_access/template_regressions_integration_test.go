@@ -170,6 +170,44 @@ WHERE pt.phase_template_id = $1::uuid;
 	require.Equal(t, "draft", newTemplateStatus)
 }
 
+func TestPhaseTemplateStore_ReorderPublishedTemplate_DoesNotError(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	templateStore := NewOnboardingTemplateStore(pool)
+	phaseStore := NewPhaseTemplateStore(pool)
+
+	created, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:     "Published Reorder Template",
+		Version:  1,
+		Status:   "published",
+		Category: "general",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{
+				Name: "Phase 1",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Step 1", IsMandatory: true},
+				},
+			},
+			{
+				Name: "Phase 2",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Step 2", IsMandatory: true},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	err = phaseStore.ReorderPhasesInTemplate(ctx, ReorderPhasesInTemplateParams{
+		TemplateID: created.TemplateID,
+		PhaseTemplateIDs: []string{
+			created.Phases[1].PhaseTemplateID,
+			created.Phases[0].PhaseTemplateID,
+		},
+	})
+	require.NoError(t, err)
+}
+
 func TestClientStore_GetClientByID_IncludesOnboardingInstanceMetadata(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool

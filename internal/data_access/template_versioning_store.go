@@ -92,7 +92,7 @@ WHERE phase_template_id = $1::uuid;
 	if editableTemplate.Cloned {
 		mapped, ok := editableTemplate.PhaseIDMap[phaseTemplateID]
 		if !ok {
-			return editablePhaseContext{}, fmt.Errorf("map phase template id %s to cloned template", phaseTemplateID)
+			return editablePhaseContext{}, models.ErrValidation
 		}
 		targetPhaseID = mapped
 	}
@@ -132,11 +132,11 @@ WHERE st.step_template_id = $1::uuid;
 	if editableTemplate.Cloned {
 		mappedPhaseID, ok := editableTemplate.PhaseIDMap[phaseTemplateID]
 		if !ok {
-			return editableStepContext{}, fmt.Errorf("map phase template id %s to cloned template", phaseTemplateID)
+			return editableStepContext{}, models.ErrValidation
 		}
 		mappedStepID, ok := editableTemplate.StepIDMap[stepTemplateID]
 		if !ok {
-			return editableStepContext{}, fmt.Errorf("map step template id %s to cloned template", stepTemplateID)
+			return editableStepContext{}, models.ErrValidation
 		}
 		targetPhaseID = mappedPhaseID
 		targetStepID = mappedStepID

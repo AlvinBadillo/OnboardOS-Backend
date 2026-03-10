@@ -431,8 +431,13 @@ SET phase_order = $2
 WHERE phase_template_id = $1::uuid;
 `
 		if _, err := tx.Exec(ctx, tempQ, id, -(i + 1)); err != nil {
-			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-				return models.ErrValidation
+			if pgErr, ok := err.(*pgconn.PgError); ok {
+				if pgErr.Code == "22P02" {
+					return models.ErrValidation
+				}
+				if pgErr.Code == "23505" {
+					return models.ErrConflict
+				}
 			}
 			return fmt.Errorf("move phase to temp order: %w", err)
 		}
@@ -445,8 +450,13 @@ SET phase_order = $2
 WHERE phase_template_id = $1::uuid;
 `
 		if _, err := tx.Exec(ctx, finalQ, id, i+1); err != nil {
-			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-				return models.ErrValidation
+			if pgErr, ok := err.(*pgconn.PgError); ok {
+				if pgErr.Code == "22P02" {
+					return models.ErrValidation
+				}
+				if pgErr.Code == "23505" {
+					return models.ErrConflict
+				}
 			}
 			return fmt.Errorf("set final phase order: %w", err)
 		}

@@ -30,6 +30,41 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `409` conflict (duplicate/order placement)
 - `500` internal failure
 
+## Endpoint Index (Complete)
+
+- `GET /health`
+- `GET /db-check`
+- `POST /clients`
+- `GET /clients`
+- `GET /clients/:client_id`
+- `GET /users`
+- `POST /users`
+- `POST /onboarding-templates`
+- `GET /onboarding-templates`
+- `GET /onboarding-templates/:template_id`
+- `PATCH /onboarding-templates/:template_id/publish`
+- `GET /phase-templates`
+- `PATCH /phase-templates/:phase_template_id`
+- `DELETE /phase-templates/:phase_template_id`
+- `POST /onboarding-templates/:template_id/phases`
+- `POST /onboarding-templates/:template_id/phases/reuse`
+- `POST /onboarding-templates/:template_id/phases/reorder`
+- `GET /step-templates`
+- `PATCH /step-templates/:step_template_id`
+- `DELETE /step-templates/:step_template_id`
+- `POST /phase-templates/:phase_template_id/steps`
+- `POST /phase-templates/:phase_template_id/steps/reuse`
+- `POST /phase-templates/:phase_template_id/steps/reorder`
+- `POST /onboarding-instances`
+- `GET /onboarding-instances/:instance_id`
+- `POST /phase-instances`
+- `POST /onboarding-instances/:instance_id/phases`
+- `PATCH /phase-instances/:phase_instance_id/client`
+- `DELETE /phase-instances/:phase_instance_id/client`
+- `POST /step-instances`
+- `POST /phase-instances/:phase_instance_id/steps`
+- `PATCH /step-instances/:step_instance_id/owner`
+
 ---
 
 ## Health & DB
@@ -63,6 +98,60 @@ Possible responses:
   "db": "down",
   "error": "..."
 }
+```
+
+---
+
+## Users
+
+### `POST /users`
+
+Creates an application user independently of client creation.
+
+Required JSON fields:
+
+- `name`
+- `email`
+
+Optional JSON fields:
+
+- `is_active` (default `true`)
+- `roles` (example: `["viewer"]`)
+
+Success response (`201`) example:
+
+```json
+{
+  "user_id": "uuid",
+  "name": "Jane Doe",
+  "email": "jane@example.com",
+  "is_active": true,
+  "roles": ["viewer"]
+}
+```
+
+### `GET /users`
+
+Lists application users for owner-assignment pickers.
+
+Optional query params:
+
+- `search`
+- `limit` (default `50`, max `200`)
+- `offset` (default `0`)
+
+Success response (`200`) example:
+
+```json
+[
+  {
+    "user_id": "uuid",
+    "name": "John Doe",
+    "email": "john@example.com",
+    "is_active": true,
+    "roles": ["admin"]
+  }
+]
 ```
 
 ---
@@ -118,6 +207,9 @@ Success response (`200`) example:
   "notes": null,
   "status": "draft",
   "created_by_user_id": "uuid",
+  "onboarding_instance_id": "uuid",
+  "onboarding_template_id": "uuid",
+  "onboarding_status": "active",
   "created_at": "2026-03-04T12:34:56Z",
   "updated_at": "2026-03-04T12:34:56Z"
 }
@@ -207,6 +299,8 @@ Success response (`200`) example:
     "template_id": "uuid",
     "name": "Enterprise Onboarding",
     "version": 1,
+    "status": "draft",
+    "category": "general",
     "created_at": "2026-03-04T12:34:56Z",
     "phases": []
   }
@@ -224,6 +318,8 @@ Success response (`200`) example:
   "template_id": "uuid",
   "name": "Enterprise Onboarding",
   "version": 1,
+  "status": "draft",
+  "category": "general",
   "created_at": "2026-03-04T12:34:56Z",
   "phases": [
     {
@@ -257,6 +353,7 @@ Required JSON fields:
 Optional JSON fields:
 
 - `status` (`draft` or `published`, defaults to `draft`)
+- `category` (defaults to `general`)
 
 `phases[].tasks[]` must include at least one task per phase.
 
@@ -272,6 +369,7 @@ Example request:
 {
   "name": "Enterprise Onboarding",
   "status": "draft",
+  "category": "general",
   "phases": [
     {
       "name": "Kickoff",
@@ -289,6 +387,26 @@ Example request:
 ```
 
 Success response (`201`) returns template with nested phases and steps.
+
+### `PATCH /onboarding-templates/:template_id/publish`
+
+Publishes an existing template by setting its status to `published`.
+
+Request body: none.
+
+Success response (`200`) example:
+
+```json
+{
+  "template_id": "uuid",
+  "name": "Enterprise Onboarding",
+  "version": 1,
+  "status": "published",
+  "category": "general",
+  "created_at": "2026-03-04T12:34:56Z",
+  "phases": []
+}
+```
 
 ---
 
@@ -425,7 +543,13 @@ Success response (`200`) example:
 
 Deletes a phase template and its child step templates.
 
-Success response: `204 No Content`
+Success response (`200`):
+
+```json
+{
+  "status": "ok"
+}
+```
 
 ### `POST /onboarding-templates/:template_id/phases/reorder`
 
@@ -452,7 +576,13 @@ Example request:
 }
 ```
 
-Success response: `204 No Content`
+Success response (`200`):
+
+```json
+{
+  "status": "ok"
+}
+```
 
 ---
 
@@ -619,6 +749,210 @@ Success response: `204 No Content`
 
 ---
 
+## Onboarding Instances
+
+### `GET /onboarding-instances`
+
+Lists onboarding instances with onboarding template name and computed progress.
+
+Optional query params:
+
+- `limit` (default `50`, max `200`)
+- `offset` (default `0`)
+
+Success response (`200`) example:
+
+```json
+[
+  {
+    "instance_id": "uuid",
+    "client_id": "uuid",
+    "template_id": "uuid",
+    "onboarding_name": "Enterprise Onboarding",
+    "status": "active",
+    "start_date": "2026-03-10T00:00:00Z",
+    "progress": {
+      "total_tasks": 12,
+      "completed_tasks": 5,
+      "total_phases": 4,
+      "completed_phases": 1,
+      "task_completion_percent": 41.6667,
+      "is_complete": false
+    }
+  }
+]
+```
+
+### `POST /onboarding-instances`
+
+Creates a client onboarding instance from a published onboarding template.
+
+Required JSON fields:
+
+- `client_id`
+- `template_id`
+
+Optional JSON fields:
+
+- `status` (defaults to `active`)
+- `responsibility` (defaults to `client`)
+- `admin_override` (default `false`)
+
+Success response (`201`) returns the created onboarding instance with generated phases and steps.
+
+### `GET /onboarding-instances/:instance_id`
+
+Returns onboarding instance details plus calculated progress.
+
+Success response (`200`) shape:
+
+```json
+{
+  "onboarding_instance": {
+    "instance_id": "uuid",
+    "client_id": "uuid",
+    "template_id": "uuid",
+    "status": "active",
+    "start_date": "2026-03-04T12:34:56Z",
+    "phases": []
+  },
+  "progress": {
+    "total_tasks": 10,
+    "completed_tasks": 3,
+    "total_phases": 4,
+    "completed_phases": 1,
+    "task_completion_percent": 30.0,
+    "is_complete": false
+  }
+}
+```
+
+---
+
+## Phase Instances
+
+### `POST /phase-instances`
+
+Creates a phase instance from a phase template under an onboarding instance.
+
+Required JSON fields:
+
+- `instance_id`
+- `phase_template_id`
+
+Optional JSON fields:
+
+- `status`
+
+Success response: `201` with created `phase_instance`.
+
+### `POST /onboarding-instances/:instance_id/phases`
+
+Creates a client-specific phase in an onboarding instance.
+
+Required JSON fields:
+
+- `name`
+
+Optional JSON fields:
+
+- `description`
+- `sequence_position`
+- `target_duration_days`
+- `internal_notes`
+
+Success response: `201` with created client-specific `phase_instance`.
+
+### `PATCH /phase-instances/:phase_instance_id/client`
+
+Updates a client-specific phase.
+
+Required JSON fields:
+
+- `name`
+
+Optional JSON fields:
+
+- `description`
+- `target_duration_days`
+- `internal_notes`
+
+Success response: `200` with updated `phase_instance`.
+
+### `DELETE /phase-instances/:phase_instance_id/client`
+
+Deletes (soft-delete flow) a client-specific phase.
+
+Optional JSON field:
+
+- `reason`
+
+Success response (`200`) example:
+
+```json
+{
+  "status": "deleted"
+}
+```
+
+---
+
+## Step Instances
+
+### `POST /step-instances`
+
+Creates a step instance under a phase instance.
+
+Required JSON fields:
+
+- `phase_instance_id`
+- `step_template_id`
+
+Optional JSON fields:
+
+- `status`
+- `responsibility`
+- `owner_user_id`
+
+Success response: `201` with created `step_instance`.
+
+### `POST /phase-instances/:phase_instance_id/steps`
+
+Creates an ad-hoc step under a client-specific phase.
+
+Path params:
+
+- `phase_instance_id`
+
+Required JSON fields:
+
+- `name`
+
+Optional JSON fields:
+
+- `step_order`
+- `status`
+- `responsibility`
+- `owner_user_id`
+
+Success response: `201` with created `step_instance`.
+
+### `PATCH /step-instances/:step_instance_id/owner`
+
+Assigns or reassigns a step owner.
+
+Required JSON fields:
+
+- `owner_user_id`
+
+Optional JSON fields:
+
+- `reason`
+
+Success response: `200` with updated `step_instance`.
+
+---
+
 ## Ordering Rules (Phase/Step)
 
 For phase and step insertion:
@@ -633,7 +967,7 @@ For reorder endpoints:
 
 - `POST /onboarding-templates/:template_id/phases/reorder` expects full phase ID order.
 - `POST /phase-templates/:phase_template_id/steps/reorder` expects full step ID order.
-- Both endpoints return `204` on success.
+- Both endpoints return `200` (`{"status":"ok"}`) on success.
 - Both fail with `400` if the provided list is incomplete/duplicate/mismatched.
 
 ---

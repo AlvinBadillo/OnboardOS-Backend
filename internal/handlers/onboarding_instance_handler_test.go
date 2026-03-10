@@ -22,6 +22,7 @@ func setupOnboardingInstanceRouter(h *OnboardingInstanceHTTP, withUser bool) *gi
 	if withUser {
 		group.Use(testkit.AttachUser("user-123"))
 	}
+	group.GET("/onboarding-instances", h.ListOnboardingInstances)
 	group.GET("/onboarding-instances/:instance_id", h.GetOnboardingInstance)
 	return r
 }
@@ -87,6 +88,38 @@ func TestGetOnboardingInstance_OK(t *testing.T) {
 	require.Equal(t, float64(0), progress["completed_phases"])
 }
 
+func TestListOnboardingInstances_OK(t *testing.T) {
+	repo := new(mockOnboardingInstanceRepo)
+	h := &OnboardingInstanceHTTP{Svc: services.NewOnboardingInstanceService(repo)}
+	r := setupOnboardingInstanceRouter(h, true)
+
+	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
+	repo.On("ListInstances", mock.Anything, 50, 0).Return([]data_access.OnboardingInstanceListItem{
+		{
+			InstanceID:      "inst-1",
+			ClientID:        "client-1",
+			TemplateID:      "template-1",
+			OnboardingName:  "Enterprise Onboarding",
+			Status:          "active",
+			StartDate:       time.Now(),
+			TotalTasks:      4,
+			CompletedTasks:  2,
+			TotalPhases:     2,
+			CompletedPhases: 1,
+		},
+	}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-instances", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))
+	require.Len(t, resp, 1)
+	require.Equal(t, "Enterprise Onboarding", resp[0]["onboarding_name"])
+	progress := resp[0]["progress"].(map[string]any)
+	require.Equal(t, float64(4), progress["total_tasks"])
+	require.Equal(t, float64(2), progress["completed_tasks"])
+	require.Equal(t, float64(50), progress["task_completion_percent"])
+}
+
 type mockOnboardingInstanceRepo struct {
 	mock.Mock
 }
@@ -129,4 +162,9 @@ func (m *mockOnboardingInstanceRepo) CreateFromTemplate(ctx context.Context, p d
 func (m *mockOnboardingInstanceRepo) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
 	args := m.Called(ctx, instanceID)
 	return args.Get(0).(models.OnboardingInstance), args.Error(1)
+}
+
+func (m *mockOnboardingInstanceRepo) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
+	args := m.Called(ctx, limit, offset)
+	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
 }

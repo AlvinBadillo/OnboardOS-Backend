@@ -300,8 +300,11 @@ RETURNING template_id::text, name, version, status::text, category, created_at;
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.OnboardingTemplate{}, models.ErrNotFound
 		}
-		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-			return models.OnboardingTemplate{}, models.ErrValidation
+		if pgErr, ok := err.(*pgconn.PgError); ok {
+			switch pgErr.Code {
+			case "22P02", "23514", "23502":
+				return models.OnboardingTemplate{}, models.ErrValidation
+			}
 		}
 		return models.OnboardingTemplate{}, fmt.Errorf("publish onboarding template: %w", err)
 	}
