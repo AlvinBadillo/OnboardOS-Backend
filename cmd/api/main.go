@@ -112,6 +112,7 @@ func main() {
 	r.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
 	r.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 	r.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
+	r.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
 
 	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
 	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
