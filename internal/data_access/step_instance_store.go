@@ -472,9 +472,11 @@ WHERE phase_instance_id = $1::uuid;
 
 	if allDone && phaseStatus != "completed" {
 		const completePhaseQ = `
-UPDATE phase_instance SET status = 'completed' WHERE phase_instance_id = $1::uuid;
+UPDATE phase_instance
+SET status = 'completed', completed_at = now(), completed_by_user_id = NULLIF($2,'')::uuid
+WHERE phase_instance_id = $1::uuid;
 `
-		if _, err := tx.Exec(ctx, completePhaseQ, phaseInstanceID); err != nil {
+		if _, err := tx.Exec(ctx, completePhaseQ, phaseInstanceID, p.ChangedByUserID); err != nil {
 			return UpdateStepStatusStoreResult{}, fmt.Errorf("auto-complete phase: %w", err)
 		}
 		result.PhaseAutoCompleted = true
@@ -531,7 +533,9 @@ UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid
 		}
 	} else if !allDone && phaseStatus == "completed" {
 		const reopenPhaseQ = `
-UPDATE phase_instance SET status = 'in_progress' WHERE phase_instance_id = $1::uuid;
+UPDATE phase_instance
+SET status = 'in_progress', completed_at = NULL, completed_by_user_id = NULL
+WHERE phase_instance_id = $1::uuid;
 `
 		if _, err := tx.Exec(ctx, reopenPhaseQ, phaseInstanceID); err != nil {
 			return UpdateStepStatusStoreResult{}, fmt.Errorf("reopen phase: %w", err)

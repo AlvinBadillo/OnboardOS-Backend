@@ -109,6 +109,7 @@ func main() {
 	r.POST("/onboarding-instances/:instance_id/phases", phaseInstanceHTTP.CreateClientPhase)
 	r.PATCH("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.UpdateClientPhase)
 	r.DELETE("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.DeleteClientPhase)
+	r.PATCH("/phase-instances/:phase_instance_id/complete", phaseInstanceHTTP.CompletePhase)
 	r.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
 	r.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 	r.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)

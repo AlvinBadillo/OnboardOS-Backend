@@ -370,7 +370,9 @@ SELECT
   target_duration_days,
   internal_notes,
   is_client_specific,
-  status::text
+  status::text,
+  completed_at,
+  completed_by_user_id::text
 FROM phase_instance
 WHERE instance_id = $1::uuid
   AND deleted_at IS NULL
@@ -395,6 +397,8 @@ ORDER BY phase_order ASC;
 			&ph.InternalNotes,
 			&ph.IsClientSpecific,
 			&ph.Status,
+			&ph.CompletedAt,
+			&ph.CompletedByUserID,
 		); err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("scan phase instance: %w", err)
 		}
