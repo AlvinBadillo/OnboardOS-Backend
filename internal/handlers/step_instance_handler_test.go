@@ -22,6 +22,7 @@ func setupStepInstanceRouter(h *StepInstanceHTTP, withUser bool) *gin.Engine {
 	group.POST("/step-instances", h.CreateStepInstance)
 	group.POST("/phase-instances/:phase_instance_id/steps", h.CreateClientStep)
 	group.PATCH("/step-instances/:step_instance_id/owner", h.AssignStepOwner)
+	group.PATCH("/step-instances/:step_instance_id/status", h.UpdateStepStatus)
 	return r
 }
 
@@ -293,6 +294,92 @@ func TestAssignStepOwner_ErrorMapping(t *testing.T) {
 			})
 
 			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/owner", body)
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
+func TestUpdateStepStatus_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, false)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/status",
+		testkit.MustJSON(t, map[string]any{"status": "in_progress"}))
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	mockSvc.AssertNotCalled(t, "UpdateStepStatus")
+}
+
+func TestUpdateStepStatus_BadRequest_MissingStatus(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/status",
+		testkit.MustJSON(t, map[string]any{}))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	mockSvc.AssertNotCalled(t, "UpdateStepStatus")
+}
+
+func TestUpdateStepStatus_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	mockSvc.
+		On("UpdateStepStatus", mock.Anything, "user-123", services.UpdateStepStatusInput{
+			StepInstanceID:   "step-inst-1",
+			Status:           "in_progress",
+			CompletionMethod: "manual",
+		}).
+		Return(services.UpdateStepStatusResult{
+			StepInstance: models.StepInstance{StepInstanceID: "step-inst-1", Status: "in_progress"},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/status",
+		testkit.MustJSON(t, map[string]any{"status": "IN_PROGRESS", "completion_method": "manual"}))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	si := resp["step_instance"].(map[string]any)
+	require.Equal(t, "step-inst-1", si["step_instance_id"])
+	require.Equal(t, "in_progress", si["status"])
+}
+
+func TestUpdateStepStatus_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid status transition"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "conflict", err: models.ErrConflict, statusCode: http.StatusConflict, errorText: "step status conflict"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to update step status"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			mockSvc.
+				On("UpdateStepStatus", mock.Anything, "user-123", services.UpdateStepStatusInput{
+					StepInstanceID:   "step-inst-1",
+					Status:           "in_progress",
+					CompletionMethod: "",
+				}).
+				Return(services.UpdateStepStatusResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/status",
+				testkit.MustJSON(t, map[string]any{"status": "in_progress"}))
 			require.Equal(t, tc.statusCode, w.Code)
 
 			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))

@@ -41,6 +41,11 @@ func (m *MockPhaseInstanceCreator) DeleteClientPhase(ctx context.Context, actorU
 	return args.Error(0)
 }
 
+func (m *MockPhaseInstanceCreator) CompletePhase(ctx context.Context, actorUserID string, in services.CompletePhaseInput) (services.CompletePhaseResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.CompletePhaseResult), args.Error(1)
+}
+
 type MockStepInstanceCreator struct {
 	mock.Mock
 }
@@ -58,6 +63,11 @@ func (m *MockStepInstanceCreator) CreateClientStep(ctx context.Context, actorUse
 func (m *MockStepInstanceCreator) AssignStepOwner(ctx context.Context, actorUserID string, in services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.AssignStepOwnerResult), args.Error(1)
+}
+
+func (m *MockStepInstanceCreator) UpdateStepStatus(ctx context.Context, actorUserID string, in services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateStepStatusResult), args.Error(1)
 }
 
 func (m *MockClientCreator) ListClients(ctx context.Context, actorUserID string, in services.ListClientsInput) (services.ListClientsResult, error) {
