@@ -16,6 +16,7 @@ type StepTemplateRepository interface {
 	AddStepToPhaseTemplate(ctx context.Context, p data_access.AddStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error)
 	ReuseStepToPhaseTemplate(ctx context.Context, p data_access.ReuseStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error)
 	ListStepTemplates(ctx context.Context) ([]models.StepTemplateCatalogItem, error)
+	GetStepTemplateByID(ctx context.Context, stepTemplateID string) (models.StepTemplateCatalogItem, error)
 	UpdateStepTemplate(ctx context.Context, p data_access.UpdateStepTemplateParams) (models.OnboardingTemplateStep, error)
 	DeleteStepTemplate(ctx context.Context, stepTemplateID string) error
 	ReorderStepsInPhase(ctx context.Context, p data_access.ReorderStepsInPhaseParams) error
@@ -55,6 +56,10 @@ type ReuseStepToPhaseTemplateResult struct {
 
 type ListStepTemplatesResult struct {
 	Steps []models.StepTemplateCatalogItem
+}
+
+type GetStepTemplateByIDResult struct {
+	Step models.StepTemplateCatalogItem
 }
 
 type UpdateStepTemplateInput struct {
@@ -149,6 +154,27 @@ func (s *StepTemplateService) ListStepTemplates(ctx context.Context, actorUserID
 		return ListStepTemplatesResult{}, err
 	}
 	return ListStepTemplatesResult{Steps: steps}, nil
+}
+
+func (s *StepTemplateService) GetStepTemplateByID(ctx context.Context, actorUserID string, stepTemplateID string) (GetStepTemplateByIDResult, error) {
+	allowed, err := s.Auth.CanManageStepTemplates(ctx, actorUserID)
+	if err != nil {
+		return GetStepTemplateByIDResult{}, err
+	}
+	if !allowed {
+		return GetStepTemplateByIDResult{}, models.ErrForbidden
+	}
+
+	stepTemplateID = strings.TrimSpace(stepTemplateID)
+	if stepTemplateID == "" {
+		return GetStepTemplateByIDResult{}, models.ErrValidation
+	}
+
+	step, err := s.Repo.GetStepTemplateByID(ctx, stepTemplateID)
+	if err != nil {
+		return GetStepTemplateByIDResult{}, err
+	}
+	return GetStepTemplateByIDResult{Step: step}, nil
 }
 
 func (s *StepTemplateService) UpdateStepTemplate(ctx context.Context, actorUserID string, in UpdateStepTemplateInput) (UpdateStepTemplateResult, error) {

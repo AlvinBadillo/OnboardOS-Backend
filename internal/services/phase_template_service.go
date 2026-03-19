@@ -16,6 +16,7 @@ type PhaseTemplateRepository interface {
 	AddPhaseToOnboardingTemplate(ctx context.Context, p data_access.AddPhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error)
 	ReusePhaseToOnboardingTemplate(ctx context.Context, p data_access.ReusePhaseToOnboardingTemplateParams) (models.OnboardingTemplatePhase, error)
 	ListPhaseTemplates(ctx context.Context) ([]models.PhaseTemplateCatalogItem, error)
+	GetPhaseTemplateByID(ctx context.Context, phaseTemplateID string) (models.PhaseTemplateCatalogItem, error)
 	UpdatePhaseTemplate(ctx context.Context, p data_access.UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error)
 	DeletePhaseTemplate(ctx context.Context, phaseTemplateID string) error
 	ReorderPhasesInTemplate(ctx context.Context, p data_access.ReorderPhasesInTemplateParams) error
@@ -53,6 +54,10 @@ type ReusePhaseToOnboardingTemplateResult struct {
 
 type ListPhaseTemplatesResult struct {
 	Phases []models.PhaseTemplateCatalogItem
+}
+
+type GetPhaseTemplateByIDResult struct {
+	Phase models.PhaseTemplateCatalogItem
 }
 
 type UpdatePhaseTemplateInput struct {
@@ -161,6 +166,27 @@ func (s *PhaseTemplateService) ListPhaseTemplates(ctx context.Context, actorUser
 		return ListPhaseTemplatesResult{}, err
 	}
 	return ListPhaseTemplatesResult{Phases: items}, nil
+}
+
+func (s *PhaseTemplateService) GetPhaseTemplateByID(ctx context.Context, actorUserID string, phaseTemplateID string) (GetPhaseTemplateByIDResult, error) {
+	allowed, err := s.Auth.CanManagePhaseTemplates(ctx, actorUserID)
+	if err != nil {
+		return GetPhaseTemplateByIDResult{}, err
+	}
+	if !allowed {
+		return GetPhaseTemplateByIDResult{}, models.ErrForbidden
+	}
+
+	phaseTemplateID = strings.TrimSpace(phaseTemplateID)
+	if phaseTemplateID == "" {
+		return GetPhaseTemplateByIDResult{}, models.ErrValidation
+	}
+
+	item, err := s.Repo.GetPhaseTemplateByID(ctx, phaseTemplateID)
+	if err != nil {
+		return GetPhaseTemplateByIDResult{}, err
+	}
+	return GetPhaseTemplateByIDResult{Phase: item}, nil
 }
 
 func (s *PhaseTemplateService) UpdatePhaseTemplate(ctx context.Context, actorUserID string, in UpdatePhaseTemplateInput) (UpdatePhaseTemplateResult, error) {

@@ -138,6 +138,7 @@ SELECT
   pt.phase_template_id::text,
   ot.template_id::text,
   ot.name,
+  ot.version,
   pt.name,
   st.step_order,
   st.name,
@@ -163,6 +164,7 @@ ORDER BY ot.name ASC, pt.phase_order ASC, st.step_order ASC;
 			&item.PhaseTemplateID,
 			&item.TemplateID,
 			&item.TemplateName,
+			&item.TemplateVersion,
 			&item.PhaseName,
 			&item.StepOrder,
 			&item.Name,
@@ -175,6 +177,50 @@ ORDER BY ot.name ASC, pt.phase_order ASC, st.step_order ASC;
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+func (s *StepTemplateStore) GetStepTemplateByID(ctx context.Context, stepTemplateID string) (models.StepTemplateCatalogItem, error) {
+	const q = `
+SELECT
+  st.step_template_id::text,
+  pt.phase_template_id::text,
+  ot.template_id::text,
+  ot.name,
+  ot.version,
+  pt.name,
+  st.step_order,
+  st.name,
+  st.is_mandatory,
+  st.requires_approval,
+  st.requires_attachment
+FROM step_template st
+JOIN phase_template pt ON pt.phase_template_id = st.phase_template_id
+JOIN onboarding_template ot ON ot.template_id = pt.template_id
+WHERE st.step_template_id = $1::uuid;
+`
+	var item models.StepTemplateCatalogItem
+	if err := s.DB.QueryRow(ctx, q, stepTemplateID).Scan(
+		&item.StepTemplateID,
+		&item.PhaseTemplateID,
+		&item.TemplateID,
+		&item.TemplateName,
+		&item.TemplateVersion,
+		&item.PhaseName,
+		&item.StepOrder,
+		&item.Name,
+		&item.IsMandatory,
+		&item.RequiresApproval,
+		&item.RequiresAttachment,
+	); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.StepTemplateCatalogItem{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.StepTemplateCatalogItem{}, models.ErrValidation
+		}
+		return models.StepTemplateCatalogItem{}, fmt.Errorf("get step template by id: %w", err)
+	}
+	return item, nil
 }
 
 func (s *StepTemplateStore) UpdateStepTemplate(ctx context.Context, p UpdateStepTemplateParams) (models.OnboardingTemplateStep, error) {
