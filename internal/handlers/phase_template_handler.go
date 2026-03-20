@@ -15,6 +15,7 @@ type PhaseTemplateCreator interface {
 	AddPhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in services.AddPhaseToOnboardingTemplateInput) (services.AddPhaseToOnboardingTemplateResult, error)
 	ReusePhaseToOnboardingTemplate(ctx context.Context, actorUserID string, in services.ReusePhaseToOnboardingTemplateInput) (services.ReusePhaseToOnboardingTemplateResult, error)
 	ListPhaseTemplates(ctx context.Context, actorUserID string) (services.ListPhaseTemplatesResult, error)
+	GetPhaseTemplateByID(ctx context.Context, actorUserID string, phaseTemplateID string) (services.GetPhaseTemplateByIDResult, error)
 	UpdatePhaseTemplate(ctx context.Context, actorUserID string, in services.UpdatePhaseTemplateInput) (services.UpdatePhaseTemplateResult, error)
 	DeletePhaseTemplate(ctx context.Context, actorUserID string, phaseTemplateID string) error
 	ReorderPhasesInTemplate(ctx context.Context, actorUserID string, in services.ReorderPhasesInTemplateInput) error
@@ -172,6 +173,39 @@ func (h *PhaseTemplateHTTP) ListPhaseTemplates(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, out.Phases)
+}
+
+func (h *PhaseTemplateHTTP) GetPhaseTemplateByID(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	phaseTemplateID := strings.TrimSpace(c.Param("phase_template_id"))
+	if phaseTemplateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template_id"})
+		return
+	}
+
+	out, err := h.Svc.GetPhaseTemplateByID(c.Request.Context(), actorUserID, phaseTemplateID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "phase_template not found"})
+			return
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template_id"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get phase_template"})
+			return
+		}
+	}
+	c.JSON(http.StatusOK, out.Phase)
 }
 
 func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {

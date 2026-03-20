@@ -62,6 +62,20 @@ type AssignStepOwnerParams struct {
 	Reason          *string
 }
 
+type UpdateStepStatusParams struct {
+	StepInstanceID   string
+	NewStatus        string
+	ChangedByUserID  string
+	CompletionMethod string
+}
+
+type UpdateStepStatusStoreResult struct {
+	StepInstance       models.StepInstance
+	PhaseAutoCompleted bool
+	PhaseReopened      bool
+	NextPhaseActivated bool
+}
+
 func (s *StepInstanceStore) CanAssignStepOwners(ctx context.Context, userID string) (bool, error) {
 	return s.CanManageStepInstances(ctx, userID)
 }
@@ -353,4 +367,199 @@ VALUES (
 		return models.StepInstance{}, fmt.Errorf("commit tx: %w", err)
 	}
 	return out, nil
+}
+
+func (s *StepInstanceStore) UpdateStepStatus(ctx context.Context, p UpdateStepStatusParams) (UpdateStepStatusStoreResult, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.NewStatus = strings.TrimSpace(p.NewStatus)
+	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)
+	p.CompletionMethod = strings.TrimSpace(p.CompletionMethod)
+
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const fetchQ = `
+SELECT status::text, phase_instance_id::text
+FROM step_instance
+WHERE step_instance_id = $1::uuid
+FOR UPDATE;
+`
+	var currentStatus, phaseInstanceID string
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return UpdateStepStatusStoreResult{}, models.ErrNotFound
+		}
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("select step for status update: %w", err)
+	}
+
+	if currentStatus == "blocked" && p.NewStatus == "completed" {
+		return UpdateStepStatusStoreResult{}, models.ErrValidation
+	}
+	if currentStatus == p.NewStatus {
+		return UpdateStepStatusStoreResult{}, models.ErrValidation
+	}
+
+	const updateQ = `
+UPDATE step_instance
+SET status = $2,
+    closed_at = CASE
+        WHEN $2 = 'completed' THEN now()
+        WHEN $3 = 'completed' AND $2 != 'completed' THEN NULL
+        ELSE closed_at
+    END
+WHERE step_instance_id = $1::uuid
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order,
+          status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+`
+	var out models.StepInstance
+	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, p.NewStatus, currentStatus).Scan(
+		&out.StepInstanceID,
+		&out.StepTemplateID,
+		&out.Name,
+		&out.StepOrder,
+		&out.Status,
+		&out.Responsibility,
+		&out.OwnerUserID,
+		&out.OpenedAt,
+		&out.ClosedAt,
+	); err != nil {
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("update step status: %w", err)
+	}
+
+	const statusAuditQ = `
+INSERT INTO step_status_change_audit (
+  step_instance_id, previous_status, new_status,
+  changed_by_user_id, completion_method
+)
+VALUES ($1::uuid, $2, $3, NULLIF($4,'')::uuid, NULLIF($5,''));
+`
+	if _, err := tx.Exec(ctx, statusAuditQ, p.StepInstanceID, currentStatus, p.NewStatus, p.ChangedByUserID, p.CompletionMethod); err != nil {
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("insert step status audit: %w", err)
+	}
+
+	result := UpdateStepStatusStoreResult{StepInstance: out}
+
+	// --- Phase auto-evaluation ---
+
+	const evalQ = `
+SELECT
+  COUNT(*)::int                                     AS total,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+  COUNT(*) FILTER (WHERE status = 'skipped')::int   AS skipped
+FROM step_instance
+WHERE phase_instance_id = $1::uuid;
+`
+	var total, completed, skipped int
+	if err := tx.QueryRow(ctx, evalQ, phaseInstanceID).Scan(&total, &completed, &skipped); err != nil {
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate phase completion: %w", err)
+	}
+
+	countable := total - skipped
+	allDone := countable > 0 && completed == countable
+
+	const phaseInfoQ = `
+SELECT status::text, instance_id::text
+FROM phase_instance
+WHERE phase_instance_id = $1::uuid;
+`
+	var phaseStatus, instanceID string
+	if err := tx.QueryRow(ctx, phaseInfoQ, phaseInstanceID).Scan(&phaseStatus, &instanceID); err != nil {
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("select phase status: %w", err)
+	}
+
+	if allDone && phaseStatus != "completed" {
+		const completePhaseQ = `
+UPDATE phase_instance
+SET status = 'completed', completed_at = now(), completed_by_user_id = NULLIF($2,'')::uuid
+WHERE phase_instance_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, completePhaseQ, phaseInstanceID, p.ChangedByUserID); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("auto-complete phase: %w", err)
+		}
+		result.PhaseAutoCompleted = true
+
+		const phaseAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-completed: all tasks done');
+`
+		if _, err := tx.Exec(ctx, phaseAuditQ, phaseInstanceID, instanceID, p.ChangedByUserID); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("insert phase auto-complete audit: %w", err)
+		}
+
+		const nextPhaseQ = `
+UPDATE phase_instance
+SET status = 'in_progress'
+WHERE instance_id = $1::uuid
+  AND phase_order = (SELECT phase_order + 1 FROM phase_instance WHERE phase_instance_id = $2::uuid)
+  AND deleted_at IS NULL
+  AND status = 'not_started'
+RETURNING phase_instance_id::text;
+`
+		var nextPhaseID string
+		if err := tx.QueryRow(ctx, nextPhaseQ, instanceID, phaseInstanceID).Scan(&nextPhaseID); err == nil {
+			result.NextPhaseActivated = true
+
+			const nextAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-activated: previous phase completed');
+`
+			if _, err := tx.Exec(ctx, nextAuditQ, nextPhaseID, instanceID, p.ChangedByUserID); err != nil {
+				return UpdateStepStatusStoreResult{}, fmt.Errorf("insert next phase activation audit: %w", err)
+			}
+		}
+
+		const allPhasesQ = `
+SELECT
+  COUNT(*)::int                                     AS total_phases,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_phases
+FROM phase_instance
+WHERE instance_id = $1::uuid
+  AND deleted_at IS NULL;
+`
+		var totalPhases, completedPhases int
+		if err := tx.QueryRow(ctx, allPhasesQ, instanceID).Scan(&totalPhases, &completedPhases); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate onboarding completion: %w", err)
+		}
+		if totalPhases > 0 && completedPhases == totalPhases {
+			const completeInstanceQ = `
+UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid AND status = 'active';
+`
+			if _, err := tx.Exec(ctx, completeInstanceQ, instanceID); err != nil {
+				return UpdateStepStatusStoreResult{}, fmt.Errorf("auto-complete onboarding: %w", err)
+			}
+		}
+	} else if !allDone && phaseStatus == "completed" {
+		const reopenPhaseQ = `
+UPDATE phase_instance
+SET status = 'in_progress', completed_at = NULL, completed_by_user_id = NULL
+WHERE phase_instance_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, reopenPhaseQ, phaseInstanceID); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("reopen phase: %w", err)
+		}
+		result.PhaseReopened = true
+
+		const reopenAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-reopened: task status reverted');
+`
+		if _, err := tx.Exec(ctx, reopenAuditQ, phaseInstanceID, instanceID, p.ChangedByUserID); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("insert phase reopen audit: %w", err)
+		}
+
+		const reopenInstanceQ = `
+UPDATE onboarding_instance SET status = 'active' WHERE instance_id = $1::uuid AND status = 'completed';
+`
+		if _, err := tx.Exec(ctx, reopenInstanceQ, instanceID); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("reopen onboarding instance: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return UpdateStepStatusStoreResult{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return result, nil
 }

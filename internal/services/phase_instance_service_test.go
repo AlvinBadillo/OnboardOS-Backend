@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"onboarding-backend/internal/data_access"
@@ -191,4 +192,134 @@ func TestPhaseInstanceService_CreateUpdateDeleteClientPhase(t *testing.T) {
 		Reason:          &desc,
 	})
 	require.NoError(t, err)
+}
+
+func TestPhaseInstanceService_CompletePhase_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		in CompletePhaseInput
+
+		isAdmin    bool
+		isAdminErr error
+
+		storeResult data_access.CompletePhaseStoreResult
+		storeErr    error
+
+		wantErrIs         error
+		expectIsAdmin     bool
+		expectStoreCalled bool
+	}{
+		{
+			name:      "forbidden when actor lacks role",
+			allow:     false,
+			in:        CompletePhaseInput{PhaseInstanceID: "phase-1"},
+			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:      "role check error bubbles up",
+			allowErr:  assert.AnError,
+			in:        CompletePhaseInput{PhaseInstanceID: "phase-1"},
+			wantErrIs: assert.AnError,
+		},
+		{
+			name:      "validation fails when phase_instance_id empty",
+			allow:     true,
+			in:        CompletePhaseInput{PhaseInstanceID: "  "},
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:          "override forbidden when actor is not admin",
+			allow:         true,
+			in:            CompletePhaseInput{PhaseInstanceID: "phase-1", Override: true, Reason: "bypass"},
+			isAdmin:       false,
+			wantErrIs:     models.ErrForbidden,
+			expectIsAdmin: true,
+		},
+		{
+			name:          "override validation fails when reason empty",
+			allow:         true,
+			in:            CompletePhaseInput{PhaseInstanceID: "phase-1", Override: true, Reason: "  "},
+			isAdmin:       true,
+			wantErrIs:     models.ErrValidation,
+			expectIsAdmin: true,
+		},
+		{
+			name:  "success without override",
+			allow: true,
+			in:    CompletePhaseInput{PhaseInstanceID: "phase-1", Reason: "done"},
+			storeResult: data_access.CompletePhaseStoreResult{
+				PhaseInstance:      models.PhaseInstance{PhaseInstanceID: "phase-1", Status: "completed"},
+				NextPhaseActivated: true,
+			},
+			expectStoreCalled: true,
+		},
+		{
+			name:    "success with override",
+			allow:   true,
+			in:      CompletePhaseInput{PhaseInstanceID: "phase-1", Override: true, Reason: "bypass"},
+			isAdmin: true,
+			storeResult: data_access.CompletePhaseStoreResult{
+				PhaseInstance: models.PhaseInstance{PhaseInstanceID: "phase-1", Status: "completed"},
+			},
+			expectIsAdmin:     true,
+			expectStoreCalled: true,
+		},
+		{
+			name:              "store error bubbles up",
+			allow:             true,
+			in:                CompletePhaseInput{PhaseInstanceID: "phase-1"},
+			storeErr:          models.ErrNotFound,
+			wantErrIs:         models.ErrNotFound,
+			expectStoreCalled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockPhaseInstanceRepository)
+
+			if tc.allowErr != nil {
+				repo.On("CanManagePhaseInstances", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				repo.On("CanManagePhaseInstances", ctx, actor).Return(tc.allow, nil)
+			}
+
+			if tc.expectIsAdmin {
+				if tc.isAdminErr != nil {
+					repo.On("IsAdmin", ctx, actor).Return(false, tc.isAdminErr)
+				} else {
+					repo.On("IsAdmin", ctx, actor).Return(tc.isAdmin, nil)
+				}
+			}
+
+			if tc.expectStoreCalled {
+				repo.On("CompletePhase", ctx, data_access.CompletePhaseParams{
+					PhaseInstanceID: "phase-1",
+					ChangedByUserID: actor,
+					Reason:          strings.TrimSpace(tc.in.Reason),
+					Override:        tc.in.Override,
+				}).Return(tc.storeResult, tc.storeErr)
+			}
+
+			svc := NewPhaseInstanceService(repo)
+			out, err := svc.CompletePhase(ctx, actor, tc.in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.storeResult.PhaseInstance.Status, out.PhaseInstance.Status)
+				require.Equal(t, tc.storeResult.NextPhaseActivated, out.NextPhaseActivated)
+			}
+		})
+	}
 }

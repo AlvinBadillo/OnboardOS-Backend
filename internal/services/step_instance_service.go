@@ -15,6 +15,7 @@ type StepInstanceRepository interface {
 	CanAssignStepOwners(ctx context.Context, userID string) (bool, error)
 	IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error)
 	AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error)
+	UpdateStepStatus(ctx context.Context, p data_access.UpdateStepStatusParams) (data_access.UpdateStepStatusStoreResult, error)
 }
 
 type StepInstanceService struct {
@@ -54,6 +55,19 @@ type AssignStepOwnerInput struct {
 
 type AssignStepOwnerResult struct {
 	StepInstance models.StepInstance `json:"step_instance"`
+}
+
+type UpdateStepStatusInput struct {
+	StepInstanceID   string
+	Status           string
+	CompletionMethod string
+}
+
+type UpdateStepStatusResult struct {
+	StepInstance       models.StepInstance `json:"step_instance"`
+	PhaseAutoCompleted bool                `json:"phase_auto_completed"`
+	PhaseReopened      bool                `json:"phase_reopened"`
+	NextPhaseActivated bool                `json:"next_phase_activated"`
 }
 
 func (s *StepInstanceService) CreateStepInstance(ctx context.Context, actorUserID string, in CreateStepInstanceInput) (CreateStepInstanceResult, error) {
@@ -182,4 +196,53 @@ func (s *StepInstanceService) AssignStepOwner(ctx context.Context, actorUserID s
 	}
 
 	return AssignStepOwnerResult{StepInstance: updated}, nil
+}
+
+func (s *StepInstanceService) UpdateStepStatus(ctx context.Context, actorUserID string, in UpdateStepStatusInput) (UpdateStepStatusResult, error) {
+	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
+	if err != nil {
+		return UpdateStepStatusResult{}, err
+	}
+	if !allowed {
+		return UpdateStepStatusResult{}, models.ErrForbidden
+	}
+
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	if stepInstanceID == "" {
+		return UpdateStepStatusResult{}, models.ErrValidation
+	}
+
+	status := strings.TrimSpace(in.Status)
+	switch status {
+	case "not_started", "in_progress", "completed", "skipped", "blocked":
+	default:
+		return UpdateStepStatusResult{}, models.ErrValidation
+	}
+
+	completionMethod := strings.TrimSpace(in.CompletionMethod)
+	if completionMethod == "" {
+		completionMethod = "manual"
+	}
+	switch completionMethod {
+	case "manual", "system":
+	default:
+		return UpdateStepStatusResult{}, models.ErrValidation
+	}
+
+	storeResult, err := s.Steps.UpdateStepStatus(ctx, data_access.UpdateStepStatusParams{
+		StepInstanceID:   stepInstanceID,
+		NewStatus:        status,
+		ChangedByUserID:  strings.TrimSpace(actorUserID),
+		CompletionMethod: completionMethod,
+	})
+	if err != nil {
+		return UpdateStepStatusResult{}, err
+	}
+
+	return UpdateStepStatusResult{
+		StepInstance:       storeResult.StepInstance,
+		PhaseAutoCompleted: storeResult.PhaseAutoCompleted,
+		PhaseReopened:      storeResult.PhaseReopened,
+		NextPhaseActivated: storeResult.NextPhaseActivated,
+	}, nil
 }

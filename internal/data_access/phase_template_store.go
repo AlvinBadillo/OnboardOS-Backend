@@ -160,13 +160,14 @@ SELECT
   pt.phase_template_id::text,
   ot.template_id::text,
   ot.name,
+  ot.version,
   pt.phase_order,
   pt.name,
   COUNT(st.step_template_id)::int
 FROM phase_template pt
 JOIN onboarding_template ot ON ot.template_id = pt.template_id
 LEFT JOIN step_template st ON st.phase_template_id = pt.phase_template_id
-GROUP BY pt.phase_template_id, ot.template_id, ot.name, pt.phase_order, pt.name
+GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name
 ORDER BY ot.name ASC, pt.phase_order ASC;
 `
 	rows, err := s.DB.Query(ctx, q)
@@ -182,6 +183,7 @@ ORDER BY ot.name ASC, pt.phase_order ASC;
 			&item.PhaseTemplateID,
 			&item.TemplateID,
 			&item.TemplateName,
+			&item.TemplateVersion,
 			&item.PhaseOrder,
 			&item.Name,
 			&item.StepCount,
@@ -191,6 +193,43 @@ ORDER BY ot.name ASC, pt.phase_order ASC;
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+func (s *PhaseTemplateStore) GetPhaseTemplateByID(ctx context.Context, phaseTemplateID string) (models.PhaseTemplateCatalogItem, error) {
+	const q = `
+SELECT
+  pt.phase_template_id::text,
+  ot.template_id::text,
+  ot.name,
+  ot.version,
+  pt.phase_order,
+  pt.name,
+  COUNT(st.step_template_id)::int
+FROM phase_template pt
+JOIN onboarding_template ot ON ot.template_id = pt.template_id
+LEFT JOIN step_template st ON st.phase_template_id = pt.phase_template_id
+WHERE pt.phase_template_id = $1::uuid
+GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name;
+`
+	var item models.PhaseTemplateCatalogItem
+	if err := s.DB.QueryRow(ctx, q, phaseTemplateID).Scan(
+		&item.PhaseTemplateID,
+		&item.TemplateID,
+		&item.TemplateName,
+		&item.TemplateVersion,
+		&item.PhaseOrder,
+		&item.Name,
+		&item.StepCount,
+	); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.PhaseTemplateCatalogItem{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.PhaseTemplateCatalogItem{}, models.ErrValidation
+		}
+		return models.PhaseTemplateCatalogItem{}, fmt.Errorf("get phase template by id: %w", err)
+	}
+	return item, nil
 }
 
 func (s *PhaseTemplateStore) UpdatePhaseTemplate(ctx context.Context, p UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error) {

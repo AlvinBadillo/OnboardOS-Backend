@@ -379,6 +379,123 @@ func TestStepInstanceService_CreateClientStep_TableDriven(t *testing.T) {
 	}
 }
 
+func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		in UpdateStepStatusInput
+
+		storeResult data_access.UpdateStepStatusStoreResult
+		storeErr    error
+
+		wantErrIs          error
+		expectStoreCalled  bool
+	}{
+		{
+			name:      "forbidden when actor lacks role",
+			allow:     false,
+			in:        UpdateStepStatusInput{StepInstanceID: "step-1", Status: "in_progress"},
+			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:      "role check error bubbles up",
+			allowErr:  assert.AnError,
+			in:        UpdateStepStatusInput{StepInstanceID: "step-1", Status: "in_progress"},
+			wantErrIs: assert.AnError,
+		},
+		{
+			name:      "validation fails when step_instance_id empty",
+			allow:     true,
+			in:        UpdateStepStatusInput{StepInstanceID: "  ", Status: "in_progress"},
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:      "validation fails when status invalid",
+			allow:     true,
+			in:        UpdateStepStatusInput{StepInstanceID: "step-1", Status: "bad"},
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:      "validation fails when completion_method invalid",
+			allow:     true,
+			in:        UpdateStepStatusInput{StepInstanceID: "step-1", Status: "in_progress", CompletionMethod: "bad"},
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:  "defaults completion_method to manual",
+			allow: true,
+			in:    UpdateStepStatusInput{StepInstanceID: "step-1", Status: "in_progress"},
+			storeResult: data_access.UpdateStepStatusStoreResult{
+				StepInstance: models.StepInstance{StepInstanceID: "step-1", Status: "in_progress"},
+			},
+			expectStoreCalled: true,
+		},
+		{
+			name:  "success returns phase flags",
+			allow: true,
+			in:    UpdateStepStatusInput{StepInstanceID: "step-1", Status: "completed", CompletionMethod: "system"},
+			storeResult: data_access.UpdateStepStatusStoreResult{
+				StepInstance:       models.StepInstance{StepInstanceID: "step-1", Status: "completed"},
+				PhaseAutoCompleted: true,
+				NextPhaseActivated: true,
+			},
+			expectStoreCalled: true,
+		},
+		{
+			name:              "store error bubbles up",
+			allow:             true,
+			in:                UpdateStepStatusInput{StepInstanceID: "step-1", Status: "in_progress"},
+			storeErr:          models.ErrNotFound,
+			wantErrIs:         models.ErrNotFound,
+			expectStoreCalled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockStepInstanceRepository)
+
+			if tc.allowErr != nil {
+				repo.On("CanManageStepInstances", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				repo.On("CanManageStepInstances", ctx, actor).Return(tc.allow, nil)
+			}
+
+			if tc.expectStoreCalled {
+				method := tc.in.CompletionMethod
+				if method == "" {
+					method = "manual"
+				}
+				repo.On("UpdateStepStatus", ctx, data_access.UpdateStepStatusParams{
+					StepInstanceID:   "step-1",
+					NewStatus:        tc.in.Status,
+					ChangedByUserID:  actor,
+					CompletionMethod: method,
+				}).Return(tc.storeResult, tc.storeErr)
+			}
+
+			svc := NewStepInstanceService(repo)
+			out, err := svc.UpdateStepStatus(ctx, actor, tc.in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.storeResult.PhaseAutoCompleted, out.PhaseAutoCompleted)
+				require.Equal(t, tc.storeResult.NextPhaseActivated, out.NextPhaseActivated)
+			}
+		})
+	}
+}
+
 func ptrString(v string) *string {
 	return &v
 }

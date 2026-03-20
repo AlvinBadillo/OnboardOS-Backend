@@ -44,12 +44,14 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `GET /onboarding-templates/:template_id`
 - `PATCH /onboarding-templates/:template_id/publish`
 - `GET /phase-templates`
+- `GET /phase-templates/:phase_template_id`
 - `PATCH /phase-templates/:phase_template_id`
 - `DELETE /phase-templates/:phase_template_id`
 - `POST /onboarding-templates/:template_id/phases`
 - `POST /onboarding-templates/:template_id/phases/reuse`
 - `POST /onboarding-templates/:template_id/phases/reorder`
 - `GET /step-templates`
+- `GET /step-templates/:step_template_id`
 - `PATCH /step-templates/:step_template_id`
 - `DELETE /step-templates/:step_template_id`
 - `POST /phase-templates/:phase_template_id/steps`
@@ -424,11 +426,30 @@ Success response (`200`) example:
     "phase_template_id": "uuid",
     "template_id": "uuid",
     "template_name": "Enterprise Onboarding",
+    "template_version": 1,
     "phase_order": 1,
     "name": "Kickoff",
     "step_count": 3
   }
 ]
+```
+
+### `GET /phase-templates/:phase_template_id`
+
+Returns a single phase template with full context including the parent template version.
+
+Success response (`200`) example:
+
+```json
+{
+  "phase_template_id": "uuid",
+  "template_id": "uuid",
+  "template_name": "Enterprise Onboarding",
+  "template_version": 1,
+  "phase_order": 1,
+  "name": "Kickoff",
+  "step_count": 3
+}
 ```
 
 ### `POST /onboarding-templates/:template_id/phases`
@@ -601,6 +622,7 @@ Success response (`200`) example:
     "phase_template_id": "uuid",
     "template_id": "uuid",
     "template_name": "Enterprise Onboarding",
+    "template_version": 1,
     "phase_name": "Kickoff",
     "step_order": 1,
     "name": "Schedule kickoff",
@@ -609,6 +631,28 @@ Success response (`200`) example:
     "requires_attachment": false
   }
 ]
+```
+
+### `GET /step-templates/:step_template_id`
+
+Returns a single step template with full context including the parent template version.
+
+Success response (`200`) example:
+
+```json
+{
+  "step_template_id": "uuid",
+  "phase_template_id": "uuid",
+  "template_id": "uuid",
+  "template_name": "Enterprise Onboarding",
+  "template_version": 1,
+  "phase_name": "Kickoff",
+  "step_order": 1,
+  "name": "Schedule kickoff",
+  "is_mandatory": true,
+  "requires_approval": false,
+  "requires_attachment": false
+}
 ```
 
 ### `POST /phase-templates/:phase_template_id/steps`

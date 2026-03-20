@@ -10,10 +10,12 @@ import (
 
 type PhaseInstanceRepository interface {
 	CanManagePhaseInstances(ctx context.Context, userID string) (bool, error)
+	IsAdmin(ctx context.Context, userID string) (bool, error)
 	CreatePhaseInstance(ctx context.Context, p data_access.CreatePhaseInstanceParams) (models.PhaseInstance, error)
 	CreateClientPhase(ctx context.Context, p data_access.CreateClientPhaseParams) (models.PhaseInstance, error)
 	UpdateClientPhase(ctx context.Context, p data_access.UpdateClientPhaseParams) (models.PhaseInstance, error)
 	DeleteClientPhase(ctx context.Context, p data_access.DeleteClientPhaseParams) error
+	CompletePhase(ctx context.Context, p data_access.CompletePhaseParams) (data_access.CompletePhaseStoreResult, error)
 }
 
 type PhaseInstanceService struct {
@@ -62,6 +64,19 @@ type UpdateClientPhaseResult struct {
 type DeleteClientPhaseInput struct {
 	PhaseInstanceID string
 	Reason          *string
+}
+
+type CompletePhaseInput struct {
+	PhaseInstanceID string
+	Reason          string
+	Override        bool
+}
+
+type CompletePhaseResult struct {
+	PhaseInstance       models.PhaseInstance        `json:"phase_instance"`
+	NextPhaseActivated  bool                        `json:"next_phase_activated"`
+	OnboardingCompleted bool                        `json:"onboarding_completed"`
+	IncompleteTasks     []data_access.IncompleteTask `json:"incomplete_tasks,omitempty"`
 }
 
 func (s *PhaseInstanceService) CreatePhaseInstance(ctx context.Context, actorUserID string, in CreatePhaseInstanceInput) (CreatePhaseInstanceResult, error) {
@@ -185,4 +200,49 @@ func (s *PhaseInstanceService) DeleteClientPhase(ctx context.Context, actorUserI
 		ChangedByUserID: strings.TrimSpace(actorUserID),
 		Reason:          in.Reason,
 	})
+}
+
+func (s *PhaseInstanceService) CompletePhase(ctx context.Context, actorUserID string, in CompletePhaseInput) (CompletePhaseResult, error) {
+	allowed, err := s.Phases.CanManagePhaseInstances(ctx, actorUserID)
+	if err != nil {
+		return CompletePhaseResult{}, err
+	}
+	if !allowed {
+		return CompletePhaseResult{}, models.ErrForbidden
+	}
+
+	phaseInstanceID := strings.TrimSpace(in.PhaseInstanceID)
+	if phaseInstanceID == "" {
+		return CompletePhaseResult{}, models.ErrValidation
+	}
+
+	if in.Override {
+		isAdmin, err := s.Phases.IsAdmin(ctx, actorUserID)
+		if err != nil {
+			return CompletePhaseResult{}, err
+		}
+		if !isAdmin {
+			return CompletePhaseResult{}, models.ErrForbidden
+		}
+		if strings.TrimSpace(in.Reason) == "" {
+			return CompletePhaseResult{}, models.ErrValidation
+		}
+	}
+
+	storeResult, err := s.Phases.CompletePhase(ctx, data_access.CompletePhaseParams{
+		PhaseInstanceID: phaseInstanceID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Reason:          strings.TrimSpace(in.Reason),
+		Override:        in.Override,
+	})
+	if err != nil {
+		return CompletePhaseResult{}, err
+	}
+
+	return CompletePhaseResult{
+		PhaseInstance:       storeResult.PhaseInstance,
+		NextPhaseActivated:  storeResult.NextPhaseActivated,
+		OnboardingCompleted: storeResult.OnboardingCompleted,
+		IncompleteTasks:     storeResult.IncompleteTasks,
+	}, nil
 }

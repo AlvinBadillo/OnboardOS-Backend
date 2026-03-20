@@ -15,6 +15,7 @@ type StepTemplateCreator interface {
 	AddStepToPhaseTemplate(ctx context.Context, actorUserID string, in services.AddStepToPhaseTemplateInput) (services.AddStepToPhaseTemplateResult, error)
 	ReuseStepToPhaseTemplate(ctx context.Context, actorUserID string, in services.ReuseStepToPhaseTemplateInput) (services.ReuseStepToPhaseTemplateResult, error)
 	ListStepTemplates(ctx context.Context, actorUserID string) (services.ListStepTemplatesResult, error)
+	GetStepTemplateByID(ctx context.Context, actorUserID string, stepTemplateID string) (services.GetStepTemplateByIDResult, error)
 	UpdateStepTemplate(ctx context.Context, actorUserID string, in services.UpdateStepTemplateInput) (services.UpdateStepTemplateResult, error)
 	DeleteStepTemplate(ctx context.Context, actorUserID string, stepTemplateID string) error
 	ReorderStepsInPhase(ctx context.Context, actorUserID string, in services.ReorderStepsInPhaseInput) error
@@ -167,6 +168,39 @@ func (h *StepTemplateHTTP) ListStepTemplates(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, out.Steps)
+}
+
+func (h *StepTemplateHTTP) GetStepTemplateByID(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	stepTemplateID := strings.TrimSpace(c.Param("step_template_id"))
+	if stepTemplateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_template_id"})
+		return
+	}
+
+	out, err := h.Svc.GetStepTemplateByID(c.Request.Context(), actorUserID, stepTemplateID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step_template not found"})
+			return
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_template_id"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get step_template"})
+			return
+		}
+	}
+	c.JSON(http.StatusOK, out.Step)
 }
 
 func (h *StepTemplateHTTP) UpdateStepTemplate(c *gin.Context) {

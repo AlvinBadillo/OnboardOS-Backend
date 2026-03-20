@@ -61,6 +61,16 @@ func (m *MockPhaseInstanceRepository) DeleteClientPhase(ctx context.Context, p d
 	return args.Error(0)
 }
 
+func (m *MockPhaseInstanceRepository) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockPhaseInstanceRepository) CompletePhase(ctx context.Context, p data_access.CompletePhaseParams) (data_access.CompletePhaseStoreResult, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.CompletePhaseStoreResult), args.Error(1)
+}
+
 type MockStepInstanceRepository struct {
 	mock.Mock
 }
@@ -93,6 +103,11 @@ func (m *MockStepInstanceRepository) IsAssignableStepOwner(ctx context.Context, 
 func (m *MockStepInstanceRepository) AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) UpdateStepStatus(ctx context.Context, p data_access.UpdateStepStatusParams) (data_access.UpdateStepStatusStoreResult, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.UpdateStepStatusStoreResult), args.Error(1)
 }
 
 func (m *MockClientRepository) ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error) {
@@ -171,6 +186,11 @@ func (m *MockPhaseTemplateRepository) ListPhaseTemplates(ctx context.Context) ([
 	return args.Get(0).([]models.PhaseTemplateCatalogItem), args.Error(1)
 }
 
+func (m *MockPhaseTemplateRepository) GetPhaseTemplateByID(ctx context.Context, phaseTemplateID string) (models.PhaseTemplateCatalogItem, error) {
+	args := m.Called(ctx, phaseTemplateID)
+	return args.Get(0).(models.PhaseTemplateCatalogItem), args.Error(1)
+}
+
 func (m *MockPhaseTemplateRepository) UpdatePhaseTemplate(ctx context.Context, p data_access.UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.OnboardingTemplatePhase), args.Error(1)
@@ -212,6 +232,11 @@ func (m *MockStepTemplateRepository) ReuseStepToPhaseTemplate(ctx context.Contex
 func (m *MockStepTemplateRepository) ListStepTemplates(ctx context.Context) ([]models.StepTemplateCatalogItem, error) {
 	args := m.Called(ctx)
 	return args.Get(0).([]models.StepTemplateCatalogItem), args.Error(1)
+}
+
+func (m *MockStepTemplateRepository) GetStepTemplateByID(ctx context.Context, stepTemplateID string) (models.StepTemplateCatalogItem, error) {
+	args := m.Called(ctx, stepTemplateID)
+	return args.Get(0).(models.StepTemplateCatalogItem), args.Error(1)
 }
 
 func (m *MockStepTemplateRepository) UpdateStepTemplate(ctx context.Context, p data_access.UpdateStepTemplateParams) (models.OnboardingTemplateStep, error) {
