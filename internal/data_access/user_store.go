@@ -2,8 +2,14 @@ package data_access
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
+	"onboarding-backend/internal/models"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -30,4 +36,111 @@ SELECT EXISTS (
 		return false, fmt.Errorf("role check: %w", err)
 	}
 	return ok, nil
+}
+
+type UserListItem struct {
+	UserID   string   `json:"user_id"`
+	Name     string   `json:"name"`
+	Email    string   `json:"email"`
+	IsActive bool     `json:"is_active"`
+	Roles    []string `json:"roles"`
+}
+
+type CreateUserParams struct {
+	Name     string
+	Email    string
+	IsActive bool
+	Roles    []string
+}
+
+func (s *UserStore) CanListUsers(ctx context.Context, userID string) (bool, error) {
+	return s.CanCreateClient(ctx, userID)
+}
+
+func (s *UserStore) ListUsers(ctx context.Context, search string, limit int, offset int) ([]UserListItem, error) {
+	const q = `
+SELECT
+  u.user_id::text,
+  u.name,
+  u.email,
+  u.is_active,
+  COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+FROM app_user u
+LEFT JOIN user_role ur ON ur.user_id = u.user_id
+LEFT JOIN role r ON r.role_id = ur.role_id
+WHERE (
+  $1 = ''
+  OR lower(u.name) LIKE '%' || lower($1) || '%'
+  OR lower(u.email) LIKE '%' || lower($1) || '%'
+)
+GROUP BY u.user_id, u.name, u.email, u.is_active
+ORDER BY u.name ASC, u.email ASC
+LIMIT $2 OFFSET $3;
+`
+
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(search), limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]UserListItem, 0)
+	for rows.Next() {
+		var item UserListItem
+		if err := rows.Scan(&item.UserID, &item.Name, &item.Email, &item.IsActive, &item.Roles); err != nil {
+			return nil, fmt.Errorf("scan user list row: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *UserStore) CreateUser(ctx context.Context, p CreateUserParams) (UserListItem, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return UserListItem{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const insertUserQ = `
+INSERT INTO app_user (name, email, is_active)
+VALUES ($1, $2, $3)
+RETURNING user_id::text, name, email, is_active;
+`
+	var out UserListItem
+	if err := tx.QueryRow(ctx, insertUserQ, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.IsActive).Scan(
+		&out.UserID,
+		&out.Name,
+		&out.Email,
+		&out.IsActive,
+	); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
+			return UserListItem{}, models.ErrConflict
+		}
+		return UserListItem{}, fmt.Errorf("insert app_user: %w", err)
+	}
+
+	out.Roles = make([]string, 0, len(p.Roles))
+	const assignRoleQ = `
+INSERT INTO user_role (user_id, role_id)
+SELECT $1::uuid, role_id
+FROM role
+WHERE name = $2
+RETURNING role_id::text;
+`
+	for _, role := range p.Roles {
+		var insertedRoleID string
+		if err := tx.QueryRow(ctx, assignRoleQ, out.UserID, role).Scan(&insertedRoleID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return UserListItem{}, models.ErrValidation
+			}
+			return UserListItem{}, fmt.Errorf("assign role %s: %w", role, err)
+		}
+		out.Roles = append(out.Roles, role)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return UserListItem{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
 }

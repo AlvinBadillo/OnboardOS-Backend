@@ -139,7 +139,7 @@ func TestDeleteStepTemplate_NotFound(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 
-func TestReorderStepsInPhase_NoContent(t *testing.T) {
+func TestReorderStepsInPhase_OK(t *testing.T) {
 	mockSvc := new(MockStepTemplateCreator)
 	h := &StepTemplateHTTP{Svc: mockSvc}
 	r := setupStepTemplateRouter(h, true)
@@ -151,7 +151,9 @@ func TestReorderStepsInPhase_NoContent(t *testing.T) {
 
 	body := testkit.MustJSON(t, map[string]any{"step_template_ids": []string{"step-2", "step-1"}})
 	w := testkit.DoJSON(t, r, http.MethodPost, "/phase-templates/phase-1/steps/reorder", body)
-	require.Equal(t, http.StatusNoContent, w.Code)
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "ok", resp["status"])
 }
 
 func TestReorderStepsInPhase_BadRequest_BindingError(t *testing.T) {
@@ -163,4 +165,44 @@ func TestReorderStepsInPhase_BadRequest_BindingError(t *testing.T) {
 	w := testkit.DoJSON(t, r, http.MethodPost, "/phase-templates/phase-1/steps/reorder", body)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	mockSvc.AssertNotCalled(t, "ReorderStepsInPhase")
+}
+
+func TestReorderStepsInPhase_BadRequest_ServiceValidation(t *testing.T) {
+	mockSvc := new(MockStepTemplateCreator)
+	h := &StepTemplateHTTP{Svc: mockSvc}
+	r := setupStepTemplateRouter(h, true)
+
+	mockSvc.
+		On("ReorderStepsInPhase", mock.Anything, "user-123", services.ReorderStepsInPhaseInput{
+			PhaseTemplateID: "phase-1",
+			StepTemplateIDs: []string{"step-2", "step-1"},
+		}).
+		Return(models.ErrValidation)
+
+	body := testkit.MustJSON(t, map[string]any{"step_template_ids": []string{"step-2", "step-1"}})
+	w := testkit.DoJSON(t, r, http.MethodPost, "/phase-templates/phase-1/steps/reorder", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "invalid step reorder payload: provide all step_template_ids for this phase exactly once", resp["error"])
+}
+
+func TestReorderStepsInPhase_Conflict(t *testing.T) {
+	mockSvc := new(MockStepTemplateCreator)
+	h := &StepTemplateHTTP{Svc: mockSvc}
+	r := setupStepTemplateRouter(h, true)
+
+	mockSvc.
+		On("ReorderStepsInPhase", mock.Anything, "user-123", services.ReorderStepsInPhaseInput{
+			PhaseTemplateID: "phase-1",
+			StepTemplateIDs: []string{"step-2", "step-1"},
+		}).
+		Return(models.ErrConflict)
+
+	body := testkit.MustJSON(t, map[string]any{"step_template_ids": []string{"step-2", "step-1"}})
+	w := testkit.DoJSON(t, r, http.MethodPost, "/phase-templates/phase-1/steps/reorder", body)
+	require.Equal(t, http.StatusConflict, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "step reorder conflict: refresh template data and retry", resp["error"])
 }

@@ -139,12 +139,15 @@ CREATE TABLE IF NOT EXISTS phase_instance (
     is_client_specific boolean NOT NULL DEFAULT false,
     deleted_at timestamptz NULL,
     status text NOT NULL,
+    completed_at timestamptz NULL,
+    completed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
     CONSTRAINT phase_instance_status_chk CHECK (
         status IN (
             'not_started',
             'in_progress',
             'completed',
-            'blocked'
+            'blocked',
+            'skipped'
         )
     ),
     UNIQUE (
@@ -157,11 +160,14 @@ CREATE INDEX IF NOT EXISTS idx_phase_instance_instance ON phase_instance (instan
 
 CREATE INDEX IF NOT EXISTS idx_phase_instance_template ON phase_instance (phase_template_id);
 CREATE INDEX IF NOT EXISTS idx_phase_instance_order ON phase_instance (instance_id, phase_order);
+CREATE INDEX IF NOT EXISTS idx_phase_instance_completed_by ON phase_instance (completed_by_user_id);
 
 CREATE TABLE IF NOT EXISTS step_instance (
     step_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     phase_instance_id uuid NOT NULL REFERENCES phase_instance (phase_instance_id) ON DELETE CASCADE,
-    step_template_id uuid NOT NULL REFERENCES step_template (step_template_id) ON DELETE RESTRICT,
+    step_template_id uuid NULL REFERENCES step_template (step_template_id) ON DELETE SET NULL,
+    name text NOT NULL DEFAULT '',
+    step_order int NOT NULL DEFAULT 1,
     status text NOT NULL,
     responsibility text NOT NULL,
     owner_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
@@ -226,7 +232,24 @@ CREATE TABLE IF NOT EXISTS phase_instance_audit (
     action text NOT NULL CHECK (action IN ('created', 'updated', 'deleted')),
     changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
     reason text NULL,
+    override_used boolean NOT NULL DEFAULT false,
+    incomplete_task_count int NULL,
     changed_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_phase_instance_audit_phase ON phase_instance_audit (phase_instance_id);
+
+CREATE TABLE IF NOT EXISTS step_status_change_audit (
+    audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    previous_status text NOT NULL,
+    new_status text NOT NULL,
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    completion_method text NULL CHECK (
+        completion_method IS NULL
+        OR completion_method IN ('manual', 'system')
+    ),
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_status_audit_step ON step_status_change_audit (step_instance_id);

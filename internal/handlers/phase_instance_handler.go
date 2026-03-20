@@ -17,6 +17,7 @@ type PhaseInstanceCreator interface {
 	CreateClientPhase(ctx context.Context, actorUserID string, in services.CreateClientPhaseInput) (services.CreateClientPhaseResult, error)
 	UpdateClientPhase(ctx context.Context, actorUserID string, in services.UpdateClientPhaseInput) (services.UpdateClientPhaseResult, error)
 	DeleteClientPhase(ctx context.Context, actorUserID string, in services.DeleteClientPhaseInput) error
+	CompletePhase(ctx context.Context, actorUserID string, in services.CompletePhaseInput) (services.CompletePhaseResult, error)
 }
 
 type PhaseInstanceHTTP struct {
@@ -46,6 +47,11 @@ type UpdateClientPhaseRequest struct {
 
 type DeleteClientPhaseRequest struct {
 	Reason *string `json:"reason"`
+}
+
+type CompletePhaseRequest struct {
+	Reason   string `json:"reason"`
+	Override bool   `json:"override"`
 }
 
 func (h *PhaseInstanceHTTP) CreatePhaseInstance(c *gin.Context) {
@@ -219,4 +225,45 @@ func (h *PhaseInstanceHTTP) DeleteClientPhase(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
+func (h *PhaseInstanceHTTP) CompletePhase(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	phaseInstanceID := strings.TrimSpace(c.Param("phase_instance_id"))
+	if phaseInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_instance_id"})
+		return
+	}
+
+	var req CompletePhaseRequest
+	_ = c.ShouldBindJSON(&req)
+
+	out, err := h.Svc.CompletePhase(c.Request.Context(), actorUserID, services.CompletePhaseInput{
+		PhaseInstanceID: phaseInstanceID,
+		Reason:          strings.TrimSpace(req.Reason),
+		Override:        req.Override,
+	})
+	if err != nil {
+		log.Printf("CompletePhase error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "phase has incomplete tasks or invalid request"})
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "phase is already completed"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "phase instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to complete phase"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out)
 }

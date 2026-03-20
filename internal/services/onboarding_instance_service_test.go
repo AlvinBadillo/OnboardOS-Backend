@@ -281,3 +281,33 @@ func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.
 		})
 	}
 }
+
+func TestOnboardingInstanceService_ListOnboardingInstances(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(MockOnboardingInstanceRepository)
+
+	repo.On("CanManageOnboardingInstances", ctx, actor).Return(true, nil)
+	repo.On("ListInstances", ctx, 50, 0).Return([]data_access.OnboardingInstanceListItem{
+		{
+			InstanceID:      "inst-1",
+			ClientID:        "client-1",
+			TemplateID:      "template-1",
+			OnboardingName:  "Default Onboarding",
+			Status:          "active",
+			StartDate:       time.Now(),
+			TotalTasks:      3,
+			CompletedTasks:  2,
+			TotalPhases:     2,
+			CompletedPhases: 1,
+		},
+	}, nil)
+
+	svc := NewOnboardingInstanceService(repo)
+	out, err := svc.ListOnboardingInstances(ctx, actor, ListOnboardingInstancesInput{})
+	require.NoError(t, err)
+	require.Len(t, out.Instances, 1)
+	require.Equal(t, "Default Onboarding", out.Instances[0].OnboardingName)
+	require.InDelta(t, 66.666, out.Instances[0].Progress.TaskCompletionPercent, 0.1)
+	require.False(t, out.Instances[0].Progress.IsComplete)
+}

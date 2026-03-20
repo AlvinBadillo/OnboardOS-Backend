@@ -21,6 +21,8 @@ type PhaseInstance struct {
 	InternalNotes      *string        `json:"internal_notes,omitempty"`
 	IsClientSpecific   bool           `json:"is_client_specific"`
 	Status             string         `json:"status"`
+	CompletedAt        *time.Time     `json:"completed_at,omitempty"`
+	CompletedByUserID  *string        `json:"completed_by_user_id,omitempty"`
 	Steps              []StepInstance `json:"steps,omitempty"`
 }
 

@@ -41,6 +41,11 @@ func (m *MockPhaseInstanceCreator) DeleteClientPhase(ctx context.Context, actorU
 	return args.Error(0)
 }
 
+func (m *MockPhaseInstanceCreator) CompletePhase(ctx context.Context, actorUserID string, in services.CompletePhaseInput) (services.CompletePhaseResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.CompletePhaseResult), args.Error(1)
+}
+
 type MockStepInstanceCreator struct {
 	mock.Mock
 }
@@ -50,9 +55,19 @@ func (m *MockStepInstanceCreator) CreateStepInstance(ctx context.Context, actorU
 	return args.Get(0).(services.CreateStepInstanceResult), args.Error(1)
 }
 
+func (m *MockStepInstanceCreator) CreateClientStep(ctx context.Context, actorUserID string, in services.CreateClientStepInput) (services.CreateStepInstanceResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.CreateStepInstanceResult), args.Error(1)
+}
+
 func (m *MockStepInstanceCreator) AssignStepOwner(ctx context.Context, actorUserID string, in services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.AssignStepOwnerResult), args.Error(1)
+}
+
+func (m *MockStepInstanceCreator) UpdateStepStatus(ctx context.Context, actorUserID string, in services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateStepStatusResult), args.Error(1)
 }
 
 func (m *MockClientCreator) ListClients(ctx context.Context, actorUserID string, in services.ListClientsInput) (services.ListClientsResult, error) {
@@ -108,6 +123,11 @@ func (m *MockPhaseTemplateCreator) ListPhaseTemplates(ctx context.Context, actor
 	return args.Get(0).(services.ListPhaseTemplatesResult), args.Error(1)
 }
 
+func (m *MockPhaseTemplateCreator) GetPhaseTemplateByID(ctx context.Context, actorUserID string, phaseTemplateID string) (services.GetPhaseTemplateByIDResult, error) {
+	args := m.Called(ctx, actorUserID, phaseTemplateID)
+	return args.Get(0).(services.GetPhaseTemplateByIDResult), args.Error(1)
+}
+
 func (m *MockPhaseTemplateCreator) UpdatePhaseTemplate(ctx context.Context, actorUserID string, in services.UpdatePhaseTemplateInput) (services.UpdatePhaseTemplateResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.UpdatePhaseTemplateResult), args.Error(1)
@@ -140,6 +160,11 @@ func (m *MockStepTemplateCreator) ReuseStepToPhaseTemplate(ctx context.Context, 
 func (m *MockStepTemplateCreator) ListStepTemplates(ctx context.Context, actorUserID string) (services.ListStepTemplatesResult, error) {
 	args := m.Called(ctx, actorUserID)
 	return args.Get(0).(services.ListStepTemplatesResult), args.Error(1)
+}
+
+func (m *MockStepTemplateCreator) GetStepTemplateByID(ctx context.Context, actorUserID string, stepTemplateID string) (services.GetStepTemplateByIDResult, error) {
+	args := m.Called(ctx, actorUserID, stepTemplateID)
+	return args.Get(0).(services.GetStepTemplateByIDResult), args.Error(1)
 }
 
 func (m *MockStepTemplateCreator) UpdateStepTemplate(ctx context.Context, actorUserID string, in services.UpdateStepTemplateInput) (services.UpdateStepTemplateResult, error) {

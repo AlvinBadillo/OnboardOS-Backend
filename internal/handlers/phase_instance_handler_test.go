@@ -23,6 +23,7 @@ func setupPhaseInstanceRouter(h *PhaseInstanceHTTP, withUser bool) *gin.Engine {
 	group.POST("/onboarding-instances/:instance_id/phases", h.CreateClientPhase)
 	group.PATCH("/phase-instances/:phase_instance_id/client", h.UpdateClientPhase)
 	group.DELETE("/phase-instances/:phase_instance_id/client", h.DeleteClientPhase)
+	group.PATCH("/phase-instances/:phase_instance_id/complete", h.CompletePhase)
 	return r
 }
 
@@ -183,6 +184,78 @@ func TestDeleteClientPhase_Deleted200(t *testing.T) {
 	})
 	w := testkit.DoJSON(t, r, http.MethodDelete, "/phase-instances/phase-inst-1/client", body)
 	require.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestCompletePhase_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockPhaseInstanceCreator)
+	h := &PhaseInstanceHTTP{Svc: mockSvc}
+	r := setupPhaseInstanceRouter(h, false)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-instances/phase-inst-1/complete",
+		testkit.MustJSON(t, map[string]any{}))
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	mockSvc.AssertNotCalled(t, "CompletePhase")
+}
+
+func TestCompletePhase_Success200(t *testing.T) {
+	mockSvc := new(MockPhaseInstanceCreator)
+	h := &PhaseInstanceHTTP{Svc: mockSvc}
+	r := setupPhaseInstanceRouter(h, true)
+
+	mockSvc.
+		On("CompletePhase", mock.Anything, "user-123", services.CompletePhaseInput{
+			PhaseInstanceID: "phase-inst-1",
+			Reason:          "done",
+			Override:        false,
+		}).
+		Return(services.CompletePhaseResult{
+			PhaseInstance:      models.PhaseInstance{PhaseInstanceID: "phase-inst-1", Status: "completed"},
+			NextPhaseActivated: true,
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-instances/phase-inst-1/complete",
+		testkit.MustJSON(t, map[string]any{"reason": " done "}))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.True(t, resp["next_phase_activated"].(bool))
+}
+
+func TestCompletePhase_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "phase has incomplete tasks or invalid request"},
+		{name: "conflict", err: models.ErrConflict, statusCode: http.StatusConflict, errorText: "phase is already completed"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "phase instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to complete phase"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockPhaseInstanceCreator)
+			h := &PhaseInstanceHTTP{Svc: mockSvc}
+			r := setupPhaseInstanceRouter(h, true)
+
+			mockSvc.
+				On("CompletePhase", mock.Anything, "user-123", services.CompletePhaseInput{
+					PhaseInstanceID: "phase-inst-1",
+				}).
+				Return(services.CompletePhaseResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-instances/phase-inst-1/complete",
+				testkit.MustJSON(t, map[string]any{}))
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
 }
 
 var assertErr = mockError("assert error")

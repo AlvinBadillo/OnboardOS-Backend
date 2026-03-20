@@ -307,6 +307,217 @@ VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, NULL);
 	return out, nil
 }
 
+type CompletePhaseParams struct {
+	PhaseInstanceID string
+	ChangedByUserID string
+	Reason          string
+	Override        bool
+}
+
+type IncompleteTask struct {
+	StepInstanceID string `json:"step_instance_id"`
+	Name           string `json:"name"`
+	Status         string `json:"status"`
+}
+
+type CompletePhaseStoreResult struct {
+	PhaseInstance       models.PhaseInstance `json:"phase_instance"`
+	NextPhaseActivated  bool                 `json:"next_phase_activated"`
+	OnboardingCompleted bool                 `json:"onboarding_completed"`
+	IncompleteTasks     []IncompleteTask     `json:"incomplete_tasks,omitempty"`
+}
+
+func (s *PhaseInstanceStore) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = $1::uuid
+    AND r.name = 'admin'
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID)).Scan(&ok); err != nil {
+		return false, fmt.Errorf("admin role check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *PhaseInstanceStore) CompletePhase(ctx context.Context, p CompletePhaseParams) (CompletePhaseStoreResult, error) {
+	p.PhaseInstanceID = strings.TrimSpace(p.PhaseInstanceID)
+	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)
+	p.Reason = strings.TrimSpace(p.Reason)
+
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return CompletePhaseStoreResult{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const fetchQ = `
+SELECT status::text, instance_id::text, deleted_at
+FROM phase_instance
+WHERE phase_instance_id = $1::uuid
+FOR UPDATE;
+`
+	var currentStatus, instanceID string
+	var deletedAt *time.Time
+	if err := tx.QueryRow(ctx, fetchQ, p.PhaseInstanceID).Scan(&currentStatus, &instanceID, &deletedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return CompletePhaseStoreResult{}, models.ErrNotFound
+		}
+		return CompletePhaseStoreResult{}, fmt.Errorf("select phase for completion: %w", err)
+	}
+	if deletedAt != nil {
+		return CompletePhaseStoreResult{}, models.ErrNotFound
+	}
+	if currentStatus == "completed" {
+		return CompletePhaseStoreResult{}, models.ErrConflict
+	}
+	if currentStatus == "blocked" && !p.Override {
+		return CompletePhaseStoreResult{}, models.ErrValidation
+	}
+
+	const evalQ = `
+SELECT
+  COUNT(*)::int                                     AS total,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+  COUNT(*) FILTER (WHERE status = 'skipped')::int   AS skipped
+FROM step_instance
+WHERE phase_instance_id = $1::uuid;
+`
+	var total, completed, skipped int
+	if err := tx.QueryRow(ctx, evalQ, p.PhaseInstanceID).Scan(&total, &completed, &skipped); err != nil {
+		return CompletePhaseStoreResult{}, fmt.Errorf("evaluate task completion: %w", err)
+	}
+
+	countable := total - skipped
+	allDone := countable > 0 && completed == countable
+
+	if !allDone && !p.Override {
+		return CompletePhaseStoreResult{}, models.ErrValidation
+	}
+
+	var incompleteTasks []IncompleteTask
+	incompleteCount := 0
+	if !allDone && p.Override {
+		const incompleteQ = `
+SELECT step_instance_id::text, name, status::text
+FROM step_instance
+WHERE phase_instance_id = $1::uuid
+  AND status NOT IN ('completed', 'skipped')
+ORDER BY step_order;
+`
+		rows, err := tx.Query(ctx, incompleteQ, p.PhaseInstanceID)
+		if err != nil {
+			return CompletePhaseStoreResult{}, fmt.Errorf("select incomplete tasks: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t IncompleteTask
+			if err := rows.Scan(&t.StepInstanceID, &t.Name, &t.Status); err != nil {
+				return CompletePhaseStoreResult{}, fmt.Errorf("scan incomplete task: %w", err)
+			}
+			incompleteTasks = append(incompleteTasks, t)
+		}
+		if err := rows.Err(); err != nil {
+			return CompletePhaseStoreResult{}, fmt.Errorf("incomplete tasks rows: %w", err)
+		}
+		incompleteCount = len(incompleteTasks)
+	}
+
+	const completeQ = `
+UPDATE phase_instance
+SET status = 'completed',
+    completed_at = now(),
+    completed_by_user_id = $2::uuid
+WHERE phase_instance_id = $1::uuid
+RETURNING
+  phase_instance_id::text, phase_template_id::text, phase_order, name,
+  description, target_duration_days, internal_notes,
+  is_client_specific, status::text, completed_at, completed_by_user_id::text;
+`
+	var out models.PhaseInstance
+	if err := tx.QueryRow(ctx, completeQ, p.PhaseInstanceID, p.ChangedByUserID).Scan(
+		&out.PhaseInstanceID, &out.PhaseTemplateID, &out.PhaseOrder, &out.Name,
+		&out.Description, &out.TargetDurationDays, &out.InternalNotes,
+		&out.IsClientSpecific, &out.Status, &out.CompletedAt, &out.CompletedByUserID,
+	); err != nil {
+		return CompletePhaseStoreResult{}, fmt.Errorf("complete phase: %w", err)
+	}
+	out.Steps = []models.StepInstance{}
+
+	auditReason := p.Reason
+	if p.Override {
+		auditReason = "manual override: " + p.Reason
+	}
+	const auditQ = `
+INSERT INTO phase_instance_audit
+  (phase_instance_id, instance_id, action, changed_by_user_id, reason, override_used, incomplete_task_count)
+VALUES ($1::uuid, $2::uuid, 'updated', $3::uuid, $4, $5, $6);
+`
+	if _, err := tx.Exec(ctx, auditQ, p.PhaseInstanceID, instanceID, p.ChangedByUserID, auditReason, p.Override, incompleteCount); err != nil {
+		return CompletePhaseStoreResult{}, fmt.Errorf("insert phase completion audit: %w", err)
+	}
+
+	result := CompletePhaseStoreResult{
+		PhaseInstance:   out,
+		IncompleteTasks: incompleteTasks,
+	}
+
+	// Activate next phase
+	const nextPhaseQ = `
+UPDATE phase_instance
+SET status = 'in_progress'
+WHERE instance_id = $1::uuid
+  AND phase_order = (SELECT phase_order + 1 FROM phase_instance WHERE phase_instance_id = $2::uuid)
+  AND deleted_at IS NULL
+  AND status = 'not_started'
+RETURNING phase_instance_id::text;
+`
+	var nextPhaseID string
+	if err := tx.QueryRow(ctx, nextPhaseQ, instanceID, p.PhaseInstanceID).Scan(&nextPhaseID); err == nil {
+		result.NextPhaseActivated = true
+
+		const nextAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', $3::uuid, 'auto-activated: previous phase completed');
+`
+		if _, err := tx.Exec(ctx, nextAuditQ, nextPhaseID, instanceID, p.ChangedByUserID); err != nil {
+			return CompletePhaseStoreResult{}, fmt.Errorf("insert next phase activation audit: %w", err)
+		}
+	}
+
+	// Check if all phases completed → complete onboarding
+	const allPhasesQ = `
+SELECT
+  COUNT(*)::int                                     AS total_phases,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_phases
+FROM phase_instance
+WHERE instance_id = $1::uuid
+  AND deleted_at IS NULL;
+`
+	var totalPhases, completedPhases int
+	if err := tx.QueryRow(ctx, allPhasesQ, instanceID).Scan(&totalPhases, &completedPhases); err != nil {
+		return CompletePhaseStoreResult{}, fmt.Errorf("evaluate onboarding completion: %w", err)
+	}
+	if totalPhases > 0 && completedPhases == totalPhases {
+		const completeInstanceQ = `
+UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid AND status = 'active';
+`
+		if _, err := tx.Exec(ctx, completeInstanceQ, instanceID); err != nil {
+			return CompletePhaseStoreResult{}, fmt.Errorf("auto-complete onboarding: %w", err)
+		}
+		result.OnboardingCompleted = true
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return CompletePhaseStoreResult{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return result, nil
+}
+
 func (s *PhaseInstanceStore) DeleteClientPhase(ctx context.Context, p DeleteClientPhaseParams) error {
 	p.PhaseInstanceID = strings.TrimSpace(p.PhaseInstanceID)
 	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)

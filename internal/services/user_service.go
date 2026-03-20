@@ -1,0 +1,119 @@
+package services
+
+import (
+	"context"
+	"strings"
+
+	"onboarding-backend/internal/data_access"
+	"onboarding-backend/internal/models"
+)
+
+type UserRepository interface {
+	CanListUsers(ctx context.Context, userID string) (bool, error)
+	ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error)
+	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
+}
+
+type UserService struct {
+	Users UserRepository
+}
+
+func NewUserService(users UserRepository) *UserService {
+	return &UserService{Users: users}
+}
+
+type ListUsersInput struct {
+	Search string
+	Limit  int
+	Offset int
+}
+
+type ListUsersResult struct {
+	Users []data_access.UserListItem
+}
+
+type CreateUserInput struct {
+	Name     string
+	Email    string
+	IsActive *bool
+	Roles    []string
+}
+
+type CreateUserResult struct {
+	User data_access.UserListItem
+}
+
+func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in ListUsersInput) (ListUsersResult, error) {
+	allowed, err := s.Users.CanListUsers(ctx, actorUserID)
+	if err != nil {
+		return ListUsersResult{}, err
+	}
+	if !allowed {
+		return ListUsersResult{}, models.ErrForbidden
+	}
+
+	limit := in.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	users, err := s.Users.ListUsers(ctx, in.Search, limit, offset)
+	if err != nil {
+		return ListUsersResult{}, err
+	}
+	return ListUsersResult{Users: users}, nil
+}
+
+func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in CreateUserInput) (CreateUserResult, error) {
+	allowed, err := s.Users.CanListUsers(ctx, actorUserID)
+	if err != nil {
+		return CreateUserResult{}, err
+	}
+	if !allowed {
+		return CreateUserResult{}, models.ErrForbidden
+	}
+
+	name := strings.TrimSpace(in.Name)
+	email := strings.TrimSpace(in.Email)
+	if name == "" || email == "" {
+		return CreateUserResult{}, models.ErrValidation
+	}
+
+	isActive := true
+	if in.IsActive != nil {
+		isActive = *in.IsActive
+	}
+
+	roles := make([]string, 0, len(in.Roles))
+	seen := make(map[string]struct{}, len(in.Roles))
+	for _, rawRole := range in.Roles {
+		role := strings.TrimSpace(strings.ToLower(rawRole))
+		if role == "" {
+			return CreateUserResult{}, models.ErrValidation
+		}
+		if _, ok := seen[role]; ok {
+			return CreateUserResult{}, models.ErrValidation
+		}
+		seen[role] = struct{}{}
+		roles = append(roles, role)
+	}
+
+	created, err := s.Users.CreateUser(ctx, data_access.CreateUserParams{
+		Name:     name,
+		Email:    email,
+		IsActive: isActive,
+		Roles:    roles,
+	})
+	if err != nil {
+		return CreateUserResult{}, err
+	}
+
+	return CreateUserResult{User: created}, nil
+}

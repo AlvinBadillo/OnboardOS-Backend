@@ -67,26 +67,12 @@ func (s *PhaseTemplateStore) AddPhaseToOnboardingTemplate(ctx context.Context, p
 	}
 	defer tx.Rollback(ctx)
 
-	const existsTemplateQ = `
-SELECT EXISTS (
-  SELECT 1
-  FROM onboarding_template
-  WHERE template_id = $1::uuid
-);
-`
-
-	var exists bool
-	if err := tx.QueryRow(ctx, existsTemplateQ, p.TemplateID).Scan(&exists); err != nil {
-		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-			return models.OnboardingTemplatePhase{}, models.ErrValidation
-		}
-		return models.OnboardingTemplatePhase{}, fmt.Errorf("check onboarding template exists: %w", err)
-	}
-	if !exists {
-		return models.OnboardingTemplatePhase{}, models.ErrNotFound
+	editableTemplate, err := ensureEditableTemplateByTemplateIDTx(ctx, tx, p.TemplateID)
+	if err != nil {
+		return models.OnboardingTemplatePhase{}, err
 	}
 
-	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, p.TemplateID, p.Name, p.PhaseOrder, p.Tasks)
+	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, editableTemplate.TemplateID, p.Name, p.PhaseOrder, p.Tasks)
 	if err != nil {
 		return models.OnboardingTemplatePhase{}, err
 	}
@@ -105,22 +91,9 @@ func (s *PhaseTemplateStore) ReusePhaseToOnboardingTemplate(ctx context.Context,
 	}
 	defer tx.Rollback(ctx)
 
-	const existsTemplateQ = `
-SELECT EXISTS (
-  SELECT 1
-  FROM onboarding_template
-  WHERE template_id = $1::uuid
-);
-`
-	var exists bool
-	if err := tx.QueryRow(ctx, existsTemplateQ, p.TemplateID).Scan(&exists); err != nil {
-		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-			return models.OnboardingTemplatePhase{}, models.ErrValidation
-		}
-		return models.OnboardingTemplatePhase{}, fmt.Errorf("check onboarding template exists: %w", err)
-	}
-	if !exists {
-		return models.OnboardingTemplatePhase{}, models.ErrNotFound
+	editableTemplate, err := ensureEditableTemplateByTemplateIDTx(ctx, tx, p.TemplateID)
+	if err != nil {
+		return models.OnboardingTemplatePhase{}, err
 	}
 
 	const sourcePhaseQ = `
@@ -169,7 +142,7 @@ ORDER BY step_order ASC;
 		return models.OnboardingTemplatePhase{}, models.ErrValidation
 	}
 
-	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, p.TemplateID, sourceName, p.PhaseOrder, tasks)
+	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, editableTemplate.TemplateID, sourceName, p.PhaseOrder, tasks)
 	if err != nil {
 		return models.OnboardingTemplatePhase{}, err
 	}
@@ -187,13 +160,14 @@ SELECT
   pt.phase_template_id::text,
   ot.template_id::text,
   ot.name,
+  ot.version,
   pt.phase_order,
   pt.name,
   COUNT(st.step_template_id)::int
 FROM phase_template pt
 JOIN onboarding_template ot ON ot.template_id = pt.template_id
 LEFT JOIN step_template st ON st.phase_template_id = pt.phase_template_id
-GROUP BY pt.phase_template_id, ot.template_id, ot.name, pt.phase_order, pt.name
+GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name
 ORDER BY ot.name ASC, pt.phase_order ASC;
 `
 	rows, err := s.DB.Query(ctx, q)
@@ -209,6 +183,7 @@ ORDER BY ot.name ASC, pt.phase_order ASC;
 			&item.PhaseTemplateID,
 			&item.TemplateID,
 			&item.TemplateName,
+			&item.TemplateVersion,
 			&item.PhaseOrder,
 			&item.Name,
 			&item.StepCount,
@@ -220,12 +195,54 @@ ORDER BY ot.name ASC, pt.phase_order ASC;
 	return out, rows.Err()
 }
 
+func (s *PhaseTemplateStore) GetPhaseTemplateByID(ctx context.Context, phaseTemplateID string) (models.PhaseTemplateCatalogItem, error) {
+	const q = `
+SELECT
+  pt.phase_template_id::text,
+  ot.template_id::text,
+  ot.name,
+  ot.version,
+  pt.phase_order,
+  pt.name,
+  COUNT(st.step_template_id)::int
+FROM phase_template pt
+JOIN onboarding_template ot ON ot.template_id = pt.template_id
+LEFT JOIN step_template st ON st.phase_template_id = pt.phase_template_id
+WHERE pt.phase_template_id = $1::uuid
+GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name;
+`
+	var item models.PhaseTemplateCatalogItem
+	if err := s.DB.QueryRow(ctx, q, phaseTemplateID).Scan(
+		&item.PhaseTemplateID,
+		&item.TemplateID,
+		&item.TemplateName,
+		&item.TemplateVersion,
+		&item.PhaseOrder,
+		&item.Name,
+		&item.StepCount,
+	); err != nil {
+		if err == pgx.ErrNoRows {
+			return models.PhaseTemplateCatalogItem{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.PhaseTemplateCatalogItem{}, models.ErrValidation
+		}
+		return models.PhaseTemplateCatalogItem{}, fmt.Errorf("get phase template by id: %w", err)
+	}
+	return item, nil
+}
+
 func (s *PhaseTemplateStore) UpdatePhaseTemplate(ctx context.Context, p UpdatePhaseTemplateParams) (models.OnboardingTemplatePhase, error) {
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return models.OnboardingTemplatePhase{}, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	editablePhase, err := ensureEditableTemplateByPhaseIDTx(ctx, tx, p.PhaseTemplateID)
+	if err != nil {
+		return models.OnboardingTemplatePhase{}, err
+	}
 
 	const currentPhaseQ = `
 SELECT template_id::text, phase_order, name
@@ -235,7 +252,7 @@ WHERE phase_template_id = $1::uuid;
 	var templateID string
 	var currentOrder int
 	var currentName string
-	if err := tx.QueryRow(ctx, currentPhaseQ, p.PhaseTemplateID).Scan(&templateID, &currentOrder, &currentName); err != nil {
+	if err := tx.QueryRow(ctx, currentPhaseQ, editablePhase.PhaseTemplateID).Scan(&templateID, &currentOrder, &currentName); err != nil {
 		if err == pgx.ErrNoRows {
 			return models.OnboardingTemplatePhase{}, models.ErrNotFound
 		}
@@ -274,7 +291,7 @@ UPDATE phase_template
 SET phase_order = 0
 WHERE phase_template_id = $1::uuid;
 `
-		if _, err := tx.Exec(ctx, parkQ, p.PhaseTemplateID); err != nil {
+		if _, err := tx.Exec(ctx, parkQ, editablePhase.PhaseTemplateID); err != nil {
 			return models.OnboardingTemplatePhase{}, fmt.Errorf("park phase template: %w", err)
 		}
 
@@ -310,7 +327,7 @@ WHERE phase_template_id = $1::uuid
 RETURNING phase_template_id::text, phase_order, name;
 `
 	var out models.OnboardingTemplatePhase
-	if err := tx.QueryRow(ctx, updateQ, p.PhaseTemplateID, targetName, targetOrder).Scan(
+	if err := tx.QueryRow(ctx, updateQ, editablePhase.PhaseTemplateID, targetName, targetOrder).Scan(
 		&out.PhaseTemplateID,
 		&out.PhaseOrder,
 		&out.Name,
@@ -335,6 +352,11 @@ func (s *PhaseTemplateStore) DeletePhaseTemplate(ctx context.Context, phaseTempl
 	}
 	defer tx.Rollback(ctx)
 
+	editablePhase, err := ensureEditableTemplateByPhaseIDTx(ctx, tx, phaseTemplateID)
+	if err != nil {
+		return err
+	}
+
 	const existingQ = `
 SELECT template_id::text, phase_order
 FROM phase_template
@@ -342,7 +364,7 @@ WHERE phase_template_id = $1::uuid;
 `
 	var templateID string
 	var deletedOrder int
-	if err := tx.QueryRow(ctx, existingQ, phaseTemplateID).Scan(&templateID, &deletedOrder); err != nil {
+	if err := tx.QueryRow(ctx, existingQ, editablePhase.PhaseTemplateID).Scan(&templateID, &deletedOrder); err != nil {
 		if err == pgx.ErrNoRows {
 			return models.ErrNotFound
 		}
@@ -356,7 +378,7 @@ WHERE phase_template_id = $1::uuid;
 DELETE FROM phase_template
 WHERE phase_template_id = $1::uuid;
 `
-	if _, err := tx.Exec(ctx, deleteQ, phaseTemplateID); err != nil {
+	if _, err := tx.Exec(ctx, deleteQ, editablePhase.PhaseTemplateID); err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
 			return models.ErrValidation
 		}
@@ -386,22 +408,21 @@ func (s *PhaseTemplateStore) ReorderPhasesInTemplate(ctx context.Context, p Reor
 	}
 	defer tx.Rollback(ctx)
 
-	const existsTemplateQ = `
-SELECT EXISTS (
-  SELECT 1
-  FROM onboarding_template
-  WHERE template_id = $1::uuid
-);
-`
-	var exists bool
-	if err := tx.QueryRow(ctx, existsTemplateQ, p.TemplateID).Scan(&exists); err != nil {
-		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-			return models.ErrValidation
-		}
-		return fmt.Errorf("check onboarding template exists: %w", err)
+	editableTemplate, err := ensureEditableTemplateByTemplateIDTx(ctx, tx, p.TemplateID)
+	if err != nil {
+		return err
 	}
-	if !exists {
-		return models.ErrNotFound
+
+	targetPhaseIDs := p.PhaseTemplateIDs
+	if editableTemplate.Cloned {
+		targetPhaseIDs = make([]string, 0, len(p.PhaseTemplateIDs))
+		for _, phaseID := range p.PhaseTemplateIDs {
+			mappedPhaseID, ok := editableTemplate.PhaseIDMap[phaseID]
+			if !ok {
+				return models.ErrValidation
+			}
+			targetPhaseIDs = append(targetPhaseIDs, mappedPhaseID)
+		}
 	}
 
 	const listCurrentQ = `
@@ -410,11 +431,10 @@ FROM phase_template
 WHERE template_id = $1::uuid
 ORDER BY phase_order ASC;
 `
-	rows, err := tx.Query(ctx, listCurrentQ, p.TemplateID)
+	rows, err := tx.Query(ctx, listCurrentQ, editableTemplate.TemplateID)
 	if err != nil {
 		return fmt.Errorf("list current phases: %w", err)
 	}
-	defer rows.Close()
 
 	current := make([]string, 0)
 	for rows.Next() {
@@ -425,9 +445,11 @@ ORDER BY phase_order ASC;
 		current = append(current, phaseID)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return fmt.Errorf("iterate current phases: %w", err)
 	}
-	if len(current) != len(p.PhaseTemplateIDs) {
+	rows.Close()
+	if len(current) != len(targetPhaseIDs) {
 		return models.ErrValidation
 	}
 
@@ -435,35 +457,45 @@ ORDER BY phase_order ASC;
 	for _, id := range current {
 		currentSet[id] = struct{}{}
 	}
-	for _, id := range p.PhaseTemplateIDs {
+	for _, id := range targetPhaseIDs {
 		if _, ok := currentSet[id]; !ok {
 			return models.ErrValidation
 		}
 	}
 
-	for i, id := range p.PhaseTemplateIDs {
+	for i, id := range targetPhaseIDs {
 		const tempQ = `
 UPDATE phase_template
 SET phase_order = $2
 WHERE phase_template_id = $1::uuid;
 `
 		if _, err := tx.Exec(ctx, tempQ, id, -(i + 1)); err != nil {
-			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-				return models.ErrValidation
+			if pgErr, ok := err.(*pgconn.PgError); ok {
+				if pgErr.Code == "22P02" {
+					return models.ErrValidation
+				}
+				if pgErr.Code == "23505" {
+					return models.ErrConflict
+				}
 			}
 			return fmt.Errorf("move phase to temp order: %w", err)
 		}
 	}
 
-	for i, id := range p.PhaseTemplateIDs {
+	for i, id := range targetPhaseIDs {
 		const finalQ = `
 UPDATE phase_template
 SET phase_order = $2
 WHERE phase_template_id = $1::uuid;
 `
 		if _, err := tx.Exec(ctx, finalQ, id, i+1); err != nil {
-			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
-				return models.ErrValidation
+			if pgErr, ok := err.(*pgconn.PgError); ok {
+				if pgErr.Code == "22P02" {
+					return models.ErrValidation
+				}
+				if pgErr.Code == "23505" {
+					return models.ErrConflict
+				}
 			}
 			return fmt.Errorf("set final phase order: %w", err)
 		}

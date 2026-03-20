@@ -18,6 +18,7 @@ type OnboardingInstanceRepository interface {
 	CancelActiveOnboardingForClient(ctx context.Context, clientID string) error
 	CreateFromTemplate(ctx context.Context, p data_access.CreateOnboardingInstanceParams) (models.OnboardingInstance, error)
 	GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error)
+	ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
 }
 
 type OnboardingInstanceService struct {
@@ -52,6 +53,25 @@ type OnboardingInstanceProgress struct {
 type GetOnboardingInstanceResult struct {
 	OnboardingInstance models.OnboardingInstance  `json:"onboarding_instance"`
 	Progress           OnboardingInstanceProgress `json:"progress"`
+}
+
+type ListOnboardingInstancesInput struct {
+	Limit  int
+	Offset int
+}
+
+type OnboardingInstanceListItem struct {
+	InstanceID     string                     `json:"instance_id"`
+	ClientID       string                     `json:"client_id"`
+	TemplateID     string                     `json:"template_id"`
+	OnboardingName string                     `json:"onboarding_name"`
+	Status         string                     `json:"status"`
+	StartDate      time.Time                  `json:"start_date"`
+	Progress       OnboardingInstanceProgress `json:"progress"`
+}
+
+type ListOnboardingInstancesResult struct {
+	Instances []OnboardingInstanceListItem `json:"instances"`
 }
 
 func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context, actorUserID string, in CreateOnboardingInstanceInput) (CreateOnboardingInstanceResult, error) {
@@ -161,6 +181,49 @@ func (s *OnboardingInstanceService) GetOnboardingInstance(ctx context.Context, a
 	}, nil
 }
 
+func (s *OnboardingInstanceService) ListOnboardingInstances(ctx context.Context, actorUserID string, in ListOnboardingInstancesInput) (ListOnboardingInstancesResult, error) {
+	allowed, err := s.Instances.CanManageOnboardingInstances(ctx, actorUserID)
+	if err != nil {
+		return ListOnboardingInstancesResult{}, err
+	}
+	if !allowed {
+		return ListOnboardingInstancesResult{}, models.ErrForbidden
+	}
+
+	limit := in.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	rows, err := s.Instances.ListInstances(ctx, limit, offset)
+	if err != nil {
+		return ListOnboardingInstancesResult{}, err
+	}
+
+	items := make([]OnboardingInstanceListItem, 0, len(rows))
+	for _, row := range rows {
+		progress := progressFromCounts(row.TotalTasks, row.CompletedTasks, row.TotalPhases, row.CompletedPhases)
+		items = append(items, OnboardingInstanceListItem{
+			InstanceID:     row.InstanceID,
+			ClientID:       row.ClientID,
+			TemplateID:     row.TemplateID,
+			OnboardingName: row.OnboardingName,
+			Status:         row.Status,
+			StartDate:      row.StartDate,
+			Progress:       progress,
+		})
+	}
+
+	return ListOnboardingInstancesResult{Instances: items}, nil
+}
+
 func computeOnboardingProgress(inst models.OnboardingInstance) OnboardingInstanceProgress {
 	totalTasks := 0
 	completedTasks := 0
@@ -188,6 +251,10 @@ func computeOnboardingProgress(inst models.OnboardingInstance) OnboardingInstanc
 		}
 	}
 
+	return progressFromCounts(totalTasks, completedTasks, totalPhases, completedPhases)
+}
+
+func progressFromCounts(totalTasks, completedTasks, totalPhases, completedPhases int) OnboardingInstanceProgress {
 	percent := 0.0
 	if totalTasks > 0 {
 		percent = float64(completedTasks) * 100 / float64(totalTasks)

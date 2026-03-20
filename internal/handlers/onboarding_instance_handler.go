@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"onboarding-backend/internal/models"
 	"onboarding-backend/internal/services"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -99,4 +100,49 @@ func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *OnboardingInstanceHTTP) ListOnboardingInstances(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	limit := 50
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limit"})
+			return
+		}
+		limit = parsed
+	}
+
+	offset := 0
+	if raw := strings.TrimSpace(c.Query("offset")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid offset"})
+			return
+		}
+		offset = parsed
+	}
+
+	out, err := h.Svc.ListOnboardingInstances(c.Request.Context(), actorUserID, services.ListOnboardingInstancesInput{
+		Limit:  limit,
+		Offset: offset,
+	})
+	if err != nil {
+		log.Printf("ListOnboardingInstances error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list onboarding_instances"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out.Instances)
 }
