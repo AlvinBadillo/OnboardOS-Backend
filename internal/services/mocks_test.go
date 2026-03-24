@@ -110,6 +110,21 @@ func (m *MockStepInstanceRepository) UpdateStepStatus(ctx context.Context, p dat
 	return args.Get(0).(data_access.UpdateStepStatusStoreResult), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) CanManageStepBlockers(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) CreateStepBlocker(ctx context.Context, p data_access.CreateStepBlockerParams) (models.StepBlocker, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepBlocker), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) UpdateStepBlockerStatus(ctx context.Context, p data_access.UpdateStepBlockerStatusParams) (models.StepBlocker, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepBlocker), args.Error(1)
+}
+
 func (m *MockClientRepository) ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error) {
 	args := m.Called(ctx, search, limit, offset)
 	return args.Get(0).([]data_access.CreatedClient), args.Error(1)

@@ -27,13 +27,27 @@ type PhaseInstance struct {
 }
 
 type StepInstance struct {
-	StepInstanceID string     `json:"step_instance_id"`
-	StepTemplateID string     `json:"step_template_id"`
-	Name           string     `json:"name"`
-	StepOrder      int        `json:"step_order"`
-	Status         string     `json:"status"`
-	Responsibility string     `json:"responsibility"`
-	OwnerUserID    *string    `json:"owner_user_id,omitempty"`
-	OpenedAt       time.Time  `json:"opened_at"`
-	ClosedAt       *time.Time `json:"closed_at,omitempty"`
+	StepInstanceID string        `json:"step_instance_id"`
+	StepTemplateID string        `json:"step_template_id"`
+	Name           string        `json:"name"`
+	StepOrder      int           `json:"step_order"`
+	Status         string        `json:"status"`
+	Responsibility string        `json:"responsibility"`
+	OwnerUserID    *string       `json:"owner_user_id,omitempty"`
+	OpenedAt       time.Time     `json:"opened_at"`
+	ClosedAt       *time.Time    `json:"closed_at,omitempty"`
+	Blockers       []StepBlocker `json:"blockers,omitempty"`
+}
+
+type StepBlocker struct {
+	BlockerID       string     `json:"blocker_id"`
+	StepInstanceID  string     `json:"step_instance_id"`
+	Title           string     `json:"title"`
+	Description     *string    `json:"description,omitempty"`
+	Status          string     `json:"status"`
+	ResolutionNotes *string    `json:"resolution_notes,omitempty"`
+	CreatedByUserID *string    `json:"created_by_user_id,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	ResolvedAt      *time.Time `json:"resolved_at,omitempty"`
+	AgeSeconds      int64      `json:"age_seconds"`
 }

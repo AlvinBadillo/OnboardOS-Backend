@@ -213,6 +213,39 @@ CREATE TABLE IF NOT EXISTS step_owner_assignment_audit (
 
 CREATE INDEX IF NOT EXISTS idx_step_owner_assignment_audit_step ON step_owner_assignment_audit (step_instance_id);
 
+CREATE TABLE IF NOT EXISTS step_blocker (
+    blocker_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    title text NOT NULL,
+    description text NULL,
+    status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
+    resolution_notes text NULL,
+    created_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    resolved_at timestamptz NULL,
+    CONSTRAINT step_blocker_title_not_blank CHECK (length(trim(title)) > 0),
+    CONSTRAINT step_blocker_resolved_at_chk CHECK (
+        (status IN ('open', 'in_progress') AND resolved_at IS NULL)
+        OR (status = 'resolved' AND resolved_at IS NOT NULL)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_blocker_step_instance ON step_blocker (step_instance_id);
+CREATE INDEX IF NOT EXISTS idx_step_blocker_status ON step_blocker (status);
+
+CREATE TABLE IF NOT EXISTS step_blocker_audit (
+    blocker_audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    blocker_id uuid NOT NULL REFERENCES step_blocker (blocker_id) ON DELETE CASCADE,
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    action text NOT NULL CHECK (action IN ('created', 'updated', 'resolved', 'reopened', 'closed')),
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    reason text NULL,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_blocker_audit_blocker ON step_blocker_audit (blocker_id);
+CREATE INDEX IF NOT EXISTS idx_step_blocker_audit_step ON step_blocker_audit (step_instance_id);
+
 CREATE TABLE IF NOT EXISTS onboarding_template_assignment_audit (
     assignment_audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     client_id uuid NOT NULL REFERENCES client (client_id) ON DELETE RESTRICT,
