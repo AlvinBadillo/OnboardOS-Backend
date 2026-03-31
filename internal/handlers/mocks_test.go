@@ -181,3 +181,22 @@ func (m *MockStepTemplateCreator) ReorderStepsInPhase(ctx context.Context, actor
 	args := m.Called(ctx, actorUserID, in)
 	return args.Error(0)
 }
+
+type MockStepBlockerCreator struct {
+	mock.Mock
+}
+
+func (m *MockStepBlockerCreator) CreateStepBlocker(ctx context.Context, actorUserID string, in services.CreateStepBlockerInput) (services.CreateStepBlockerResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.CreateStepBlockerResult), args.Error(1)
+}
+
+func (m *MockStepBlockerCreator) UpdateStepBlockerStatus(ctx context.Context, actorUserID string, in services.UpdateStepBlockerStatusInput) (services.UpdateStepBlockerStatusResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateStepBlockerStatusResult), args.Error(1)
+}
+
+func (m *MockStepBlockerCreator) CloseStepBlocker(ctx context.Context, actorUserID string, in services.CloseStepBlockerInput) (services.CloseStepBlockerResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.CloseStepBlockerResult), args.Error(1)
+}

@@ -4,6 +4,10 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 ## Base URL
 
+- 
+- 
+- 
+- 
 - `http://localhost:8080`
 
 ## Authentication (Current Dev Mode)
@@ -69,6 +73,10 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /phase-instances/:phase_instance_id/steps`
 - `PATCH /step-instances/:step_instance_id/owner`
 - `PATCH /step-instances/:step_instance_id/status`
+- `PATCH /step-instances/:step_instance_id/status`
+- `POST /step-instances/:step_instance_id/blockers`
+- `PATCH /step-blockers/:blocker_id/status`
+- `POST /step-blockers/:blocker_id/close`
 
 ---
 
@@ -1034,6 +1042,128 @@ Optional JSON fields:
 - `reason`
 
 Success response: `200` with updated `step_instance`.
+
+### `PATCH /step-instances/:step_instance_id/status`
+
+Updates a step status.
+
+Path params:
+
+- `step_instance_id`
+
+Required JSON fields:
+
+- `status` (`not_started`, `in_progress`, `completed`, `skipped`, `blocked`)
+
+Optional JSON fields:
+
+- `completion_method` (`manual` or `system`, defaults to `manual`)
+
+Validation/behavior notes:
+
+- Blocked steps cannot be manually progressed to other statuses.
+- Transition to `in_progress` or `completed` is rejected when dependencies are unmet.
+- Dependency checks include active blockers and incomplete prerequisite steps in the same phase.
+
+Success response: `200` with updated `step_instance` and phase lifecycle flags.
+
+### `POST /step-instances/:step_instance_id/blockers`
+
+Creates a blocker attached to a step instance.
+
+Path params:
+
+- `step_instance_id`
+
+Required JSON fields:
+
+- `title`
+
+Optional JSON fields:
+
+- `description`
+
+Behavior notes:
+
+- Newly created blockers default to `open`.
+- Source step and dependent steps can be auto-transitioned to `blocked` by domain logic.
+
+Success response (`201`) example:
+
+```json
+{
+  "blocker_id": "uuid",
+  "step_instance_id": "uuid",
+  "title": "Missing client input",
+  "description": "Awaiting legal document",
+  "status": "open",
+  "resolution_notes": null,
+  "created_by_user_id": "uuid",
+  "created_at": "2026-03-24T12:00:00Z",
+  "resolved_at": null,
+  "age_seconds": 0
+}
+```
+
+### `PATCH /step-blockers/:blocker_id/status`
+
+Updates blocker status.
+
+Path params:
+
+- `blocker_id`
+
+Required JSON fields:
+
+- `status` (`open`, `in_progress`, `resolved`)
+
+Optional JSON fields:
+
+- `resolution_notes` (required when status is `resolved`)
+- `reason`
+
+Behavior notes:
+
+- Resolving or reopening blockers triggers automatic blocking/unblocking reevaluation for affected steps.
+
+Success response: `200` with updated blocker object.
+
+### `POST /step-blockers/:blocker_id/close`
+
+Closes a blocker (sets status to `resolved`).
+
+Path params:
+
+- `blocker_id`
+
+Required JSON fields:
+
+- `resolution_notes`
+
+Optional JSON fields:
+
+- `reason`
+
+Success response: `200` with updated blocker object.
+
+### Blocker Object
+
+Blocker responses use this shape:
+
+```json
+{
+  "blocker_id": "uuid",
+  "step_instance_id": "uuid",
+  "title": "Missing client input",
+  "description": "Awaiting legal document",
+  "status": "in_progress",
+  "resolution_notes": null,
+  "created_by_user_id": "uuid",
+  "created_at": "2026-03-24T12:00:00Z",
+  "resolved_at": null,
+  "age_seconds": 3420
+}
+```
 
 ### `PATCH /step-instances/:step_instance_id/status`
 

@@ -209,7 +209,7 @@ FROM step_template
 WHERE phase_template_id = $1::uuid
 ORDER BY step_order ASC;
 `
-const insertStepInstanceQ = `
+	const insertStepInstanceQ = `
 INSERT INTO step_instance (
   phase_instance_id, step_template_id, name, step_order, status, responsibility, owner_user_id, opened_at, closed_at
 )
@@ -440,6 +440,57 @@ ORDER BY si.step_order ASC;
 				stepRows.Close()
 				return models.OnboardingInstance{}, fmt.Errorf("scan step instance: %w", err)
 			}
+
+			const blockerQ = `
+SELECT
+  blocker_id::text,
+  step_instance_id::text,
+  title,
+  description,
+  status::text,
+  resolution_notes,
+  created_by_user_id::text,
+  created_at,
+  resolved_at,
+  EXTRACT(EPOCH FROM (COALESCE(resolved_at, now()) - created_at))::bigint AS age_seconds
+FROM step_blocker
+WHERE step_instance_id = $1::uuid
+ORDER BY created_at ASC;
+`
+			blockerRows, err := s.DB.Query(ctx, blockerQ, st.StepInstanceID)
+			if err != nil {
+				stepRows.Close()
+				return models.OnboardingInstance{}, fmt.Errorf("select step blockers: %w", err)
+			}
+
+			st.Blockers = []models.StepBlocker{}
+			for blockerRows.Next() {
+				var bl models.StepBlocker
+				if err := blockerRows.Scan(
+					&bl.BlockerID,
+					&bl.StepInstanceID,
+					&bl.Title,
+					&bl.Description,
+					&bl.Status,
+					&bl.ResolutionNotes,
+					&bl.CreatedByUserID,
+					&bl.CreatedAt,
+					&bl.ResolvedAt,
+					&bl.AgeSeconds,
+				); err != nil {
+					blockerRows.Close()
+					stepRows.Close()
+					return models.OnboardingInstance{}, fmt.Errorf("scan step blocker: %w", err)
+				}
+				st.Blockers = append(st.Blockers, bl)
+			}
+			if err := blockerRows.Err(); err != nil {
+				blockerRows.Close()
+				stepRows.Close()
+				return models.OnboardingInstance{}, fmt.Errorf("step blocker rows: %w", err)
+			}
+			blockerRows.Close()
+
 			ph.Steps = append(ph.Steps, st)
 		}
 		if err := stepRows.Err(); err != nil {

@@ -75,6 +75,8 @@ func main() {
 	stepInstanceStore := data_access.NewStepInstanceStore(dbPool)
 	stepInstanceSvc := services.NewStepInstanceService(stepInstanceStore)
 	stepInstanceHTTP := &handlers.StepInstanceHTTP{Svc: stepInstanceSvc}
+	stepBlockerSvc := services.NewStepBlockerService(stepInstanceStore)
+	stepBlockerHTTP := &handlers.StepBlockerHTTP{Svc: stepBlockerSvc}
 	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
 	stepTemplateHTTP := &handlers.StepTemplateHTTP{Svc: stepTemplateSvc}
 
@@ -121,6 +123,9 @@ func main() {
 	r.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 	r.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
 	r.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
+	r.POST("/step-instances/:step_instance_id/blockers", stepBlockerHTTP.CreateStepBlocker)
+	r.PATCH("/step-blockers/:blocker_id/status", stepBlockerHTTP.UpdateStepBlockerStatus)
+	r.POST("/step-blockers/:blocker_id/close", stepBlockerHTTP.CloseStepBlocker)
 
 	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
 	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
