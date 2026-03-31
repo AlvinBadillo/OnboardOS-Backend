@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"onboarding-backend/internal/config"
@@ -44,6 +45,12 @@ func main() {
 			log.Fatal("database not reachable after retries")
 		}
 	}
+
+	startupSQLDir := filepath.Join("dev", "db")
+	if err := config.ApplyStartupSQLFiles(ctx, dbPool, startupSQLDir); err != nil {
+		log.Fatalf("apply startup sql files: %v", err)
+	}
+	log.Printf("startup sql applied from %s", startupSQLDir)
 
 	// Wire stores/services (even if you haven't hooked handlers/routes yet)
 	userStore := data_access.NewUserStore(dbPool)

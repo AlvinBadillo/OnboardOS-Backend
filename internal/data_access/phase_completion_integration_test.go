@@ -49,17 +49,15 @@ func TestPhaseInstanceStore_CompletePhase_AllTasksDone_Integration(t *testing.T)
 	ctx := context.Background()
 	pool := integrationPool(t).Pool
 	store := NewPhaseInstanceStore(pool)
-	stepStore := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
 	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
 	instanceID, phase1ID, phase2ID, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phase1ID)
 	require.NoError(t, err)
-	_, err = stepStore.UpdateStepStatus(ctx, UpdateStepStatusParams{
-		StepInstanceID: step1ID, NewStatus: "completed",
-		ChangedByUserID: actor, CompletionMethod: "manual",
-	})
+	_, err = pool.Exec(ctx, `UPDATE step_instance SET status='completed', closed_at=now() WHERE step_instance_id=$1::uuid`, step1ID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE phase_instance SET status='not_started' WHERE phase_instance_id=$1::uuid`, phase2ID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress', completed_at=NULL, completed_by_user_id=NULL WHERE phase_instance_id=$1::uuid`, phase1ID)
 	require.NoError(t, err)

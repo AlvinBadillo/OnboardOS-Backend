@@ -58,14 +58,17 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /phase-templates/:phase_template_id/steps/reuse`
 - `POST /phase-templates/:phase_template_id/steps/reorder`
 - `POST /onboarding-instances`
+- `GET /onboarding-instances`
 - `GET /onboarding-instances/:instance_id`
 - `POST /phase-instances`
 - `POST /onboarding-instances/:instance_id/phases`
 - `PATCH /phase-instances/:phase_instance_id/client`
 - `DELETE /phase-instances/:phase_instance_id/client`
+- `PATCH /phase-instances/:phase_instance_id/complete`
 - `POST /step-instances`
 - `POST /phase-instances/:phase_instance_id/steps`
 - `PATCH /step-instances/:step_instance_id/owner`
+- `PATCH /step-instances/:step_instance_id/status`
 
 ---
 
@@ -939,6 +942,43 @@ Success response (`200`) example:
 }
 ```
 
+### `PATCH /phase-instances/:phase_instance_id/complete`
+
+Completes a phase instance.
+
+Optional JSON fields:
+
+- `reason`
+- `override` (`false` by default)
+
+Behavior:
+
+- Without override, all non-skipped steps in the phase must already be completed.
+- With override, actor must be an `admin` and `reason` is required.
+- Completing a phase may auto-activate the next phase.
+- Completing the last remaining phase may auto-complete the onboarding instance.
+
+Success response (`200`) example:
+
+```json
+{
+  "phase_instance": {
+    "phase_instance_id": "uuid",
+    "phase_template_id": "uuid",
+    "name": "Discovery",
+    "phase_order": 1,
+    "is_client_specific": false,
+    "status": "completed",
+    "completed_at": "2026-03-31T14:00:00Z",
+    "completed_by_user_id": "uuid",
+    "steps": []
+  },
+  "next_phase_activated": true,
+  "onboarding_completed": false,
+  "incomplete_tasks": []
+}
+```
+
 ---
 
 ## Step Instances
@@ -994,6 +1034,46 @@ Optional JSON fields:
 - `reason`
 
 Success response: `200` with updated `step_instance`.
+
+### `PATCH /step-instances/:step_instance_id/status`
+
+Updates step status and triggers phase/onboarding progression checks.
+
+Required JSON fields:
+
+- `status`
+
+Optional JSON fields:
+
+- `completion_method` (`manual` by default; also supports `system`)
+
+Behavior:
+
+- Transitioning to `completed` sets `closed_at`.
+- Reverting from `completed` clears `closed_at`.
+- Completing all non-skipped steps auto-completes the phase.
+- Reverting a completed phase's step can reopen the phase and onboarding instance.
+
+Success response (`200`) example:
+
+```json
+{
+  "step_instance": {
+    "step_instance_id": "uuid",
+    "step_template_id": "uuid",
+    "name": "Kickoff scheduled",
+    "step_order": 1,
+    "status": "completed",
+    "responsibility": "internal_team",
+    "owner_user_id": "uuid",
+    "opened_at": "2026-03-31T12:00:00Z",
+    "closed_at": "2026-03-31T14:05:00Z"
+  },
+  "phase_auto_completed": true,
+  "phase_reopened": false,
+  "next_phase_activated": true
+}
+```
 
 ---
 

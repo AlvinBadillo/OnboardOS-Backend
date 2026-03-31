@@ -1,0 +1,453 @@
+BEGIN;
+
+-- Demo clients
+INSERT INTO client (
+  client_id,
+  name,
+  business_email,
+  primary_contact_name,
+  primary_contact_email,
+  phone_number,
+  country_region,
+  secondary_contact_name,
+  secondary_contact_email,
+  time_zone,
+  billing_address,
+  notes,
+  status,
+  created_by_user_id,
+  created_at,
+  updated_at
+)
+VALUES
+  (
+    '10000000-0000-0000-0000-000000000001',
+    'Seed Acme Logistics',
+    'seed.client.acme@local.dev',
+    'Ariana Rivera',
+    'ariana.rivera@acme-seed.local.dev',
+    '+1 787 555 0101',
+    'PR',
+    'Luis Vega',
+    'luis.vega@acme-seed.local.dev',
+    'America/Puerto_Rico',
+    '100 Logistics Park, San Juan, PR',
+    'Draft client with no onboarding assigned yet.',
+    'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'),
+    '2026-03-01T09:00:00Z',
+    '2026-03-01T09:00:00Z'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000002',
+    'Seed Nimbus Health',
+    'seed.client.nimbus@local.dev',
+    'Paola Santos',
+    'paola.santos@nimbus-seed.local.dev',
+    '+1 787 555 0102',
+    'PR',
+    'Eric Molina',
+    'eric.molina@nimbus-seed.local.dev',
+    'America/Puerto_Rico',
+    '22 Health District, Ponce, PR',
+    'Draft client with a cancelled historical onboarding and a current active onboarding.',
+    'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'),
+    '2026-03-02T10:15:00Z',
+    '2026-03-20T12:00:00Z'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000003',
+    'Seed Meridian Retail',
+    'seed.client.meridian@local.dev',
+    'Helena Ortiz',
+    'helena.ortiz@meridian-seed.local.dev',
+    '+1 787 555 0103',
+    'US',
+    NULL,
+    NULL,
+    'America/New_York',
+    '450 Commerce Ave, Miami, FL',
+    'Draft client with a completed onboarding instance.',
+    'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'),
+    '2026-02-05T13:00:00Z',
+    '2026-03-15T16:30:00Z'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000004',
+    'Seed Harbor Foods',
+    'seed.client.harbor@local.dev',
+    'Javier Cruz',
+    'javier.cruz@harbor-seed.local.dev',
+    '+1 787 555 0104',
+    'DO',
+    'Mia Duarte',
+    'mia.duarte@harbor-seed.local.dev',
+    'America/Santo_Domingo',
+    '17 Distribution Rd, Santo Domingo, DO',
+    'Draft client with a not-started onboarding instance.',
+    'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'),
+    '2026-03-10T08:45:00Z',
+    '2026-03-21T09:30:00Z'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000005',
+    'Seed Solstice Advisors',
+    'seed.client.solstice@local.dev',
+    'Camila Perez',
+    'camila.perez@solstice-seed.local.dev',
+    '+1 787 555 0105',
+    'US',
+    NULL,
+    NULL,
+    'America/New_York',
+    '77 Market St, New York, NY',
+    'Active client to exercise the service rule that onboarding assignment requires a draft client.',
+    'active',
+    (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'),
+    '2026-03-12T11:20:00Z',
+    '2026-03-12T11:20:00Z'
+  )
+ON CONFLICT (client_id) DO UPDATE
+SET
+  name = EXCLUDED.name,
+  business_email = EXCLUDED.business_email,
+  primary_contact_name = EXCLUDED.primary_contact_name,
+  primary_contact_email = EXCLUDED.primary_contact_email,
+  phone_number = EXCLUDED.phone_number,
+  country_region = EXCLUDED.country_region,
+  secondary_contact_name = EXCLUDED.secondary_contact_name,
+  secondary_contact_email = EXCLUDED.secondary_contact_email,
+  time_zone = EXCLUDED.time_zone,
+  billing_address = EXCLUDED.billing_address,
+  notes = EXCLUDED.notes,
+  status = EXCLUDED.status,
+  created_by_user_id = EXCLUDED.created_by_user_id,
+  created_at = EXCLUDED.created_at,
+  updated_at = EXCLUDED.updated_at;
+
+-- Demo onboarding templates
+INSERT INTO onboarding_template (template_id, name, version, status, category, created_at)
+VALUES
+  ('20000000-0000-0000-0000-000000000001', 'Seed SMB Onboarding', 1, 'published', 'smb', '2026-01-05T09:00:00Z'),
+  ('20000000-0000-0000-0000-000000000002', 'Seed Enterprise Rollout', 1, 'published', 'enterprise', '2026-01-08T09:00:00Z'),
+  ('20000000-0000-0000-0000-000000000003', 'Seed SMB Onboarding', 2, 'draft', 'smb', '2026-03-22T09:00:00Z')
+ON CONFLICT (template_id) DO UPDATE
+SET
+  name = EXCLUDED.name,
+  version = EXCLUDED.version,
+  status = EXCLUDED.status,
+  category = EXCLUDED.category,
+  created_at = EXCLUDED.created_at;
+
+INSERT INTO phase_template (phase_template_id, template_id, phase_order, name)
+VALUES
+  ('21000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 1, 'Discovery'),
+  ('21000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 2, 'Workspace Setup'),
+  ('21000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 3, 'Go-Live'),
+  ('21000000-0000-0000-0000-000000000011', '20000000-0000-0000-0000-000000000002', 1, 'Commercial Alignment'),
+  ('21000000-0000-0000-0000-000000000012', '20000000-0000-0000-0000-000000000002', 2, 'Technical Deployment'),
+  ('21000000-0000-0000-0000-000000000013', '20000000-0000-0000-0000-000000000002', 3, 'Launch Governance'),
+  ('21000000-0000-0000-0000-000000000021', '20000000-0000-0000-0000-000000000003', 1, 'Discovery'),
+  ('21000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000003', 2, 'Workspace Setup'),
+  ('21000000-0000-0000-0000-000000000023', '20000000-0000-0000-0000-000000000003', 3, 'Go-Live')
+ON CONFLICT (phase_template_id) DO UPDATE
+SET
+  template_id = EXCLUDED.template_id,
+  phase_order = EXCLUDED.phase_order,
+  name = EXCLUDED.name;
+
+INSERT INTO step_template (
+  step_template_id,
+  phase_template_id,
+  step_order,
+  name,
+  is_mandatory,
+  requires_approval,
+  requires_attachment
+)
+VALUES
+  ('22000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000001', 1, 'Kickoff call scheduled', true, false, false),
+  ('22000000-0000-0000-0000-000000000002', '21000000-0000-0000-0000-000000000001', 2, 'Requirements worksheet received', true, false, true),
+  ('22000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000001', 3, 'Primary contacts validated', true, false, false),
+  ('22000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000002', 1, 'Access roles confirmed', true, false, false),
+  ('22000000-0000-0000-0000-000000000005', '21000000-0000-0000-0000-000000000002', 2, 'Security questionnaire reviewed', true, true, true),
+  ('22000000-0000-0000-0000-000000000006', '21000000-0000-0000-0000-000000000002', 3, 'Data import package uploaded', false, false, true),
+  ('22000000-0000-0000-0000-000000000007', '21000000-0000-0000-0000-000000000003', 1, 'Training session delivered', true, false, false),
+  ('22000000-0000-0000-0000-000000000008', '21000000-0000-0000-0000-000000000003', 2, 'Launch checklist approved', true, true, false),
+  ('22000000-0000-0000-0000-000000000009', '21000000-0000-0000-0000-000000000003', 3, 'Handoff completed', true, false, false),
+  ('22000000-0000-0000-0000-000000000011', '21000000-0000-0000-0000-000000000011', 1, 'MSA and order form verified', true, false, true),
+  ('22000000-0000-0000-0000-000000000012', '21000000-0000-0000-0000-000000000011', 2, 'Security review approved', true, true, true),
+  ('22000000-0000-0000-0000-000000000013', '21000000-0000-0000-0000-000000000011', 3, 'Procurement contacts confirmed', true, false, false),
+  ('22000000-0000-0000-0000-000000000014', '21000000-0000-0000-0000-000000000012', 1, 'SSO configured', true, false, false),
+  ('22000000-0000-0000-0000-000000000015', '21000000-0000-0000-0000-000000000012', 2, 'Sandbox validated', true, false, false),
+  ('22000000-0000-0000-0000-000000000016', '21000000-0000-0000-0000-000000000012', 3, 'Integration smoke test passed', true, false, true),
+  ('22000000-0000-0000-0000-000000000017', '21000000-0000-0000-0000-000000000013', 1, 'Executive sign-off recorded', true, true, false),
+  ('22000000-0000-0000-0000-000000000018', '21000000-0000-0000-0000-000000000013', 2, 'Production cutover completed', true, false, false),
+  ('22000000-0000-0000-0000-000000000019', '21000000-0000-0000-0000-000000000013', 3, 'Hypercare check-in logged', false, false, false),
+  ('22000000-0000-0000-0000-000000000021', '21000000-0000-0000-0000-000000000021', 1, 'Kickoff call scheduled', true, false, false),
+  ('22000000-0000-0000-0000-000000000022', '21000000-0000-0000-0000-000000000021', 2, 'Requirements worksheet received', true, false, true),
+  ('22000000-0000-0000-0000-000000000023', '21000000-0000-0000-0000-000000000021', 3, 'Branding assets received', false, false, true),
+  ('22000000-0000-0000-0000-000000000024', '21000000-0000-0000-0000-000000000021', 4, 'Primary contacts validated', true, false, false),
+  ('22000000-0000-0000-0000-000000000025', '21000000-0000-0000-0000-000000000022', 1, 'Access roles confirmed', true, false, false),
+  ('22000000-0000-0000-0000-000000000026', '21000000-0000-0000-0000-000000000022', 2, 'Security questionnaire reviewed', true, true, true),
+  ('22000000-0000-0000-0000-000000000027', '21000000-0000-0000-0000-000000000022', 3, 'Data import package uploaded', false, false, true),
+  ('22000000-0000-0000-0000-000000000028', '21000000-0000-0000-0000-000000000023', 1, 'Training session delivered', true, false, false),
+  ('22000000-0000-0000-0000-000000000029', '21000000-0000-0000-0000-000000000023', 2, 'Launch checklist approved', true, true, false),
+  ('22000000-0000-0000-0000-000000000030', '21000000-0000-0000-0000-000000000023', 3, 'Handoff completed', true, false, false)
+ON CONFLICT (step_template_id) DO UPDATE
+SET
+  phase_template_id = EXCLUDED.phase_template_id,
+  step_order = EXCLUDED.step_order,
+  name = EXCLUDED.name,
+  is_mandatory = EXCLUDED.is_mandatory,
+  requires_approval = EXCLUDED.requires_approval,
+  requires_attachment = EXCLUDED.requires_attachment;
+
+-- Onboarding instances across statuses
+INSERT INTO onboarding_instance (instance_id, client_id, template_id, status, start_date)
+VALUES
+  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'cancelled', '2026-01-15T09:30:00Z'),
+  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'active', '2026-03-12T14:00:00Z'),
+  ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000002', 'completed', '2026-02-10T10:00:00Z'),
+  ('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', 'not_started', '2026-03-20T09:00:00Z')
+ON CONFLICT (instance_id) DO UPDATE
+SET
+  client_id = EXCLUDED.client_id,
+  template_id = EXCLUDED.template_id,
+  status = EXCLUDED.status,
+  start_date = EXCLUDED.start_date;
+
+INSERT INTO phase_instance (
+  phase_instance_id,
+  instance_id,
+  phase_template_id,
+  phase_order,
+  name,
+  description,
+  target_duration_days,
+  internal_notes,
+  is_client_specific,
+  deleted_at,
+  status,
+  completed_at,
+  completed_by_user_id
+)
+VALUES
+  ('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000001', 1, 'Discovery', NULL, 5, NULL, false, NULL, 'completed', '2026-01-18T12:00:00Z', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev')),
+  ('31000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000002', 2, 'Workspace Setup', NULL, 7, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000003', 3, 'Go-Live', NULL, 5, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000011', '30000000-0000-0000-0000-000000000002', '21000000-0000-0000-0000-000000000001', 1, 'Discovery', NULL, 5, NULL, false, NULL, 'completed', '2026-03-13T15:00:00Z', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev')),
+  ('31000000-0000-0000-0000-000000000012', '30000000-0000-0000-0000-000000000002', NULL, 2, 'Security Review Addendum', 'Client-specific compliance work inserted after discovery.', 3, 'Added for a tenant-specific procurement path.', true, NULL, 'in_progress', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000013', '30000000-0000-0000-0000-000000000002', '21000000-0000-0000-0000-000000000002', 3, 'Workspace Setup', NULL, 7, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000014', '30000000-0000-0000-0000-000000000002', '21000000-0000-0000-0000-000000000003', 4, 'Go-Live', NULL, 5, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000021', '30000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000011', 1, 'Commercial Alignment', NULL, 5, NULL, false, NULL, 'completed', '2026-02-12T11:00:00Z', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev')),
+  ('31000000-0000-0000-0000-000000000022', '30000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000012', 2, 'Technical Deployment', NULL, 8, NULL, false, NULL, 'completed', '2026-02-18T17:00:00Z', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev')),
+  ('31000000-0000-0000-0000-000000000023', '30000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000013', 3, 'Launch Governance', NULL, 4, NULL, false, NULL, 'completed', '2026-02-22T15:30:00Z', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev')),
+  ('31000000-0000-0000-0000-000000000031', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000011', 1, 'Commercial Alignment', NULL, 5, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000032', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000012', 2, 'Technical Deployment', NULL, 8, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000033', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000013', 3, 'Launch Governance', NULL, 4, NULL, false, NULL, 'not_started', NULL, NULL)
+ON CONFLICT (phase_instance_id) DO UPDATE
+SET
+  instance_id = EXCLUDED.instance_id,
+  phase_template_id = EXCLUDED.phase_template_id,
+  phase_order = EXCLUDED.phase_order,
+  name = EXCLUDED.name,
+  description = EXCLUDED.description,
+  target_duration_days = EXCLUDED.target_duration_days,
+  internal_notes = EXCLUDED.internal_notes,
+  is_client_specific = EXCLUDED.is_client_specific,
+  deleted_at = EXCLUDED.deleted_at,
+  status = EXCLUDED.status,
+  completed_at = EXCLUDED.completed_at,
+  completed_by_user_id = EXCLUDED.completed_by_user_id;
+
+INSERT INTO step_instance (
+  step_instance_id,
+  phase_instance_id,
+  step_template_id,
+  name,
+  step_order,
+  status,
+  responsibility,
+  owner_user_id,
+  opened_at,
+  closed_at
+)
+VALUES
+  ('32000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-000000000001', '22000000-0000-0000-0000-000000000001', 'Kickoff call scheduled', 1, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), '2026-01-15T09:30:00Z', '2026-01-15T10:00:00Z'),
+  ('32000000-0000-0000-0000-000000000002', '31000000-0000-0000-0000-000000000001', '22000000-0000-0000-0000-000000000002', 'Requirements worksheet received', 2, 'completed', 'client', NULL, '2026-01-15T09:30:00Z', '2026-01-16T11:00:00Z'),
+  ('32000000-0000-0000-0000-000000000003', '31000000-0000-0000-0000-000000000001', '22000000-0000-0000-0000-000000000003', 'Primary contacts validated', 3, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), '2026-01-15T09:30:00Z', '2026-01-17T13:30:00Z'),
+  ('32000000-0000-0000-0000-000000000004', '31000000-0000-0000-0000-000000000002', '22000000-0000-0000-0000-000000000004', 'Access roles confirmed', 1, 'not_started', 'client', NULL, '2026-01-15T09:30:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000005', '31000000-0000-0000-0000-000000000002', '22000000-0000-0000-0000-000000000005', 'Security questionnaire reviewed', 2, 'not_started', 'internal_team', NULL, '2026-01-15T09:30:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000006', '31000000-0000-0000-0000-000000000002', '22000000-0000-0000-0000-000000000006', 'Data import package uploaded', 3, 'not_started', 'client', NULL, '2026-01-15T09:30:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000007', '31000000-0000-0000-0000-000000000003', '22000000-0000-0000-0000-000000000007', 'Training session delivered', 1, 'not_started', 'internal_team', NULL, '2026-01-15T09:30:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000008', '31000000-0000-0000-0000-000000000003', '22000000-0000-0000-0000-000000000008', 'Launch checklist approved', 2, 'not_started', 'client', NULL, '2026-01-15T09:30:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000009', '31000000-0000-0000-0000-000000000003', '22000000-0000-0000-0000-000000000009', 'Handoff completed', 3, 'not_started', 'internal_team', NULL, '2026-01-15T09:30:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000011', '31000000-0000-0000-0000-000000000011', '22000000-0000-0000-0000-000000000001', 'Kickoff call scheduled', 1, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), '2026-03-12T14:00:00Z', '2026-03-12T15:00:00Z'),
+  ('32000000-0000-0000-0000-000000000012', '31000000-0000-0000-0000-000000000011', '22000000-0000-0000-0000-000000000002', 'Requirements worksheet received', 2, 'completed', 'client', NULL, '2026-03-12T14:00:00Z', '2026-03-13T10:30:00Z'),
+  ('32000000-0000-0000-0000-000000000013', '31000000-0000-0000-0000-000000000011', '22000000-0000-0000-0000-000000000003', 'Primary contacts validated', 3, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), '2026-03-12T14:00:00Z', '2026-03-13T14:40:00Z'),
+  ('32000000-0000-0000-0000-000000000014', '31000000-0000-0000-0000-000000000012', NULL, 'Provide insurance certificate', 1, 'in_progress', 'client', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), '2026-03-14T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000015', '31000000-0000-0000-0000-000000000012', NULL, 'Review custom procurement checklist', 2, 'not_started', 'internal_team', NULL, '2026-03-14T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000016', '31000000-0000-0000-0000-000000000013', '22000000-0000-0000-0000-000000000004', 'Access roles confirmed', 1, 'not_started', 'client', NULL, '2026-03-12T14:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000017', '31000000-0000-0000-0000-000000000013', '22000000-0000-0000-0000-000000000005', 'Security questionnaire reviewed', 2, 'not_started', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), '2026-03-12T14:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000018', '31000000-0000-0000-0000-000000000013', '22000000-0000-0000-0000-000000000006', 'Data import package uploaded', 3, 'not_started', 'client', NULL, '2026-03-12T14:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000019', '31000000-0000-0000-0000-000000000014', '22000000-0000-0000-0000-000000000007', 'Training session delivered', 1, 'not_started', 'internal_team', NULL, '2026-03-12T14:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000020', '31000000-0000-0000-0000-000000000014', '22000000-0000-0000-0000-000000000008', 'Launch checklist approved', 2, 'not_started', 'client', NULL, '2026-03-12T14:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000021', '31000000-0000-0000-0000-000000000014', '22000000-0000-0000-0000-000000000009', 'Handoff completed', 3, 'not_started', 'internal_team', NULL, '2026-03-12T14:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000031', '31000000-0000-0000-0000-000000000021', '22000000-0000-0000-0000-000000000011', 'MSA and order form verified', 1, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), '2026-02-10T10:00:00Z', '2026-02-10T12:00:00Z'),
+  ('32000000-0000-0000-0000-000000000032', '31000000-0000-0000-0000-000000000021', '22000000-0000-0000-0000-000000000012', 'Security review approved', 2, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), '2026-02-10T10:00:00Z', '2026-02-11T16:00:00Z'),
+  ('32000000-0000-0000-0000-000000000033', '31000000-0000-0000-0000-000000000021', '22000000-0000-0000-0000-000000000013', 'Procurement contacts confirmed', 3, 'completed', 'client', NULL, '2026-02-10T10:00:00Z', '2026-02-12T09:30:00Z'),
+  ('32000000-0000-0000-0000-000000000034', '31000000-0000-0000-0000-000000000022', '22000000-0000-0000-0000-000000000014', 'SSO configured', 1, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), '2026-02-12T11:15:00Z', '2026-02-15T14:00:00Z'),
+  ('32000000-0000-0000-0000-000000000035', '31000000-0000-0000-0000-000000000022', '22000000-0000-0000-0000-000000000015', 'Sandbox validated', 2, 'completed', 'internal_team', NULL, '2026-02-12T11:15:00Z', '2026-02-16T17:20:00Z'),
+  ('32000000-0000-0000-0000-000000000036', '31000000-0000-0000-0000-000000000022', '22000000-0000-0000-0000-000000000016', 'Integration smoke test passed', 3, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), '2026-02-12T11:15:00Z', '2026-02-18T10:15:00Z'),
+  ('32000000-0000-0000-0000-000000000037', '31000000-0000-0000-0000-000000000023', '22000000-0000-0000-0000-000000000017', 'Executive sign-off recorded', 1, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), '2026-02-18T17:10:00Z', '2026-02-19T09:45:00Z'),
+  ('32000000-0000-0000-0000-000000000038', '31000000-0000-0000-0000-000000000023', '22000000-0000-0000-0000-000000000018', 'Production cutover completed', 2, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), '2026-02-18T17:10:00Z', '2026-02-21T20:00:00Z'),
+  ('32000000-0000-0000-0000-000000000039', '31000000-0000-0000-0000-000000000023', '22000000-0000-0000-0000-000000000019', 'Hypercare check-in logged', 3, 'completed', 'internal_team', NULL, '2026-02-18T17:10:00Z', '2026-02-22T15:10:00Z'),
+  ('32000000-0000-0000-0000-000000000041', '31000000-0000-0000-0000-000000000031', '22000000-0000-0000-0000-000000000011', 'MSA and order form verified', 1, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000042', '31000000-0000-0000-0000-000000000031', '22000000-0000-0000-0000-000000000012', 'Security review approved', 2, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000043', '31000000-0000-0000-0000-000000000031', '22000000-0000-0000-0000-000000000013', 'Procurement contacts confirmed', 3, 'not_started', 'client', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000044', '31000000-0000-0000-0000-000000000032', '22000000-0000-0000-0000-000000000014', 'SSO configured', 1, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000045', '31000000-0000-0000-0000-000000000032', '22000000-0000-0000-0000-000000000015', 'Sandbox validated', 2, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000046', '31000000-0000-0000-0000-000000000032', '22000000-0000-0000-0000-000000000016', 'Integration smoke test passed', 3, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000047', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000017', 'Executive sign-off recorded', 1, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000048', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000018', 'Production cutover completed', 2, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000049', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000019', 'Hypercare check-in logged', 3, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL)
+ON CONFLICT (step_instance_id) DO UPDATE
+SET
+  phase_instance_id = EXCLUDED.phase_instance_id,
+  step_template_id = EXCLUDED.step_template_id,
+  name = EXCLUDED.name,
+  step_order = EXCLUDED.step_order,
+  status = EXCLUDED.status,
+  responsibility = EXCLUDED.responsibility,
+  owner_user_id = EXCLUDED.owner_user_id,
+  opened_at = EXCLUDED.opened_at,
+  closed_at = EXCLUDED.closed_at;
+
+INSERT INTO onboarding_template_assignment_audit (
+  assignment_audit_id,
+  client_id,
+  template_id,
+  instance_id,
+  assigned_by_user_id,
+  override_used,
+  assigned_at
+)
+VALUES
+  ('33000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), false, '2026-01-15T09:30:00Z'),
+  ('33000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), true, '2026-03-12T14:00:00Z'),
+  ('33000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), false, '2026-02-10T10:00:00Z'),
+  ('33000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000004', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), false, '2026-03-20T09:00:00Z')
+ON CONFLICT (assignment_audit_id) DO UPDATE
+SET
+  client_id = EXCLUDED.client_id,
+  template_id = EXCLUDED.template_id,
+  instance_id = EXCLUDED.instance_id,
+  assigned_by_user_id = EXCLUDED.assigned_by_user_id,
+  override_used = EXCLUDED.override_used,
+  assigned_at = EXCLUDED.assigned_at;
+
+INSERT INTO phase_instance_audit (
+  phase_audit_id,
+  phase_instance_id,
+  instance_id,
+  action,
+  changed_by_user_id,
+  reason,
+  override_used,
+  incomplete_task_count,
+  changed_at
+)
+VALUES
+  ('34000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-000000000012', '30000000-0000-0000-0000-000000000002', 'created', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'Seeded custom phase for client-specific procurement.', false, NULL, '2026-03-14T09:00:00Z'),
+  ('34000000-0000-0000-0000-000000000002', '31000000-0000-0000-0000-000000000011', '30000000-0000-0000-0000-000000000002', 'updated', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'Seeded completion history for discovery.', false, 0, '2026-03-13T15:00:00Z'),
+  ('34000000-0000-0000-0000-000000000003', '31000000-0000-0000-0000-000000000021', '30000000-0000-0000-0000-000000000003', 'updated', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'Seeded completion history for commercial alignment.', false, 0, '2026-02-12T11:00:00Z'),
+  ('34000000-0000-0000-0000-000000000004', '31000000-0000-0000-0000-000000000022', '30000000-0000-0000-0000-000000000003', 'updated', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'Seeded completion history for technical deployment.', false, 0, '2026-02-18T17:00:00Z'),
+  ('34000000-0000-0000-0000-000000000005', '31000000-0000-0000-0000-000000000023', '30000000-0000-0000-0000-000000000003', 'updated', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), 'Seeded completion history for launch governance.', false, 0, '2026-02-22T15:30:00Z')
+ON CONFLICT (phase_audit_id) DO UPDATE
+SET
+  phase_instance_id = EXCLUDED.phase_instance_id,
+  instance_id = EXCLUDED.instance_id,
+  action = EXCLUDED.action,
+  changed_by_user_id = EXCLUDED.changed_by_user_id,
+  reason = EXCLUDED.reason,
+  override_used = EXCLUDED.override_used,
+  incomplete_task_count = EXCLUDED.incomplete_task_count,
+  changed_at = EXCLUDED.changed_at;
+
+INSERT INTO step_owner_assignment_audit (
+  audit_id,
+  step_instance_id,
+  previous_owner_user_id,
+  new_owner_user_id,
+  changed_by_user_id,
+  reason,
+  changed_at
+)
+VALUES
+  ('35000000-0000-0000-0000-000000000001', '32000000-0000-0000-0000-000000000014', NULL, (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'Initial owner for client-provided compliance artifact.', '2026-03-14T09:05:00Z'),
+  ('35000000-0000-0000-0000-000000000002', '32000000-0000-0000-0000-000000000017', NULL, (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'Preassigned for internal security review.', '2026-03-14T09:10:00Z'),
+  ('35000000-0000-0000-0000-000000000003', '32000000-0000-0000-0000-000000000031', NULL, (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), 'Seeded historic owner assignment.', '2026-02-10T10:30:00Z'),
+  ('35000000-0000-0000-0000-000000000004', '32000000-0000-0000-0000-000000000034', NULL, (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), 'Seeded historic owner assignment.', '2026-02-13T09:00:00Z')
+ON CONFLICT (audit_id) DO UPDATE
+SET
+  step_instance_id = EXCLUDED.step_instance_id,
+  previous_owner_user_id = EXCLUDED.previous_owner_user_id,
+  new_owner_user_id = EXCLUDED.new_owner_user_id,
+  changed_by_user_id = EXCLUDED.changed_by_user_id,
+  reason = EXCLUDED.reason,
+  changed_at = EXCLUDED.changed_at;
+
+INSERT INTO step_status_change_audit (
+  audit_id,
+  step_instance_id,
+  previous_status,
+  new_status,
+  changed_by_user_id,
+  completion_method,
+  changed_at
+)
+VALUES
+  ('36000000-0000-0000-0000-000000000001', '32000000-0000-0000-0000-000000000001', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'manual', '2026-01-15T10:00:00Z'),
+  ('36000000-0000-0000-0000-000000000002', '32000000-0000-0000-0000-000000000002', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'manual', '2026-01-16T11:00:00Z'),
+  ('36000000-0000-0000-0000-000000000003', '32000000-0000-0000-0000-000000000003', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'manual', '2026-01-17T13:30:00Z'),
+  ('36000000-0000-0000-0000-000000000004', '32000000-0000-0000-0000-000000000011', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'manual', '2026-03-12T15:00:00Z'),
+  ('36000000-0000-0000-0000-000000000005', '32000000-0000-0000-0000-000000000012', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'manual', '2026-03-13T10:30:00Z'),
+  ('36000000-0000-0000-0000-000000000006', '32000000-0000-0000-0000-000000000013', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'manual', '2026-03-13T14:40:00Z'),
+  ('36000000-0000-0000-0000-000000000007', '32000000-0000-0000-0000-000000000014', 'not_started', 'in_progress', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'manual', '2026-03-14T09:15:00Z'),
+  ('36000000-0000-0000-0000-000000000008', '32000000-0000-0000-0000-000000000031', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'manual', '2026-02-10T12:00:00Z'),
+  ('36000000-0000-0000-0000-000000000009', '32000000-0000-0000-0000-000000000032', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), 'manual', '2026-02-11T16:00:00Z'),
+  ('36000000-0000-0000-0000-000000000010', '32000000-0000-0000-0000-000000000033', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'manual', '2026-02-12T09:30:00Z'),
+  ('36000000-0000-0000-0000-000000000011', '32000000-0000-0000-0000-000000000034', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'system', '2026-02-15T14:00:00Z'),
+  ('36000000-0000-0000-0000-000000000012', '32000000-0000-0000-0000-000000000035', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'manual', '2026-02-16T17:20:00Z'),
+  ('36000000-0000-0000-0000-000000000013', '32000000-0000-0000-0000-000000000036', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'system', '2026-02-18T10:15:00Z'),
+  ('36000000-0000-0000-0000-000000000014', '32000000-0000-0000-0000-000000000037', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'), 'manual', '2026-02-19T09:45:00Z'),
+  ('36000000-0000-0000-0000-000000000015', '32000000-0000-0000-0000-000000000038', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'system', '2026-02-21T20:00:00Z'),
+  ('36000000-0000-0000-0000-000000000016', '32000000-0000-0000-0000-000000000039', 'not_started', 'completed', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'manual', '2026-02-22T15:10:00Z')
+ON CONFLICT (audit_id) DO UPDATE
+SET
+  step_instance_id = EXCLUDED.step_instance_id,
+  previous_status = EXCLUDED.previous_status,
+  new_status = EXCLUDED.new_status,
+  changed_by_user_id = EXCLUDED.changed_by_user_id,
+  completion_method = EXCLUDED.completion_method,
+  changed_at = EXCLUDED.changed_at;
+
+COMMIT;
+
+-- Optional verification
+SELECT 'seed_clients' AS seed_group, count(*)::text AS count
+FROM client
+WHERE business_email LIKE 'seed.client.%@local.dev'
+UNION ALL
+SELECT 'seed_templates', count(*)::text
+FROM onboarding_template
+WHERE name LIKE 'Seed %'
+UNION ALL
+SELECT 'seed_instances', count(*)::text
+FROM onboarding_instance
+WHERE instance_id::text LIKE '30000000-%'
+ORDER BY seed_group;
