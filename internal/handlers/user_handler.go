@@ -22,9 +22,10 @@ type UserHTTP struct {
 }
 
 type CreateUserRequest struct {
-	Name     string  `json:"name" binding:"required"`
-	Email    string  `json:"email" binding:"required"`
-	IsActive *bool   `json:"is_active"`
+	Name     string   `json:"name" binding:"required"`
+	Email    string   `json:"email" binding:"required"`
+	IsActive *bool    `json:"is_active"`
+	ClientID *string  `json:"client_id"`
 	Roles    []string `json:"roles"`
 }
 
@@ -95,6 +96,7 @@ func (h *UserHTTP) CreateUser(c *gin.Context) {
 		Name:     req.Name,
 		Email:    req.Email,
 		IsActive: req.IsActive,
+		ClientID: req.ClientID,
 		Roles:    req.Roles,
 	})
 	if err != nil {

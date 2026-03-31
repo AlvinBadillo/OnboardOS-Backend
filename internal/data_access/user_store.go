@@ -43,6 +43,7 @@ type UserListItem struct {
 	Name     string   `json:"name"`
 	Email    string   `json:"email"`
 	IsActive bool     `json:"is_active"`
+	ClientID *string  `json:"client_id"`
 	Roles    []string `json:"roles"`
 }
 
@@ -50,6 +51,7 @@ type CreateUserParams struct {
 	Name     string
 	Email    string
 	IsActive bool
+	ClientID *string
 	Roles    []string
 }
 
@@ -64,6 +66,7 @@ SELECT
   u.name,
   u.email,
   u.is_active,
+  u.client_id::text,
   COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
 FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
@@ -73,7 +76,7 @@ WHERE (
   OR lower(u.name) LIKE '%' || lower($1) || '%'
   OR lower(u.email) LIKE '%' || lower($1) || '%'
 )
-GROUP BY u.user_id, u.name, u.email, u.is_active
+GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id
 ORDER BY u.name ASC, u.email ASC
 LIMIT $2 OFFSET $3;
 `
@@ -87,7 +90,7 @@ LIMIT $2 OFFSET $3;
 	out := make([]UserListItem, 0)
 	for rows.Next() {
 		var item UserListItem
-		if err := rows.Scan(&item.UserID, &item.Name, &item.Email, &item.IsActive, &item.Roles); err != nil {
+		if err := rows.Scan(&item.UserID, &item.Name, &item.Email, &item.IsActive, &item.ClientID, &item.Roles); err != nil {
 			return nil, fmt.Errorf("scan user list row: %w", err)
 		}
 		out = append(out, item)
@@ -103,19 +106,23 @@ func (s *UserStore) CreateUser(ctx context.Context, p CreateUserParams) (UserLis
 	defer tx.Rollback(ctx)
 
 	const insertUserQ = `
-INSERT INTO app_user (name, email, is_active)
-VALUES ($1, $2, $3)
-RETURNING user_id::text, name, email, is_active;
+INSERT INTO app_user (name, email, is_active, client_id)
+VALUES ($1, $2, $3, $4::uuid)
+RETURNING user_id::text, name, email, is_active, client_id::text;
 `
 	var out UserListItem
-	if err := tx.QueryRow(ctx, insertUserQ, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.IsActive).Scan(
+	if err := tx.QueryRow(ctx, insertUserQ, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.IsActive, p.ClientID).Scan(
 		&out.UserID,
 		&out.Name,
 		&out.Email,
 		&out.IsActive,
+		&out.ClientID,
 	); err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
 			return UserListItem{}, models.ErrConflict
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23503" {
+			return UserListItem{}, models.ErrValidation
 		}
 		return UserListItem{}, fmt.Errorf("insert app_user: %w", err)
 	}

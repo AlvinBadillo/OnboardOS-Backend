@@ -7,8 +7,8 @@ import (
 	"onboarding-backend/internal/data_access"
 	"onboarding-backend/internal/models"
 
-	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 type mockUserRepository struct {
@@ -91,4 +91,38 @@ func TestUserService_CreateUser(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "u-1", out.User.UserID)
+}
+
+func TestUserService_CreateUser_WithClientID(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(mockUserRepository)
+
+	rawClientID := " 11111111-1111-1111-1111-111111111111 "
+	normalizedClientID := "11111111-1111-1111-1111-111111111111"
+	repo.On("CanListUsers", ctx, actor).Return(true, nil)
+	repo.On("CreateUser", ctx, data_access.CreateUserParams{
+		Name:     "Jane Doe",
+		Email:    "jane@example.com",
+		IsActive: true,
+		ClientID: &normalizedClientID,
+		Roles:    []string{"viewer"},
+	}).Return(data_access.UserListItem{
+		UserID:   "u-1",
+		Name:     "Jane Doe",
+		Email:    "jane@example.com",
+		IsActive: true,
+		ClientID: &normalizedClientID,
+		Roles:    []string{"viewer"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:     "Jane Doe",
+		Email:    "jane@example.com",
+		ClientID: &rawClientID,
+		Roles:    []string{"viewer"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, normalizedClientID, *out.User.ClientID)
 }

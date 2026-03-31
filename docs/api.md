@@ -129,6 +129,7 @@ Required JSON fields:
 Optional JSON fields:
 
 - `is_active` (default `true`)
+- `client_id` (nullable UUID, links the user to a specific client/company)
 - `roles` (example: `["viewer"]`)
 
 Success response (`201`) example:
@@ -139,6 +140,7 @@ Success response (`201`) example:
   "name": "Jane Doe",
   "email": "jane@example.com",
   "is_active": true,
+  "client_id": "uuid",
   "roles": ["viewer"]
 }
 ```
@@ -162,6 +164,7 @@ Success response (`200`) example:
     "name": "John Doe",
     "email": "john@example.com",
     "is_active": true,
+    "client_id": "uuid",
     "roles": ["admin"]
   }
 ]

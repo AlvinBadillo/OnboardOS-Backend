@@ -54,6 +54,7 @@ func TestListUsers_OK(t *testing.T) {
 	mockSvc := new(mockUserReader)
 	h := &UserHTTP{Svc: mockSvc}
 	r := setupUserRouter(h, true)
+	clientID := "11111111-1111-1111-1111-111111111111"
 
 	mockSvc.On("ListUsers", mock.Anything, "user-123", services.ListUsersInput{
 		Search: "john",
@@ -61,7 +62,7 @@ func TestListUsers_OK(t *testing.T) {
 		Offset: 0,
 	}).Return(services.ListUsersResult{
 		Users: []data_access.UserListItem{
-			{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, Roles: []string{"admin"}},
+			{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"admin"}},
 		},
 	}, nil)
 
@@ -72,6 +73,7 @@ func TestListUsers_OK(t *testing.T) {
 	require.Len(t, resp, 1)
 	require.Equal(t, "u-1", resp[0]["user_id"])
 	require.Equal(t, "john@example.com", resp[0]["email"])
+	require.Equal(t, clientID, resp[0]["client_id"])
 }
 
 func TestListUsers_Forbidden(t *testing.T) {
@@ -95,10 +97,12 @@ func TestCreateUser_Created(t *testing.T) {
 	r := setupUserRouter(h, true)
 
 	active := true
+	clientID := "11111111-1111-1111-1111-111111111111"
 	mockSvc.On("CreateUser", mock.Anything, "user-123", services.CreateUserInput{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: &active,
+		ClientID: &clientID,
 		Roles:    []string{"viewer"},
 	}).Return(services.CreateUserResult{
 		User: data_access.UserListItem{
@@ -106,6 +110,7 @@ func TestCreateUser_Created(t *testing.T) {
 			Name:     "Jane Doe",
 			Email:    "jane@example.com",
 			IsActive: true,
+			ClientID: &clientID,
 			Roles:    []string{"viewer"},
 		},
 	}, nil)
@@ -114,12 +119,14 @@ func TestCreateUser_Created(t *testing.T) {
 		"name":      "Jane Doe",
 		"email":     "jane@example.com",
 		"is_active": true,
+		"client_id": clientID,
 		"roles":     []string{"viewer"},
 	})
 	w := testkit.DoJSON(t, r, http.MethodPost, "/users", body)
 	require.Equal(t, http.StatusCreated, w.Code)
 	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
 	require.Equal(t, "u-2", resp["user_id"])
+	require.Equal(t, clientID, resp["client_id"])
 }
 
 func TestCreateUser_BadRequest_InvalidEmail(t *testing.T) {

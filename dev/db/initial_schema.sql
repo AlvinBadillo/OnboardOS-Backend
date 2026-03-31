@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS app_user (
     user_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
     email text NOT NULL UNIQUE,
-    is_active boolean NOT NULL DEFAULT true
+    is_active boolean NOT NULL DEFAULT true,
+    client_id uuid NULL
 );
 
 CREATE TABLE IF NOT EXISTS client (
@@ -40,6 +41,21 @@ CREATE TABLE IF NOT EXISTS client (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_client_name_ci ON client (lower(name));
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_client_business_email ON client (business_email);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'app_user_client_id_fkey'
+    ) THEN
+        ALTER TABLE app_user
+        ADD CONSTRAINT app_user_client_id_fkey
+        FOREIGN KEY (client_id) REFERENCES client (client_id) ON DELETE SET NULL;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_app_user_client_id ON app_user (client_id);
 
 CREATE TABLE IF NOT EXISTS role (
     role_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),

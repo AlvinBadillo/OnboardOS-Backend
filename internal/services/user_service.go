@@ -36,6 +36,7 @@ type CreateUserInput struct {
 	Name     string
 	Email    string
 	IsActive *bool
+	ClientID *string
 	Roles    []string
 }
 
@@ -90,6 +91,13 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 	if in.IsActive != nil {
 		isActive = *in.IsActive
 	}
+	var clientID *string
+	if in.ClientID != nil {
+		normalized := strings.TrimSpace(*in.ClientID)
+		if normalized != "" {
+			clientID = &normalized
+		}
+	}
 
 	roles := make([]string, 0, len(in.Roles))
 	seen := make(map[string]struct{}, len(in.Roles))
@@ -109,6 +117,7 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 		Name:     name,
 		Email:    email,
 		IsActive: isActive,
+		ClientID: clientID,
 		Roles:    roles,
 	})
 	if err != nil {
