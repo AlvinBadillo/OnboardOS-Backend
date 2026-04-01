@@ -23,6 +23,21 @@ type CreateOnboardingInstanceRequest struct {
 	AdminOverride  bool    `json:"admin_override"`
 }
 
+// CreateOnboardingInstance godoc
+// @Summary Create onboarding instance
+// @Description Creates a live onboarding instance from a published onboarding template.
+// @Tags Onboarding Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param request body CreateOnboardingInstanceRequest true "Onboarding instance payload"
+// @Success 201 {object} models.OnboardingInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-instances [post]
 func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -70,6 +85,20 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.OnboardingInstance)
 }
 
+// GetOnboardingInstance godoc
+// @Summary Get onboarding instance by ID
+// @Description Returns an onboarding instance with nested phases, steps, blockers, and progress.
+// @Tags Onboarding Instances
+// @Produce json
+// @Security DevUserIDAuth
+// @Param instance_id path string true "Onboarding instance ID"
+// @Success 200 {object} services.GetOnboardingInstanceResult
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-instances/{instance_id} [get]
 func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -102,6 +131,20 @@ func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// ListOnboardingInstances godoc
+// @Summary List onboarding instances
+// @Description Returns onboarding instances with computed progress and pagination.
+// @Tags Onboarding Instances
+// @Produce json
+// @Security DevUserIDAuth
+// @Param limit query int false "Maximum number of records to return"
+// @Param offset query int false "Number of records to skip"
+// @Success 200 {array} services.OnboardingInstanceListItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-instances [get]
 func (h *OnboardingInstanceHTTP) ListOnboardingInstances(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

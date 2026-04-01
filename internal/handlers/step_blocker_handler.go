@@ -38,6 +38,22 @@ type CloseStepBlockerRequest struct {
 	Reason          *string `json:"reason"`
 }
 
+// CreateStepBlocker godoc
+// @Summary Create step blocker
+// @Description Creates a blocker for a step instance.
+// @Tags Step Blockers
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param step_instance_id path string true "Step instance ID"
+// @Param request body CreateStepBlockerRequest true "Step blocker payload"
+// @Success 201 {object} models.StepBlocker
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-instances/{step_instance_id}/blockers [post]
 func (h *StepBlockerHTTP) CreateStepBlocker(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -71,6 +87,22 @@ func (h *StepBlockerHTTP) CreateStepBlocker(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.Blocker)
 }
 
+// UpdateStepBlockerStatus godoc
+// @Summary Update step blocker status
+// @Description Updates the status of an existing step blocker.
+// @Tags Step Blockers
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param blocker_id path string true "Blocker ID"
+// @Param request body UpdateStepBlockerStatusRequest true "Step blocker status payload"
+// @Success 200 {object} models.StepBlocker
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-blockers/{blocker_id}/status [patch]
 func (h *StepBlockerHTTP) UpdateStepBlockerStatus(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -105,6 +137,22 @@ func (h *StepBlockerHTTP) UpdateStepBlockerStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Blocker)
 }
 
+// CloseStepBlocker godoc
+// @Summary Close step blocker
+// @Description Resolves a step blocker with required resolution notes.
+// @Tags Step Blockers
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param blocker_id path string true "Blocker ID"
+// @Param request body CloseStepBlockerRequest true "Step blocker close payload"
+// @Success 200 {object} models.StepBlocker
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-blockers/{blocker_id}/close [post]
 func (h *StepBlockerHTTP) CloseStepBlocker(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

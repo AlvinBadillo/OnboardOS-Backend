@@ -43,6 +43,21 @@ type CreateOnboardingTemplateRequest struct {
 	Phases   []CreateOnboardingTemplatePhaseRequest `json:"phases" binding:"required"`
 }
 
+// CreateOnboardingTemplate godoc
+// @Summary Create onboarding template
+// @Description Creates an onboarding template with nested phases and tasks.
+// @Tags Onboarding Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param request body CreateOnboardingTemplateRequest true "Onboarding template payload"
+// @Success 201 {object} models.OnboardingTemplate
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates [post]
 func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -112,6 +127,21 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.OnboardingTemplate)
 }
 
+// ListOnboardingTemplates godoc
+// @Summary List onboarding templates
+// @Description Returns onboarding templates with optional search and pagination.
+// @Tags Onboarding Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param search query string false "Filter by template name"
+// @Param limit query int false "Maximum number of records to return"
+// @Param offset query int false "Number of records to skip"
+// @Success 200 {array} models.OnboardingTemplate
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates [get]
 func (h *OnboardingTemplateHTTP) ListOnboardingTemplates(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -156,6 +186,20 @@ func (h *OnboardingTemplateHTTP) ListOnboardingTemplates(c *gin.Context) {
 	c.JSON(http.StatusOK, out.OnboardingTemplates)
 }
 
+// GetOnboardingTemplateByID godoc
+// @Summary Get onboarding template by ID
+// @Description Returns a single onboarding template with its phases and tasks.
+// @Tags Onboarding Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param template_id path string true "Template ID"
+// @Success 200 {object} models.OnboardingTemplate
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates/{template_id} [get]
 func (h *OnboardingTemplateHTTP) GetOnboardingTemplateByID(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -187,6 +231,20 @@ func (h *OnboardingTemplateHTTP) GetOnboardingTemplateByID(c *gin.Context) {
 	c.JSON(http.StatusOK, out.OnboardingTemplate)
 }
 
+// PublishOnboardingTemplate godoc
+// @Summary Publish onboarding template
+// @Description Publishes an onboarding template so it can be used to create onboarding instances.
+// @Tags Onboarding Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param template_id path string true "Template ID"
+// @Success 200 {object} models.OnboardingTemplate
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates/{template_id}/publish [patch]
 func (h *OnboardingTemplateHTTP) PublishOnboardingTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

@@ -2,6 +2,13 @@
 
 This document describes the backend HTTP APIs currently implemented in this repository.
 
+## Interactive Swagger UI
+
+- Generate the OpenAPI files with `make swagger`
+- Start the API locally
+- Open `http://localhost:8080/swagger/index.html`
+- Protected routes require the development header `X-User-Id`
+
 ## Base URL
 
 - 

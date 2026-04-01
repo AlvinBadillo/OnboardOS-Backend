@@ -4,6 +4,36 @@ This repository provides a Docker-based PostgreSQL setup for local backend devel
 
 ---
 
+## Swagger / OpenAPI
+
+Install the Swagger CLI if it is not already available:
+
+```
+go install github.com/swaggo/swag/cmd/swag@latest
+```
+
+Regenerate the generated Swagger files:
+
+```
+make swagger
+```
+
+Run the backend locally from the host machine:
+
+```
+PORT=8080 DATABASE_URL=postgres://onboarding:onboarding@localhost:5432/onboarding?sslmode=disable make run
+```
+
+Open the interactive Swagger UI locally:
+
+```
+http://localhost:8080/swagger/index.html
+```
+
+Protected routes in Swagger use the development auth header `X-User-Id`. Use an existing user UUID when authorizing requests in the UI.
+
+---
+
 ## Overview
 
 - PostgreSQL runs in a Docker container
@@ -249,3 +279,8 @@ docker compose up --build
 ```
 curl http://localhost:8080/health
 ```
+4. Generate and open Swagger docs:
+```
+make swagger
+```
+Then open `http://localhost:8080/swagger/index.html`

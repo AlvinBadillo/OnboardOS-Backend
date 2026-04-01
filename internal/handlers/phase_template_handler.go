@@ -45,6 +45,23 @@ type ReorderPhasesInTemplateRequest struct {
 	PhaseTemplateIDs []string `json:"phase_template_ids" binding:"required"`
 }
 
+// AddPhaseToOnboardingTemplate godoc
+// @Summary Add phase template to onboarding template
+// @Description Creates a new phase template under an onboarding template.
+// @Tags Phase Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param template_id path string true "Template ID"
+// @Param request body AddPhaseToOnboardingTemplateRequest true "Phase template payload"
+// @Success 201 {object} models.OnboardingTemplatePhase
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates/{template_id}/phases [post]
 func (h *PhaseTemplateHTTP) AddPhaseToOnboardingTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -107,6 +124,23 @@ func (h *PhaseTemplateHTTP) AddPhaseToOnboardingTemplate(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.Phase)
 }
 
+// ReusePhaseToOnboardingTemplate godoc
+// @Summary Reuse phase template
+// @Description Reuses an existing phase template inside another onboarding template.
+// @Tags Phase Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param template_id path string true "Template ID"
+// @Param request body ReusePhaseToOnboardingTemplateRequest true "Phase template reuse payload"
+// @Success 201 {object} models.OnboardingTemplatePhase
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates/{template_id}/phases/reuse [post]
 func (h *PhaseTemplateHTTP) ReusePhaseToOnboardingTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -154,6 +188,17 @@ func (h *PhaseTemplateHTTP) ReusePhaseToOnboardingTemplate(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.Phase)
 }
 
+// ListPhaseTemplates godoc
+// @Summary List phase templates
+// @Description Returns the phase template catalog across onboarding templates.
+// @Tags Phase Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Success 200 {array} models.PhaseTemplateCatalogItem
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates [get]
 func (h *PhaseTemplateHTTP) ListPhaseTemplates(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -175,6 +220,20 @@ func (h *PhaseTemplateHTTP) ListPhaseTemplates(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Phases)
 }
 
+// GetPhaseTemplateByID godoc
+// @Summary Get phase template by ID
+// @Description Returns a single phase template catalog entry.
+// @Tags Phase Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_template_id path string true "Phase template ID"
+// @Success 200 {object} models.PhaseTemplateCatalogItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates/{phase_template_id} [get]
 func (h *PhaseTemplateHTTP) GetPhaseTemplateByID(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -208,6 +267,22 @@ func (h *PhaseTemplateHTTP) GetPhaseTemplateByID(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Phase)
 }
 
+// UpdatePhaseTemplate godoc
+// @Summary Update phase template
+// @Description Updates the name or order of a phase template.
+// @Tags Phase Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_template_id path string true "Phase template ID"
+// @Param request body UpdatePhaseTemplateRequest true "Phase template update payload"
+// @Success 200 {object} models.OnboardingTemplatePhase
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates/{phase_template_id} [patch]
 func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -252,6 +327,20 @@ func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Phase)
 }
 
+// DeletePhaseTemplate godoc
+// @Summary Delete phase template
+// @Description Deletes a phase template by ID.
+// @Tags Phase Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_template_id path string true "Phase template ID"
+// @Success 204 {string} string "No Content"
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates/{phase_template_id} [delete]
 func (h *PhaseTemplateHTTP) DeletePhaseTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -284,6 +373,23 @@ func (h *PhaseTemplateHTTP) DeletePhaseTemplate(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ReorderPhasesInTemplate godoc
+// @Summary Reorder phase templates
+// @Description Reorders all phase templates inside an onboarding template.
+// @Tags Phase Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param template_id path string true "Template ID"
+// @Param request body ReorderPhasesInTemplateRequest true "Phase reorder payload"
+// @Success 200 {object} StatusResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates/{template_id}/phases/reorder [post]
 func (h *PhaseTemplateHTTP) ReorderPhasesInTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

@@ -43,6 +43,21 @@ type CreateClientRequest struct {
 var emailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 var phoneRe = regexp.MustCompile(`^\+?[0-9][0-9 \-\(\)]{6,}$`)
 
+// CreateClient godoc
+// @Summary Create client
+// @Description Creates a client. Potential duplicate matches return a 409 response unless confirm_duplicate is true.
+// @Tags Clients
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param request body CreateClientRequest true "Client payload"
+// @Success 201 {object} data_access.CreatedClient
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 409 {object} ClientCreateConflictResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /clients [post]
 func (h *ClientHTTP) CreateClient(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -119,6 +134,21 @@ func (h *ClientHTTP) CreateClient(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.Client)
 }
 
+// ListClients godoc
+// @Summary List clients
+// @Description Returns clients with optional search and pagination.
+// @Tags Clients
+// @Produce json
+// @Security DevUserIDAuth
+// @Param search query string false "Filter by client name"
+// @Param limit query int false "Maximum number of records to return"
+// @Param offset query int false "Number of records to skip"
+// @Success 200 {array} data_access.CreatedClient
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /clients [get]
 func (h *ClientHTTP) ListClients(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -163,6 +193,20 @@ func (h *ClientHTTP) ListClients(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Clients)
 }
 
+// GetClientByID godoc
+// @Summary Get client by ID
+// @Description Returns full client details for a single client.
+// @Tags Clients
+// @Produce json
+// @Security DevUserIDAuth
+// @Param client_id path string true "Client ID"
+// @Success 200 {object} data_access.ClientDetails
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /clients/{client_id} [get]
 func (h *ClientHTTP) GetClientByID(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

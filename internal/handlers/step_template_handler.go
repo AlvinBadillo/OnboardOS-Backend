@@ -49,6 +49,23 @@ type ReorderStepsInPhaseRequest struct {
 	StepTemplateIDs []string `json:"step_template_ids" binding:"required"`
 }
 
+// AddStepToPhaseTemplate godoc
+// @Summary Add step template to phase template
+// @Description Creates a new step template under a phase template.
+// @Tags Step Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_template_id path string true "Phase template ID"
+// @Param request body AddStepToPhaseTemplateRequest true "Step template payload"
+// @Success 201 {object} models.OnboardingTemplateStep
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates/{phase_template_id}/steps [post]
 func (h *StepTemplateHTTP) AddStepToPhaseTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -103,6 +120,23 @@ func (h *StepTemplateHTTP) AddStepToPhaseTemplate(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.Step)
 }
 
+// ReuseStepToPhaseTemplate godoc
+// @Summary Reuse step template
+// @Description Reuses an existing step template inside another phase template.
+// @Tags Step Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_template_id path string true "Phase template ID"
+// @Param request body ReuseStepToPhaseTemplateRequest true "Step template reuse payload"
+// @Success 201 {object} models.OnboardingTemplateStep
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates/{phase_template_id}/steps/reuse [post]
 func (h *StepTemplateHTTP) ReuseStepToPhaseTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -149,6 +183,17 @@ func (h *StepTemplateHTTP) ReuseStepToPhaseTemplate(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.Step)
 }
 
+// ListStepTemplates godoc
+// @Summary List step templates
+// @Description Returns the step template catalog across phase templates.
+// @Tags Step Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Success 200 {array} models.StepTemplateCatalogItem
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-templates [get]
 func (h *StepTemplateHTTP) ListStepTemplates(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -170,6 +215,20 @@ func (h *StepTemplateHTTP) ListStepTemplates(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Steps)
 }
 
+// GetStepTemplateByID godoc
+// @Summary Get step template by ID
+// @Description Returns a single step template catalog entry.
+// @Tags Step Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param step_template_id path string true "Step template ID"
+// @Success 200 {object} models.StepTemplateCatalogItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-templates/{step_template_id} [get]
 func (h *StepTemplateHTTP) GetStepTemplateByID(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -203,6 +262,22 @@ func (h *StepTemplateHTTP) GetStepTemplateByID(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Step)
 }
 
+// UpdateStepTemplate godoc
+// @Summary Update step template
+// @Description Updates the editable fields of a step template.
+// @Tags Step Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param step_template_id path string true "Step template ID"
+// @Param request body UpdateStepTemplateRequest true "Step template update payload"
+// @Success 200 {object} models.OnboardingTemplateStep
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-templates/{step_template_id} [patch]
 func (h *StepTemplateHTTP) UpdateStepTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -248,6 +323,20 @@ func (h *StepTemplateHTTP) UpdateStepTemplate(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Step)
 }
 
+// DeleteStepTemplate godoc
+// @Summary Delete step template
+// @Description Deletes a step template by ID.
+// @Tags Step Templates
+// @Produce json
+// @Security DevUserIDAuth
+// @Param step_template_id path string true "Step template ID"
+// @Success 204 {string} string "No Content"
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-templates/{step_template_id} [delete]
 func (h *StepTemplateHTTP) DeleteStepTemplate(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -280,6 +369,23 @@ func (h *StepTemplateHTTP) DeleteStepTemplate(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ReorderStepsInPhase godoc
+// @Summary Reorder step templates
+// @Description Reorders all step templates inside a phase template.
+// @Tags Step Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_template_id path string true "Phase template ID"
+// @Param request body ReorderStepsInPhaseRequest true "Step reorder payload"
+// @Success 200 {object} StatusResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-templates/{phase_template_id}/steps/reorder [post]
 func (h *StepTemplateHTTP) ReorderStepsInPhase(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
