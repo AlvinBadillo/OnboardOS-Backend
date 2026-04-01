@@ -40,6 +40,26 @@ SELECT EXISTS (
 	return ok, nil
 }
 
+func (s *OnboardingInstanceStore) GetActorClientID(ctx context.Context, userID string) (*string, error) {
+	const q = `
+SELECT client_id::text
+FROM app_user
+WHERE user_id = $1::uuid
+  AND is_active = true;
+`
+	var clientID *string
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID)).Scan(&clientID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return nil, models.ErrValidation
+		}
+		return nil, fmt.Errorf("lookup actor client id: %w", err)
+	}
+	return clientID, nil
+}
+
 type CreateOnboardingInstanceParams struct {
 	ClientID         string
 	TemplateID       string
@@ -575,6 +595,80 @@ LIMIT $1 OFFSET $2;
 			&item.CompletedPhases,
 		); err != nil {
 			return nil, fmt.Errorf("scan onboarding instance list row: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *OnboardingInstanceStore) ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]OnboardingInstanceListItem, error) {
+	const q = `
+WITH phase_stats AS (
+  SELECT
+    pi.instance_id,
+    pi.phase_instance_id,
+    pi.status::text AS phase_status,
+    COUNT(si.step_instance_id)::int AS total_steps,
+    COUNT(*) FILTER (WHERE si.status = 'completed')::int AS completed_steps
+  FROM phase_instance pi
+  LEFT JOIN step_instance si ON si.phase_instance_id = pi.phase_instance_id
+  WHERE pi.deleted_at IS NULL
+  GROUP BY pi.instance_id, pi.phase_instance_id, pi.status
+),
+instance_stats AS (
+  SELECT
+    ps.instance_id,
+    COUNT(ps.phase_instance_id)::int AS total_phases,
+    COALESCE(SUM(ps.total_steps), 0)::int AS total_tasks,
+    COALESCE(SUM(ps.completed_steps), 0)::int AS completed_tasks,
+    COUNT(*) FILTER (
+      WHERE (ps.total_steps > 0 AND ps.completed_steps = ps.total_steps)
+         OR (ps.total_steps = 0 AND ps.phase_status = 'completed')
+    )::int AS completed_phases
+  FROM phase_stats ps
+  GROUP BY ps.instance_id
+)
+SELECT
+  oi.instance_id::text,
+  oi.client_id::text,
+  oi.template_id::text,
+  ot.name,
+  oi.status::text,
+  oi.start_date,
+  COALESCE(s.total_tasks, 0)::int,
+  COALESCE(s.completed_tasks, 0)::int,
+  COALESCE(s.total_phases, 0)::int,
+  COALESCE(s.completed_phases, 0)::int
+FROM onboarding_instance oi
+JOIN onboarding_template ot ON ot.template_id = oi.template_id
+LEFT JOIN instance_stats s ON s.instance_id = oi.instance_id
+WHERE oi.client_id = $1::uuid
+ORDER BY oi.start_date DESC, oi.instance_id DESC
+LIMIT $2 OFFSET $3;
+`
+
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(clientID), limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list onboarding instances by client: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]OnboardingInstanceListItem, 0)
+	for rows.Next() {
+		var item OnboardingInstanceListItem
+		if err := rows.Scan(
+			&item.InstanceID,
+			&item.ClientID,
+			&item.TemplateID,
+			&item.OnboardingName,
+			&item.Status,
+			&item.StartDate,
+			&item.TotalTasks,
+			&item.CompletedTasks,
+			&item.TotalPhases,
+			&item.CompletedPhases,
+		); err != nil {
+			return nil, fmt.Errorf("scan onboarding instance list by client row: %w", err)
 		}
 		out = append(out, item)
 	}

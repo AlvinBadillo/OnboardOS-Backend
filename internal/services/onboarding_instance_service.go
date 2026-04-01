@@ -11,6 +11,7 @@ import (
 
 type OnboardingInstanceRepository interface {
 	CanManageOnboardingInstances(ctx context.Context, userID string) (bool, error)
+	GetActorClientID(ctx context.Context, userID string) (*string, error)
 	IsTemplatePublished(ctx context.Context, templateID string) (bool, error)
 	IsClientDraft(ctx context.Context, clientID string) (bool, error)
 	HasActiveOnboarding(ctx context.Context, clientID string) (bool, error)
@@ -19,6 +20,7 @@ type OnboardingInstanceRepository interface {
 	CreateFromTemplate(ctx context.Context, p data_access.CreateOnboardingInstanceParams) (models.OnboardingInstance, error)
 	GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error)
 	ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
+	ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
 }
 
 type OnboardingInstanceService struct {
@@ -157,22 +159,35 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 }
 
 func (s *OnboardingInstanceService) GetOnboardingInstance(ctx context.Context, actorUserID string, instanceID string) (GetOnboardingInstanceResult, error) {
-	allowed, err := s.Instances.CanManageOnboardingInstances(ctx, actorUserID)
-	if err != nil {
-		return GetOnboardingInstanceResult{}, err
-	}
-	if !allowed {
-		return GetOnboardingInstanceResult{}, models.ErrForbidden
-	}
-
 	instanceID = strings.TrimSpace(instanceID)
 	if instanceID == "" {
 		return GetOnboardingInstanceResult{}, models.ErrValidation
 	}
 
+	allowed, err := s.Instances.CanManageOnboardingInstances(ctx, actorUserID)
+	if err != nil {
+		return GetOnboardingInstanceResult{}, err
+	}
+
+	actorClientID := (*string)(nil)
+	if !allowed {
+		actorClientID, err = s.Instances.GetActorClientID(ctx, actorUserID)
+		if err != nil {
+			return GetOnboardingInstanceResult{}, err
+		}
+		if actorClientID == nil || strings.TrimSpace(*actorClientID) == "" {
+			return GetOnboardingInstanceResult{}, models.ErrForbidden
+		}
+	}
+
 	inst, err := s.Instances.GetInstance(ctx, instanceID)
 	if err != nil {
 		return GetOnboardingInstanceResult{}, err
+	}
+	if !allowed {
+		if strings.TrimSpace(*actorClientID) != inst.ClientID {
+			return GetOnboardingInstanceResult{}, models.ErrForbidden
+		}
 	}
 
 	return GetOnboardingInstanceResult{
@@ -185,9 +200,6 @@ func (s *OnboardingInstanceService) ListOnboardingInstances(ctx context.Context,
 	allowed, err := s.Instances.CanManageOnboardingInstances(ctx, actorUserID)
 	if err != nil {
 		return ListOnboardingInstancesResult{}, err
-	}
-	if !allowed {
-		return ListOnboardingInstancesResult{}, models.ErrForbidden
 	}
 
 	limit := in.Limit
@@ -202,7 +214,19 @@ func (s *OnboardingInstanceService) ListOnboardingInstances(ctx context.Context,
 		offset = 0
 	}
 
-	rows, err := s.Instances.ListInstances(ctx, limit, offset)
+	var rows []data_access.OnboardingInstanceListItem
+	if allowed {
+		rows, err = s.Instances.ListInstances(ctx, limit, offset)
+	} else {
+		actorClientID, lookupErr := s.Instances.GetActorClientID(ctx, actorUserID)
+		if lookupErr != nil {
+			return ListOnboardingInstancesResult{}, lookupErr
+		}
+		if actorClientID == nil || strings.TrimSpace(*actorClientID) == "" {
+			return ListOnboardingInstancesResult{}, models.ErrForbidden
+		}
+		rows, err = s.Instances.ListInstancesByClient(ctx, *actorClientID, limit, offset)
+	}
 	if err != nil {
 		return ListOnboardingInstancesResult{}, err
 	}

@@ -128,6 +128,49 @@ SET
   created_at = EXCLUDED.created_at,
   updated_at = EXCLUDED.updated_at;
 
+-- Demo client-linked users (users tied to seeded client companies)
+WITH seed_client_users(role_name, name, email, client_id) AS (
+  VALUES
+    ('viewer',             'Seed Acme Ops Viewer',             'seed.client.user.acme.ops@local.dev',        '10000000-0000-0000-0000-000000000001'),
+    ('onboarding_manager', 'Seed Acme Onboarding Lead',        'seed.client.user.acme.onboarding@local.dev', '10000000-0000-0000-0000-000000000001'),
+    ('viewer',             'Seed Nimbus Finance Viewer',       'seed.client.user.nimbus.finance@local.dev',  '10000000-0000-0000-0000-000000000002'),
+    ('account_manager',    'Seed Nimbus Success Manager',      'seed.client.user.nimbus.cs@local.dev',       '10000000-0000-0000-0000-000000000002'),
+    ('viewer',             'Seed Meridian Ops Viewer',         'seed.client.user.meridian.ops@local.dev',    '10000000-0000-0000-0000-000000000003'),
+    ('onboarding_manager', 'Seed Meridian IT Lead',            'seed.client.user.meridian.it@local.dev',     '10000000-0000-0000-0000-000000000003'),
+    ('viewer',             'Seed Harbor Compliance Viewer',    'seed.client.user.harbor.compliance@local.dev','10000000-0000-0000-0000-000000000004'),
+    ('account_manager',    'Seed Harbor Partner Manager',      'seed.client.user.harbor.partner@local.dev',  '10000000-0000-0000-0000-000000000004'),
+    ('viewer',             'Seed Solstice Executive Viewer',   'seed.client.user.solstice.exec@local.dev',   '10000000-0000-0000-0000-000000000005'),
+    ('admin',              'Seed Solstice Program Owner',      'seed.client.user.solstice.owner@local.dev',  '10000000-0000-0000-0000-000000000005')
+)
+INSERT INTO app_user (name, email, is_active, client_id)
+SELECT su.name, su.email, true, su.client_id::uuid
+FROM seed_client_users su
+ON CONFLICT (email) DO UPDATE
+SET
+  name = EXCLUDED.name,
+  is_active = true,
+  client_id = EXCLUDED.client_id;
+
+WITH seed_client_users(role_name, email) AS (
+  VALUES
+    ('viewer',             'seed.client.user.acme.ops@local.dev'),
+    ('onboarding_manager', 'seed.client.user.acme.onboarding@local.dev'),
+    ('viewer',             'seed.client.user.nimbus.finance@local.dev'),
+    ('account_manager',    'seed.client.user.nimbus.cs@local.dev'),
+    ('viewer',             'seed.client.user.meridian.ops@local.dev'),
+    ('onboarding_manager', 'seed.client.user.meridian.it@local.dev'),
+    ('viewer',             'seed.client.user.harbor.compliance@local.dev'),
+    ('account_manager',    'seed.client.user.harbor.partner@local.dev'),
+    ('viewer',             'seed.client.user.solstice.exec@local.dev'),
+    ('admin',              'seed.client.user.solstice.owner@local.dev')
+)
+INSERT INTO user_role (user_id, role_id)
+SELECT u.user_id, r.role_id
+FROM seed_client_users su
+JOIN app_user u ON u.email = su.email
+JOIN role r ON r.name = su.role_name
+ON CONFLICT (user_id, role_id) DO NOTHING;
+
 -- Demo onboarding templates
 INSERT INTO onboarding_template (template_id, name, version, status, category, created_at)
 VALUES

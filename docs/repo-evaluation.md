@@ -28,6 +28,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 
 - Protected routes require `X-User-Id`; there is no real auth provider yet.
 - `admin`, `account_manager`, and `onboarding_manager` can manage clients and onboarding runtime data.
+- Users linked to a client via `app_user.client_id` can read onboarding dashboards for that same client.
 - Only `admin` and `onboarding_manager` can manage template catalogs.
 - Client creation checks exact case-insensitive name and business email duplicates.
 - A client can have only one active onboarding instance unless an admin uses override.
@@ -90,28 +91,29 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 28. Override an active onboarding as an admin, cancel the old active onboarding, and create a new one.
 29. List onboarding instances with aggregate progress counts.
 30. Load a full onboarding instance with nested phases, nested steps, and computed progress.
+31. Allow client-linked users to list/view onboarding instances only for their own client.
 
 ### Phase Instances
 
-31. Create a phase instance from an existing phase template under a specific onboarding instance.
-32. Insert a client-specific phase at a requested sequence position.
-33. Update a client-specific phase's name, description, duration, and notes.
-34. Soft-delete a client-specific phase and normalize later phase ordering.
-35. Complete a phase when all countable steps are done.
-36. Complete a blocked or incomplete phase with admin override and capture incomplete tasks.
-37. Auto-activate the next phase when the current phase completes.
-38. Auto-complete the onboarding instance when the last remaining phase completes.
+32. Create a phase instance from an existing phase template under a specific onboarding instance.
+33. Insert a client-specific phase at a requested sequence position.
+34. Update a client-specific phase's name, description, duration, and notes.
+35. Soft-delete a client-specific phase and normalize later phase ordering.
+36. Complete a phase when all countable steps are done.
+37. Complete a blocked or incomplete phase with admin override and capture incomplete tasks.
+38. Auto-activate the next phase when the current phase completes.
+39. Auto-complete the onboarding instance when the last remaining phase completes.
 
 ### Step Instances
 
-39. Create a step instance from a step template under a compatible phase instance.
-40. Create a custom step inside a client-specific phase.
-41. Assign or reassign step owners to active privileged users.
-42. Move a step through `not_started`, `in_progress`, `completed`, `skipped`, and `blocked`.
-43. Set or clear `closed_at` automatically as completion state changes.
-44. Auto-complete a phase when the last non-skipped step becomes completed.
-45. Reopen a completed phase if a completed step is reverted to a non-complete state.
-46. Reopen a completed onboarding instance if a completed phase is reopened through a step-status revert.
+40. Create a step instance from a step template under a compatible phase instance.
+41. Create a custom step inside a client-specific phase.
+42. Assign or reassign step owners to active users with at least one role (including `viewer`).
+43. Move a step through `not_started`, `in_progress`, `completed`, `skipped`, and `blocked`.
+44. Set or clear `closed_at` automatically as completion state changes.
+45. Auto-complete a phase when the last non-skipped step becomes completed.
+46. Reopen a completed phase if a completed step is reverted to a non-complete state.
+47. Reopen a completed onboarding instance if a completed phase is reopened through a step-status revert.
 
 ## Current Gaps
 

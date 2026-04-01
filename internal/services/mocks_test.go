@@ -278,6 +278,14 @@ func (m *MockOnboardingInstanceRepository) CanManageOnboardingInstances(ctx cont
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockOnboardingInstanceRepository) GetActorClientID(ctx context.Context, userID string) (*string, error) {
+	args := m.Called(ctx, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*string), args.Error(1)
+}
+
 func (m *MockOnboardingInstanceRepository) IsTemplatePublished(ctx context.Context, templateID string) (bool, error) {
 	args := m.Called(ctx, templateID)
 	return args.Bool(0), args.Error(1)
@@ -315,5 +323,10 @@ func (m *MockOnboardingInstanceRepository) GetInstance(ctx context.Context, inst
 
 func (m *MockOnboardingInstanceRepository) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
 	args := m.Called(ctx, limit, offset)
+	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
+	args := m.Called(ctx, clientID, limit, offset)
 	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
 }

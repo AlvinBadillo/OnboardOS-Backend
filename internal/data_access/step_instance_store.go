@@ -109,11 +109,13 @@ SELECT EXISTS (
   JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
   JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
   JOIN app_user u ON u.user_id = $2::uuid
-  JOIN user_role ur ON ur.user_id = u.user_id
-  JOIN role r ON r.role_id = ur.role_id
   WHERE si.step_instance_id = $1::uuid
     AND u.is_active = true
-    AND r.name IN ('admin','account_manager','onboarding_manager')
+    AND EXISTS (
+      SELECT 1
+      FROM user_role ur
+      WHERE ur.user_id = u.user_id
+    )
     AND oi.client_id IS NOT NULL
 );
 `

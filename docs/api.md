@@ -20,6 +20,15 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 - Client creation: `admin`, `account_manager`, `onboarding_manager`
 - Onboarding/Phase/Step template read-write routes: `admin`, `onboarding_manager`
+- Runtime onboarding management routes (instances/phases/steps/blockers): `admin`, `account_manager`, `onboarding_manager`
+- Client-linked read access: users with `app_user.client_id` can read onboarding dashboards for their own client (`GET /onboarding-instances`, `GET /onboarding-instances/:instance_id`)
+- Viewer role: not allowed to run management mutations, but can read own client onboarding dashboard when client-linked
+
+### Viewer Permission Clarification
+
+- `viewer` users can authenticate and read onboarding dashboards only for their own linked client (when `app_user.client_id` is set).
+- `viewer` users receive `403` for management mutations.
+- `viewer` users can now be selected as step owners via `PATCH /step-instances/:step_instance_id/owner` if active.
 
 ## Content Type
 
@@ -148,6 +157,7 @@ Success response (`201`) example:
 ### `GET /users`
 
 Lists application users for owner-assignment pickers.
+This includes users across roles, including `viewer`.
 
 Optional query params:
 
@@ -812,6 +822,9 @@ Success response: `204 No Content`
 ### `GET /onboarding-instances`
 
 Lists onboarding instances with onboarding template name and computed progress.
+Access:
+- `admin`, `account_manager`, `onboarding_manager`: can list all clients.
+- Client-linked users (including `viewer`): can list only onboarding instances where `onboarding_instance.client_id = app_user.client_id`.
 
 Optional query params:
 
@@ -861,6 +874,9 @@ Success response (`201`) returns the created onboarding instance with generated 
 ### `GET /onboarding-instances/:instance_id`
 
 Returns onboarding instance details plus calculated progress.
+Access:
+- `admin`, `account_manager`, `onboarding_manager`: can read any instance.
+- Client-linked users (including `viewer`): can read only instances for their own `app_user.client_id`.
 
 Success response (`200`) shape:
 
@@ -1035,6 +1051,8 @@ Success response: `201` with created `step_instance`.
 ### `PATCH /step-instances/:step_instance_id/owner`
 
 Assigns or reassigns a step owner.
+Actor must be one of: `admin`, `account_manager`, `onboarding_manager`.
+Target owner must be an active user with at least one assigned role (including `viewer`).
 
 Required JSON fields:
 

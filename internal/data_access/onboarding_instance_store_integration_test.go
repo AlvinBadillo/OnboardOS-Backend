@@ -183,13 +183,24 @@ func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
 	actorUserID := insertIntegrationUser(t, ctx, pool, "actor")
 	ownerOneID := insertIntegrationUser(t, ctx, pool, "owner-one")
 	ownerTwoID := insertIntegrationUser(t, ctx, pool, "owner-two")
+	ownerViewerID := insertIntegrationUser(t, ctx, pool, "owner-viewer")
+	ownerNoRoleID := insertIntegrationUser(t, ctx, pool, "owner-no-role")
 	assignRoleToUser(t, ctx, pool, actorUserID, "onboarding_manager")
 	assignRoleToUser(t, ctx, pool, ownerOneID, "account_manager")
 	assignRoleToUser(t, ctx, pool, ownerTwoID, "admin")
+	assignRoleToUser(t, ctx, pool, ownerViewerID, "viewer")
 
 	assignable, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerOneID)
 	require.NoError(t, err)
 	require.True(t, assignable)
+
+	assignableViewer, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerViewerID)
+	require.NoError(t, err)
+	require.True(t, assignableViewer)
+
+	assignableNoRole, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerNoRoleID)
+	require.NoError(t, err)
+	require.False(t, assignableNoRole)
 
 	reason := "initial assignment"
 	updated, err := stepStore.AssignStepOwner(ctx, AssignStepOwnerParams{

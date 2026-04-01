@@ -217,12 +217,14 @@ func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.
 	}
 
 	cases := []struct {
-		name      string
-		allow     bool
-		allowErr  error
-		getResult models.OnboardingInstance
-		getErr    error
-		wantErrIs error
+		name          string
+		allow         bool
+		allowErr      error
+		actorClientID *string
+		clientLookup  error
+		getResult     models.OnboardingInstance
+		getErr        error
+		wantErrIs     error
 	}{
 		{
 			name:      "forbidden when actor lacks role",
@@ -241,6 +243,19 @@ func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.
 			wantErrIs: models.ErrNotFound,
 		},
 		{
+			name:          "client-scoped user can access own instance",
+			allow:         false,
+			actorClientID: ptrString("client-1"),
+			getResult:     inst,
+		},
+		{
+			name:          "client-scoped user blocked from other client instance",
+			allow:         false,
+			actorClientID: ptrString("client-2"),
+			getResult:     inst,
+			wantErrIs:     models.ErrForbidden,
+		},
+		{
 			name:      "returns instance with computed progress",
 			allow:     true,
 			getResult: inst,
@@ -257,7 +272,13 @@ func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.
 			if tc.name == "invalid when instance id is blank" {
 				inputInstanceID = "   "
 			}
+			if !tc.allow && tc.allowErr == nil && strings.TrimSpace(inputInstanceID) != "" {
+				repo.On("GetActorClientID", ctx, actor).Return(tc.actorClientID, tc.clientLookup)
+			}
 			if tc.allow && strings.TrimSpace(inputInstanceID) != "" {
+				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
+			}
+			if !tc.allow && tc.allowErr == nil && tc.actorClientID != nil && strings.TrimSpace(inputInstanceID) != "" {
 				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
 			}
 
@@ -310,4 +331,46 @@ func TestOnboardingInstanceService_ListOnboardingInstances(t *testing.T) {
 	require.Equal(t, "Default Onboarding", out.Instances[0].OnboardingName)
 	require.InDelta(t, 66.666, out.Instances[0].Progress.TaskCompletionPercent, 0.1)
 	require.False(t, out.Instances[0].Progress.IsComplete)
+}
+
+func TestOnboardingInstanceService_ListOnboardingInstances_ClientScoped(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(MockOnboardingInstanceRepository)
+
+	repo.On("CanManageOnboardingInstances", ctx, actor).Return(false, nil)
+	repo.On("GetActorClientID", ctx, actor).Return(ptrString("client-1"), nil)
+	repo.On("ListInstancesByClient", ctx, "client-1", 50, 0).Return([]data_access.OnboardingInstanceListItem{
+		{
+			InstanceID:      "inst-1",
+			ClientID:        "client-1",
+			TemplateID:      "template-1",
+			OnboardingName:  "Client Scoped Onboarding",
+			Status:          "active",
+			StartDate:       time.Now(),
+			TotalTasks:      5,
+			CompletedTasks:  3,
+			TotalPhases:     2,
+			CompletedPhases: 1,
+		},
+	}, nil)
+
+	svc := NewOnboardingInstanceService(repo)
+	out, err := svc.ListOnboardingInstances(ctx, actor, ListOnboardingInstancesInput{})
+	require.NoError(t, err)
+	require.Len(t, out.Instances, 1)
+	require.Equal(t, "client-1", out.Instances[0].ClientID)
+}
+
+func TestOnboardingInstanceService_ListOnboardingInstances_ForbiddenWithoutClientScope(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(MockOnboardingInstanceRepository)
+
+	repo.On("CanManageOnboardingInstances", ctx, actor).Return(false, nil)
+	repo.On("GetActorClientID", ctx, actor).Return((*string)(nil), nil)
+
+	svc := NewOnboardingInstanceService(repo)
+	_, err := svc.ListOnboardingInstances(ctx, actor, ListOnboardingInstancesInput{})
+	require.ErrorIs(t, err, models.ErrForbidden)
 }

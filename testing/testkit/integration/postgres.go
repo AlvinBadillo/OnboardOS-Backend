@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -134,10 +133,8 @@ func applyInitialSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("read schema file: %w", err)
 	}
 
-	for _, stmt := range splitSQLStatements(string(raw)) {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			return fmt.Errorf("exec schema statement: %w", err)
-		}
+	if _, err := pool.Exec(ctx, string(raw)); err != nil {
+		return fmt.Errorf("exec schema statement: %w", err)
 	}
 
 	return nil
@@ -152,17 +149,4 @@ func resolveSchemaPath() (string, error) {
 	// testing/testkit/integration/postgres.go -> ../../.. -> repo root
 	root := filepath.Clean(filepath.Join(filepath.Dir(currentFile), "..", "..", ".."))
 	return filepath.Join(root, "dev", "db", "initial_schema.sql"), nil
-}
-
-func splitSQLStatements(raw string) []string {
-	chunks := strings.Split(raw, ";")
-	out := make([]string, 0, len(chunks))
-	for _, chunk := range chunks {
-		stmt := strings.TrimSpace(chunk)
-		if stmt == "" {
-			continue
-		}
-		out = append(out, stmt+";")
-	}
-	return out
 }
