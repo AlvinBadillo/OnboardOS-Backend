@@ -98,6 +98,22 @@ type CreateClientParams struct {
 	CreatedByUserID       *string
 }
 
+type UpdateClientParams struct {
+	ClientID              string
+	Name                  string
+	BusinessEmail         string
+	PrimaryContactName    string
+	PrimaryContactEmail   string
+	PhoneNumber           string
+	CountryRegion         string
+	SecondaryContactName  *string
+	SecondaryContactEmail *string
+	TimeZone              *string
+	BillingAddress        *string
+	Notes                 *string
+	Status                string
+}
+
 func (s *ClientStore) CreateClient(ctx context.Context, p CreateClientParams) (CreatedClient, error) {
 	const q = `
 INSERT INTO client (
@@ -237,4 +253,56 @@ WHERE c.client_id = $1::uuid;
 		return ClientDetails{}, fmt.Errorf("get client by id: %w", err)
 	}
 	return out, nil
+}
+
+func (s *ClientStore) UpdateClient(ctx context.Context, p UpdateClientParams) (ClientDetails, error) {
+	const q = `
+UPDATE client
+SET
+  name = $2,
+  business_email = $3,
+  primary_contact_name = $4,
+  primary_contact_email = $5,
+  phone_number = $6,
+  country_region = $7,
+  secondary_contact_name = $8,
+  secondary_contact_email = $9,
+  time_zone = $10,
+  billing_address = $11,
+  notes = $12,
+  status = $13,
+  updated_at = now()
+WHERE client_id = $1::uuid;
+`
+
+	tag, err := s.DB.Exec(
+		ctx, q,
+		p.ClientID,
+		p.Name,
+		p.BusinessEmail,
+		p.PrimaryContactName,
+		p.PrimaryContactEmail,
+		p.PhoneNumber,
+		p.CountryRegion,
+		p.SecondaryContactName,
+		p.SecondaryContactEmail,
+		p.TimeZone,
+		p.BillingAddress,
+		p.Notes,
+		p.Status,
+	)
+	if err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
+			return ClientDetails{}, models.ErrConflict
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return ClientDetails{}, models.ErrValidation
+		}
+		return ClientDetails{}, fmt.Errorf("update client: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ClientDetails{}, models.ErrNotFound
+	}
+
+	return s.GetClientByID(ctx, p.ClientID)
 }

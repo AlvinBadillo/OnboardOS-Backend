@@ -25,8 +25,10 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 ## Roles
 
-- Client creation: `admin`, `account_manager`, `onboarding_manager`
+- Client record management: `admin`, `account_manager`, `onboarding_manager`
+- Onboarding instance operations: `admin`, `account_manager`, `onboarding_manager`
 - Onboarding/Phase/Step template read-write routes: `admin`, `onboarding_manager`
+- User management: `admin`, `account_manager`, `onboarding_manager`
 
 ## Content Type
 
@@ -48,6 +50,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /clients`
 - `GET /clients`
 - `GET /clients/:client_id`
+- `PATCH /clients/:client_id`
 - `GET /users`
 - `POST /users`
 - `POST /onboarding-templates`
@@ -71,6 +74,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /onboarding-instances`
 - `GET /onboarding-instances`
 - `GET /onboarding-instances/:instance_id`
+- `DELETE /onboarding-instances/:instance_id`
 - `POST /phase-instances`
 - `POST /onboarding-instances/:instance_id/phases`
 - `PATCH /phase-instances/:phase_instance_id/client`
@@ -295,6 +299,34 @@ Duplicate confirmation response (`409`):
   "matches": []
 }
 ```
+
+---
+
+## Clients
+
+### `POST /clients`
+
+Creates a client record.
+
+### `GET /clients`
+
+Lists clients with optional search and pagination.
+
+### `GET /clients/:client_id`
+
+Returns one client with its latest onboarding metadata snapshot when available.
+
+### `PATCH /clients/:client_id`
+
+Updates editable client fields.
+
+Behavior:
+
+- Supports updating core contact fields and `status`.
+- `status` must remain either `draft` or `active`.
+- This endpoint updates the client record only; it does not create, replace, or delete onboarding instances.
+
+Success response (`200`) returns the updated client record.
 
 ---
 
@@ -852,6 +884,13 @@ Success response (`200`) example:
 
 Creates a client onboarding instance from a published onboarding template.
 
+Behavior:
+
+- The template must already be `published`.
+- The client only needs to exist; it does not need to be in `draft` status.
+- A client cannot receive a new onboarding instance while it already has a current live instance in `active` or `not_started` status.
+- `admin_override` is still supported for the legacy cancel-and-recreate path, but the preferred UI flow is now explicit deletion followed by reassignment.
+
 Required JSON fields:
 
 - `client_id`
@@ -889,6 +928,27 @@ Success response (`200`) shape:
     "task_completion_percent": 30.0,
     "is_complete": false
   }
+}
+```
+
+### `DELETE /onboarding-instances/:instance_id`
+
+Permanently deletes an onboarding instance.
+
+Behavior:
+
+- Deleting the onboarding instance also deletes its nested phase instances, step instances, blockers, and related audit rows through cascading database constraints.
+- This is the supported replacement flow when a client already has a current onboarding instance and needs a new template assigned.
+
+Optional JSON field:
+
+- `reason`
+
+Success response (`200`) example:
+
+```json
+{
+  "status": "deleted"
 }
 ```
 

@@ -16,6 +16,7 @@ type ClientRepository interface {
 	CreateClient(ctx context.Context, p data_access.CreateClientParams) (data_access.CreatedClient, error)
 	ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error)
 	GetClientByID(ctx context.Context, clientID string) (data_access.ClientDetails, error)
+	UpdateClient(ctx context.Context, p data_access.UpdateClientParams) (data_access.ClientDetails, error)
 }
 
 type ClientService struct {
@@ -61,6 +62,29 @@ type ListClientsResult struct {
 }
 
 type GetClientByIDResult struct {
+	Client data_access.ClientDetails
+}
+
+type UpdateClientInput struct {
+	ClientID string
+
+	Name                *string
+	BusinessEmail       *string
+	PrimaryContactName  *string
+	PrimaryContactEmail *string
+	PhoneNumber         *string
+	CountryRegion       *string
+
+	SecondaryContactName  *string
+	SecondaryContactEmail *string
+	TimeZone              *string
+	BillingAddress        *string
+	Notes                 *string
+
+	Status *string
+}
+
+type UpdateClientResult struct {
 	Client data_access.ClientDetails
 }
 
@@ -147,4 +171,77 @@ func (s *ClientService) GetClientByID(ctx context.Context, actorUserID string, c
 		return GetClientByIDResult{}, err
 	}
 	return GetClientByIDResult{Client: client}, nil
+}
+
+func (s *ClientService) UpdateClient(ctx context.Context, actorUserID string, in UpdateClientInput) (UpdateClientResult, error) {
+	allowed, err := s.Users.CanCreateClient(ctx, actorUserID)
+	if err != nil {
+		return UpdateClientResult{}, err
+	}
+	if !allowed {
+		return UpdateClientResult{}, models.ErrForbidden
+	}
+
+	if in.ClientID == "" {
+		return UpdateClientResult{}, models.ErrValidation
+	}
+
+	current, err := s.Clients.GetClientByID(ctx, in.ClientID)
+	if err != nil {
+		return UpdateClientResult{}, err
+	}
+
+	name := mergeRequiredString(current.Name, in.Name)
+	businessEmail := mergeRequiredString(current.BusinessEmail, in.BusinessEmail)
+	primaryContactName := mergeRequiredString(current.PrimaryContactName, in.PrimaryContactName)
+	primaryContactEmail := mergeRequiredString(current.PrimaryContactEmail, in.PrimaryContactEmail)
+	phoneNumber := mergeRequiredString(current.PhoneNumber, in.PhoneNumber)
+	countryRegion := mergeRequiredString(current.CountryRegion, in.CountryRegion)
+
+	if name == "" || businessEmail == "" || primaryContactName == "" || primaryContactEmail == "" || phoneNumber == "" || countryRegion == "" {
+		return UpdateClientResult{}, models.ErrValidation
+	}
+
+	status := current.Status
+	if in.Status != nil {
+		status = *in.Status
+	}
+
+	updated, err := s.Clients.UpdateClient(ctx, data_access.UpdateClientParams{
+		ClientID:              in.ClientID,
+		Name:                  name,
+		BusinessEmail:         businessEmail,
+		PrimaryContactName:    primaryContactName,
+		PrimaryContactEmail:   primaryContactEmail,
+		PhoneNumber:           phoneNumber,
+		CountryRegion:         countryRegion,
+		SecondaryContactName:  mergeOptionalString(current.SecondaryContactName, in.SecondaryContactName),
+		SecondaryContactEmail: mergeOptionalString(current.SecondaryContactEmail, in.SecondaryContactEmail),
+		TimeZone:              mergeOptionalString(current.TimeZone, in.TimeZone),
+		BillingAddress:        mergeOptionalString(current.BillingAddress, in.BillingAddress),
+		Notes:                 mergeOptionalString(current.Notes, in.Notes),
+		Status:                status,
+	})
+	if err != nil {
+		return UpdateClientResult{}, err
+	}
+
+	return UpdateClientResult{Client: updated}, nil
+}
+
+func mergeRequiredString(current string, next *string) string {
+	if next == nil {
+		return current
+	}
+	return *next
+}
+
+func mergeOptionalString(current *string, next *string) *string {
+	if next == nil {
+		return current
+	}
+	if *next == "" {
+		return nil
+	}
+	return next
 }

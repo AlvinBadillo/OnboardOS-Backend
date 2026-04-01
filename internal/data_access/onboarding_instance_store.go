@@ -79,17 +79,19 @@ SELECT EXISTS (
 	return ok, nil
 }
 
-func (s *OnboardingInstanceStore) IsClientDraft(ctx context.Context, clientID string) (bool, error) {
+func (s *OnboardingInstanceStore) ClientExists(ctx context.Context, clientID string) (bool, error) {
 	const q = `
-SELECT status::text
-FROM client
-WHERE client_id = $1::uuid;
+SELECT EXISTS (
+  SELECT 1
+  FROM client
+  WHERE client_id = $1::uuid
+);
 `
-	var status string
-	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(clientID)).Scan(&status); err != nil {
-		return false, fmt.Errorf("client status check: %w", err)
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(clientID)).Scan(&ok); err != nil {
+		return false, fmt.Errorf("client existence check: %w", err)
 	}
-	return status == "draft", nil
+	return ok, nil
 }
 
 func (s *OnboardingInstanceStore) HasActiveOnboarding(ctx context.Context, clientID string) (bool, error) {
@@ -98,7 +100,7 @@ SELECT EXISTS (
   SELECT 1
   FROM onboarding_instance
   WHERE client_id = $1::uuid
-    AND status = 'active'
+    AND status IN ('active', 'not_started')
 );
 `
 	var ok bool
@@ -579,4 +581,19 @@ LIMIT $1 OFFSET $2;
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+func (s *OnboardingInstanceStore) DeleteInstance(ctx context.Context, instanceID string) error {
+	const q = `
+DELETE FROM onboarding_instance
+WHERE instance_id = $1::uuid;
+`
+	tag, err := s.DB.Exec(ctx, q, strings.TrimSpace(instanceID))
+	if err != nil {
+		return fmt.Errorf("delete onboarding instance: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
 }

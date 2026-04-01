@@ -264,3 +264,54 @@ func TestClientService_GetClientByID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "client-001", out.Client.ClientID)
 }
+
+func TestClientService_UpdateClient(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	users := new(MockUserAuthorizer)
+	clients := new(MockClientRepository)
+
+	name := "Acme Updated"
+	status := "active"
+
+	users.On("CanCreateClient", ctx, actor).Return(true, nil)
+	clients.On("GetClientByID", ctx, "client-001").Return(data_access.ClientDetails{
+		ClientID:            "client-001",
+		Name:                "Acme",
+		BusinessEmail:       "biz@acme.com",
+		PrimaryContactName:  "Jane",
+		PrimaryContactEmail: "jane@acme.com",
+		PhoneNumber:         "+1 787 555 1234",
+		CountryRegion:       "PR",
+		Status:              "draft",
+	}, nil)
+	clients.On("UpdateClient", ctx, data_access.UpdateClientParams{
+		ClientID:              "client-001",
+		Name:                  "Acme Updated",
+		BusinessEmail:         "biz@acme.com",
+		PrimaryContactName:    "Jane",
+		PrimaryContactEmail:   "jane@acme.com",
+		PhoneNumber:           "+1 787 555 1234",
+		CountryRegion:         "PR",
+		SecondaryContactName:  nil,
+		SecondaryContactEmail: nil,
+		TimeZone:              nil,
+		BillingAddress:        nil,
+		Notes:                 nil,
+		Status:                "active",
+	}).Return(data_access.ClientDetails{
+		ClientID: "client-001",
+		Name:     "Acme Updated",
+		Status:   "active",
+	}, nil)
+
+	svc := NewClientService(users, clients)
+	out, err := svc.UpdateClient(ctx, actor, UpdateClientInput{
+		ClientID: "client-001",
+		Name:     &name,
+		Status:   &status,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Acme Updated", out.Client.Name)
+	require.Equal(t, "active", out.Client.Status)
+}

@@ -348,6 +348,11 @@ definitions:
       reason:
         type: string
     type: object
+  handlers.DeleteOnboardingInstanceRequest:
+    properties:
+      reason:
+        type: string
+    type: object
   handlers.ErrorResponse:
     properties:
       error:
@@ -414,6 +419,33 @@ definitions:
         type: integer
     required:
     - name
+    type: object
+  handlers.UpdateClientRequest:
+    properties:
+      billing_address:
+        type: string
+      business_email:
+        type: string
+      country_region:
+        type: string
+      name:
+        type: string
+      notes:
+        type: string
+      phone_number:
+        type: string
+      primary_contact_email:
+        type: string
+      primary_contact_name:
+        type: string
+      secondary_contact_email:
+        type: string
+      secondary_contact_name:
+        type: string
+      status:
+        type: string
+      time_zone:
+        type: string
     type: object
   handlers.UpdatePhaseTemplateRequest:
     properties:
@@ -838,6 +870,59 @@ paths:
       summary: Get client by ID
       tags:
       - Clients
+    patch:
+      consumes:
+      - application/json
+      description: Updates editable client fields including contact information and
+        status.
+      parameters:
+      - description: Client ID
+        in: path
+        name: client_id
+        required: true
+        type: string
+      - description: Client patch payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateClientRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/data_access.ClientDetails'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update client
+      tags:
+      - Clients
   /db-check:
     get:
       description: Pings the configured database connection pool and reports whether
@@ -956,6 +1041,54 @@ paths:
       tags:
       - Onboarding Instances
   /onboarding-instances/{instance_id}:
+    delete:
+      consumes:
+      - application/json
+      description: Permanently deletes an onboarding instance and all nested phase,
+        step, blocker, and audit rows via cascading deletes.
+      parameters:
+      - description: Onboarding instance ID
+        in: path
+        name: instance_id
+        required: true
+        type: string
+      - description: Optional deletion reason placeholder
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/handlers.DeleteOnboardingInstanceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Delete onboarding instance
+      tags:
+      - Onboarding Instances
     get:
       description: Returns an onboarding instance with nested phases, steps, blockers,
         and progress.

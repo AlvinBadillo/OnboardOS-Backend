@@ -24,6 +24,7 @@ func setupClientRouter(h *ClientHTTP, withUser bool) *gin.Engine {
 	group.POST("/clients", h.CreateClient)
 	group.GET("/clients", h.ListClients)
 	group.GET("/clients/:client_id", h.GetClientByID)
+	group.PATCH("/clients/:client_id", h.UpdateClient)
 
 	return r
 }
@@ -199,4 +200,52 @@ func TestGetClientByID_OK_IncludesOnboardingInstanceMetadata(t *testing.T) {
 	require.Equal(t, "instance-001", resp["onboarding_instance_id"])
 	require.Equal(t, "template-001", resp["onboarding_template_id"])
 	require.Equal(t, "active", resp["onboarding_status"])
+}
+
+func TestUpdateClient_OK(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	mockSvc.
+		On("UpdateClient", mock.Anything, "user-123", mock.AnythingOfType("services.UpdateClientInput")).
+		Return(services.UpdateClientResult{
+			Client: data_access.ClientDetails{
+				ClientID: "client-001",
+				Name:     "Acme Updated",
+				Status:   "active",
+			},
+		}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":                   "Acme Updated",
+		"business_email":         "updated@acme.com",
+		"primary_contact_name":   "Jane Updated",
+		"primary_contact_email":  "jane.updated@acme.com",
+		"phone_number":           "+1 787 555 9999",
+		"country_region":         "US",
+		"secondary_contact_name": "",
+		"status":                 "active",
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/clients/client-001", body)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "Acme Updated", resp["name"])
+	require.Equal(t, "active", resp["status"])
+}
+
+func TestUpdateClient_BadRequest_InvalidStatus(t *testing.T) {
+	mockSvc := new(MockClientCreator)
+	h := &ClientHTTP{Svc: mockSvc}
+	r := setupClientRouter(h, true)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"status": "paused",
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/clients/client-001", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	mockSvc.AssertNotCalled(t, "UpdateClient")
 }

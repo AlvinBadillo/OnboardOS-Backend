@@ -24,6 +24,7 @@ func setupOnboardingInstanceRouter(h *OnboardingInstanceHTTP, withUser bool) *gi
 	}
 	group.GET("/onboarding-instances", h.ListOnboardingInstances)
 	group.GET("/onboarding-instances/:instance_id", h.GetOnboardingInstance)
+	group.DELETE("/onboarding-instances/:instance_id", h.DeleteOnboardingInstance)
 	return r
 }
 
@@ -120,6 +121,36 @@ func TestListOnboardingInstances_OK(t *testing.T) {
 	require.Equal(t, float64(50), progress["task_completion_percent"])
 }
 
+func TestDeleteOnboardingInstance_OK(t *testing.T) {
+	repo := new(mockOnboardingInstanceRepo)
+	h := &OnboardingInstanceHTTP{Svc: services.NewOnboardingInstanceService(repo)}
+	r := setupOnboardingInstanceRouter(h, true)
+
+	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
+	repo.On("DeleteInstance", mock.Anything, "inst-1").Return(nil)
+
+	w := testkit.DoJSON(t, r, http.MethodDelete, "/onboarding-instances/inst-1", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "deleted", resp["status"])
+}
+
+func TestDeleteOnboardingInstance_NotFound(t *testing.T) {
+	repo := new(mockOnboardingInstanceRepo)
+	h := &OnboardingInstanceHTTP{Svc: services.NewOnboardingInstanceService(repo)}
+	r := setupOnboardingInstanceRouter(h, true)
+
+	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
+	repo.On("DeleteInstance", mock.Anything, "inst-1").Return(models.ErrNotFound)
+
+	w := testkit.DoJSON(t, r, http.MethodDelete, "/onboarding-instances/inst-1", nil)
+	require.Equal(t, http.StatusNotFound, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "onboarding_instance not found", resp["error"])
+}
+
 type mockOnboardingInstanceRepo struct {
 	mock.Mock
 }
@@ -134,7 +165,7 @@ func (m *mockOnboardingInstanceRepo) IsTemplatePublished(ctx context.Context, te
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *mockOnboardingInstanceRepo) IsClientDraft(ctx context.Context, clientID string) (bool, error) {
+func (m *mockOnboardingInstanceRepo) ClientExists(ctx context.Context, clientID string) (bool, error) {
 	args := m.Called(ctx, clientID)
 	return args.Bool(0), args.Error(1)
 }
@@ -167,4 +198,9 @@ func (m *mockOnboardingInstanceRepo) GetInstance(ctx context.Context, instanceID
 func (m *mockOnboardingInstanceRepo) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
 	args := m.Called(ctx, limit, offset)
 	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
+}
+
+func (m *mockOnboardingInstanceRepo) DeleteInstance(ctx context.Context, instanceID string) error {
+	args := m.Called(ctx, instanceID)
+	return args.Error(0)
 }

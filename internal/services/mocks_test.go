@@ -135,6 +135,11 @@ func (m *MockClientRepository) GetClientByID(ctx context.Context, clientID strin
 	return args.Get(0).(data_access.ClientDetails), args.Error(1)
 }
 
+func (m *MockClientRepository) UpdateClient(ctx context.Context, p data_access.UpdateClientParams) (data_access.ClientDetails, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.ClientDetails), args.Error(1)
+}
+
 type MockOnboardingTemplateAuthorizer struct {
 	mock.Mock
 }
@@ -283,7 +288,7 @@ func (m *MockOnboardingInstanceRepository) IsTemplatePublished(ctx context.Conte
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockOnboardingInstanceRepository) IsClientDraft(ctx context.Context, clientID string) (bool, error) {
+func (m *MockOnboardingInstanceRepository) ClientExists(ctx context.Context, clientID string) (bool, error) {
 	args := m.Called(ctx, clientID)
 	return args.Bool(0), args.Error(1)
 }
@@ -316,4 +321,9 @@ func (m *MockOnboardingInstanceRepository) GetInstance(ctx context.Context, inst
 func (m *MockOnboardingInstanceRepository) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
 	args := m.Called(ctx, limit, offset)
 	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) DeleteInstance(ctx context.Context, instanceID string) error {
+	args := m.Called(ctx, instanceID)
+	return args.Error(0)
 }

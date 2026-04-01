@@ -23,6 +23,10 @@ type CreateOnboardingInstanceRequest struct {
 	AdminOverride  bool    `json:"admin_override"`
 }
 
+type DeleteOnboardingInstanceRequest struct {
+	Reason *string `json:"reason"`
+}
+
 // CreateOnboardingInstance godoc
 // @Summary Create onboarding instance
 // @Description Creates a live onboarding instance from a published onboarding template.
@@ -129,6 +133,56 @@ func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, out)
+}
+
+// DeleteOnboardingInstance godoc
+// @Summary Delete onboarding instance
+// @Description Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes.
+// @Tags Onboarding Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param instance_id path string true "Onboarding instance ID"
+// @Param request body DeleteOnboardingInstanceRequest false "Optional deletion reason placeholder"
+// @Success 200 {object} StatusResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-instances/{instance_id} [delete]
+func (h *OnboardingInstanceHTTP) DeleteOnboardingInstance(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	instanceID := strings.TrimSpace(c.Param("instance_id"))
+	if instanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid instance_id"})
+		return
+	}
+
+	var req DeleteOnboardingInstanceRequest
+	_ = c.ShouldBindJSON(&req)
+
+	if err := h.Svc.DeleteOnboardingInstance(c.Request.Context(), actorUserID, instanceID); err != nil {
+		log.Printf("DeleteOnboardingInstance error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid instance_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete onboarding_instance"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
 // ListOnboardingInstances godoc

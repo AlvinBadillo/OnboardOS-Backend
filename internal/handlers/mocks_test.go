@@ -80,6 +80,11 @@ func (m *MockClientCreator) GetClientByID(ctx context.Context, actorUserID strin
 	return args.Get(0).(services.GetClientByIDResult), args.Error(1)
 }
 
+func (m *MockClientCreator) UpdateClient(ctx context.Context, actorUserID string, in services.UpdateClientInput) (services.UpdateClientResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateClientResult), args.Error(1)
+}
+
 type MockOnboardingTemplateCreator struct {
 	mock.Mock
 }
