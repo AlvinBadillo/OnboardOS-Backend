@@ -41,6 +41,12 @@ type CreateOnboardingTemplateParams struct {
 	Phases   []CreateOnboardingTemplatePhaseParams
 }
 
+type UpdateOnboardingTemplateParams struct {
+	TemplateID string
+	Name       *string
+	Category   *string
+}
+
 func (s *OnboardingTemplateStore) CanManageOnboardingTemplates(ctx context.Context, userID string) (bool, error) {
 	const q = `
 SELECT EXISTS (
@@ -278,6 +284,112 @@ ORDER BY step_order ASC;
 
 	tmpl.Phases = phases
 	return tmpl, nil
+}
+
+func onboardingTemplateNameExistsExceptTx(ctx context.Context, tx pgx.Tx, name string, excludeTemplateID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM onboarding_template
+  WHERE lower(name) = lower($1)
+    AND template_id <> $2::uuid
+);
+`
+	var ok bool
+	if err := tx.QueryRow(ctx, q, strings.TrimSpace(name), excludeTemplateID).Scan(&ok); err != nil {
+		if pgErr, exists := err.(*pgconn.PgError); exists && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("onboarding template name exists check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *OnboardingTemplateStore) UpdateOnboardingTemplate(ctx context.Context, p UpdateOnboardingTemplateParams) (models.OnboardingTemplate, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const currentTemplateQ = `
+SELECT name, category
+FROM onboarding_template
+WHERE template_id = $1::uuid
+FOR UPDATE;
+`
+	var currentName string
+	var currentCategory string
+	if err := tx.QueryRow(ctx, currentTemplateQ, p.TemplateID).Scan(&currentName, &currentCategory); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.OnboardingTemplate{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.OnboardingTemplate{}, models.ErrValidation
+		}
+		return models.OnboardingTemplate{}, fmt.Errorf("get onboarding template for update: %w", err)
+	}
+
+	targetName := currentName
+	if p.Name != nil {
+		targetName = strings.TrimSpace(*p.Name)
+	}
+
+	targetCategory := currentCategory
+	if p.Category != nil {
+		targetCategory = strings.TrimSpace(*p.Category)
+		if targetCategory == "" {
+			targetCategory = "general"
+		}
+	}
+
+	if strings.EqualFold(targetName, currentName) && targetCategory == currentCategory {
+		if err := tx.Commit(ctx); err != nil {
+			return models.OnboardingTemplate{}, fmt.Errorf("commit tx: %w", err)
+		}
+		return s.GetOnboardingTemplateByID(ctx, p.TemplateID)
+	}
+
+	editableTemplate, err := ensureEditableTemplateByTemplateIDTx(ctx, tx, p.TemplateID)
+	if err != nil {
+		return models.OnboardingTemplate{}, err
+	}
+
+	if p.Name != nil && !strings.EqualFold(targetName, currentName) {
+		exists, err := onboardingTemplateNameExistsExceptTx(ctx, tx, targetName, editableTemplate.TemplateID)
+		if err != nil {
+			return models.OnboardingTemplate{}, err
+		}
+		if exists {
+			return models.OnboardingTemplate{}, models.ErrConflict
+		}
+	}
+
+	const updateQ = `
+UPDATE onboarding_template
+SET name = $2, category = $3
+WHERE template_id = $1::uuid
+RETURNING template_id::text;
+`
+	var updatedTemplateID string
+	if err := tx.QueryRow(ctx, updateQ, editableTemplate.TemplateID, targetName, targetCategory).Scan(&updatedTemplateID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.OnboardingTemplate{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok {
+			switch pgErr.Code {
+			case "22P02", "23514", "23502":
+				return models.OnboardingTemplate{}, models.ErrValidation
+			}
+		}
+		return models.OnboardingTemplate{}, fmt.Errorf("update onboarding template: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("commit tx: %w", err)
+	}
+
+	return s.GetOnboardingTemplateByID(ctx, updatedTemplateID)
 }
 
 func (s *OnboardingTemplateStore) PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {

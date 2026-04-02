@@ -17,6 +17,7 @@ type OnboardingTemplateRepository interface {
 	CreateOnboardingTemplate(ctx context.Context, p data_access.CreateOnboardingTemplateParams) (models.OnboardingTemplate, error)
 	ListOnboardingTemplates(ctx context.Context, search string, limit int, offset int) ([]models.OnboardingTemplate, error)
 	GetOnboardingTemplateByID(ctx context.Context, templateID string) (models.OnboardingTemplate, error)
+	UpdateOnboardingTemplate(ctx context.Context, p data_access.UpdateOnboardingTemplateParams) (models.OnboardingTemplate, error)
 	PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error)
 }
 
@@ -63,6 +64,16 @@ type ListOnboardingTemplatesResult struct {
 }
 
 type GetOnboardingTemplateByIDResult struct {
+	OnboardingTemplate models.OnboardingTemplate
+}
+
+type UpdateOnboardingTemplateInput struct {
+	TemplateID string
+	Name       *string
+	Category   *string
+}
+
+type UpdateOnboardingTemplateResult struct {
 	OnboardingTemplate models.OnboardingTemplate
 }
 
@@ -192,6 +203,52 @@ func (s *OnboardingTemplateService) GetOnboardingTemplateByID(ctx context.Contex
 		return GetOnboardingTemplateByIDResult{}, err
 	}
 	return GetOnboardingTemplateByIDResult{OnboardingTemplate: out}, nil
+}
+
+func (s *OnboardingTemplateService) UpdateOnboardingTemplate(ctx context.Context, actorUserID string, in UpdateOnboardingTemplateInput) (UpdateOnboardingTemplateResult, error) {
+	allowed, err := s.Auth.CanManageOnboardingTemplates(ctx, actorUserID)
+	if err != nil {
+		return UpdateOnboardingTemplateResult{}, err
+	}
+	if !allowed {
+		return UpdateOnboardingTemplateResult{}, models.ErrForbidden
+	}
+
+	templateID := strings.TrimSpace(in.TemplateID)
+	if templateID == "" {
+		return UpdateOnboardingTemplateResult{}, models.ErrValidation
+	}
+	if in.Name == nil && in.Category == nil {
+		return UpdateOnboardingTemplateResult{}, models.ErrValidation
+	}
+
+	var name *string
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		if trimmed == "" {
+			return UpdateOnboardingTemplateResult{}, models.ErrValidation
+		}
+		name = &trimmed
+	}
+
+	var category *string
+	if in.Category != nil {
+		trimmed := strings.TrimSpace(*in.Category)
+		if trimmed == "" {
+			trimmed = "general"
+		}
+		category = &trimmed
+	}
+
+	out, err := s.Repo.UpdateOnboardingTemplate(ctx, data_access.UpdateOnboardingTemplateParams{
+		TemplateID: templateID,
+		Name:       name,
+		Category:   category,
+	})
+	if err != nil {
+		return UpdateOnboardingTemplateResult{}, err
+	}
+	return UpdateOnboardingTemplateResult{OnboardingTemplate: out}, nil
 }
 
 func (s *OnboardingTemplateService) PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (PublishOnboardingTemplateResult, error) {

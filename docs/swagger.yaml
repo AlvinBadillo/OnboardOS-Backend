@@ -266,6 +266,13 @@ definitions:
     - name
     - phases
     type: object
+  handlers.UpdateOnboardingTemplateRequest:
+    properties:
+      category:
+        type: string
+      name:
+        type: string
+    type: object
   handlers.CreateOnboardingTemplateTaskRequest:
     properties:
       is_mandatory:
@@ -1307,6 +1314,59 @@ paths:
       security:
       - DevUserIDAuth: []
       summary: Get onboarding template by ID
+      tags:
+      - Onboarding Templates
+    patch:
+      consumes:
+      - application/json
+      description: Updates editable template metadata. Published templates are cloned
+        into a new draft version before mutation.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      - description: Template metadata update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateOnboardingTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update onboarding template metadata
       tags:
       - Onboarding Templates
   /onboarding-templates/{template_id}/phases:

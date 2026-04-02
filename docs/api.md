@@ -56,6 +56,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /onboarding-templates`
 - `GET /onboarding-templates`
 - `GET /onboarding-templates/:template_id`
+- `PATCH /onboarding-templates/:template_id`
 - `PATCH /onboarding-templates/:template_id/publish`
 - `GET /phase-templates`
 - `GET /phase-templates/:phase_template_id`
@@ -375,6 +376,62 @@ Success response (`200`) example:
   "version": 1,
   "status": "draft",
   "category": "general",
+  "created_at": "2026-03-04T12:34:56Z",
+  "phases": [
+    {
+      "phase_template_id": "uuid",
+      "phase_order": 1,
+      "name": "Kickoff",
+      "tasks": [
+        {
+          "step_template_id": "uuid",
+          "step_order": 1,
+          "name": "Schedule kickoff",
+          "is_mandatory": true,
+          "requires_approval": false,
+          "requires_attachment": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### `PATCH /onboarding-templates/:template_id`
+
+Updates editable top-level template metadata.
+
+Editable JSON fields:
+
+- `name`
+- `category`
+
+Rules:
+
+- Draft templates are updated in place.
+- Published templates are not mutated directly.
+- When a published template is edited, the backend clones it into a new draft version and applies the metadata update there.
+- Template names must remain non-empty and case-insensitively unique across templates.
+- `category` defaults back to `general` if an empty string is submitted.
+
+Example request:
+
+```json
+{
+  "name": "Enterprise Onboarding v2",
+  "category": "enterprise"
+}
+```
+
+Success response (`200`) example:
+
+```json
+{
+  "template_id": "uuid",
+  "name": "Enterprise Onboarding v2",
+  "version": 2,
+  "status": "draft",
+  "category": "enterprise",
   "created_at": "2026-03-04T12:34:56Z",
   "phases": [
     {

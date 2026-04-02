@@ -152,6 +152,7 @@ func main() {
 
 	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
 	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
+	r.PATCH("/onboarding-templates/:template_id", onboardingTemplateHTTP.UpdateOnboardingTemplate)
 	r.PATCH("/onboarding-templates/:template_id/publish", onboardingTemplateHTTP.PublishOnboardingTemplate)
 	r.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)
 	r.GET("/phase-templates/:phase_template_id", phaseTemplateHTTP.GetPhaseTemplateByID)

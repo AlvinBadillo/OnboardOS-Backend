@@ -173,6 +173,11 @@ func (m *MockOnboardingTemplateRepository) GetOnboardingTemplateByID(ctx context
 	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
 }
 
+func (m *MockOnboardingTemplateRepository) UpdateOnboardingTemplate(ctx context.Context, p data_access.UpdateOnboardingTemplateParams) (models.OnboardingTemplate, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.OnboardingTemplate), args.Error(1)
+}
+
 func (m *MockOnboardingTemplateRepository) PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
 	args := m.Called(ctx, templateID)
 	return args.Get(0).(models.OnboardingTemplate), args.Error(1)

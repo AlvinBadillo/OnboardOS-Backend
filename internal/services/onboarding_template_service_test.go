@@ -286,6 +286,137 @@ func TestOnboardingTemplateService_GetOnboardingTemplateByID(t *testing.T) {
 	require.Equal(t, "tmpl-001", out.OnboardingTemplate.TemplateID)
 }
 
+func TestOnboardingTemplateService_UpdateOnboardingTemplate(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	baseInput := UpdateOnboardingTemplateInput{
+		TemplateID: "tmpl-001",
+	}
+
+	renamed := "  Updated Template  "
+	blankCategory := "   "
+	expectedRenamed := "Updated Template"
+	expectedGeneral := "general"
+
+	cases := []struct {
+		name string
+
+		allow    bool
+		allowErr error
+
+		in UpdateOnboardingTemplateInput
+
+		updateResult models.OnboardingTemplate
+		updateErr    error
+
+		wantErrIs    error
+		expectUpdate bool
+		expected     data_access.UpdateOnboardingTemplateParams
+	}{
+		{
+			name:         "forbidden when user not allowed",
+			allow:        false,
+			in:           UpdateOnboardingTemplateInput{TemplateID: baseInput.TemplateID, Name: &renamed},
+			wantErrIs:    models.ErrForbidden,
+			expected:     data_access.UpdateOnboardingTemplateParams{},
+			updateErr:    nil,
+			expectUpdate: false,
+		},
+		{
+			name:         "validation fails for blank template id",
+			allow:        true,
+			in:           UpdateOnboardingTemplateInput{TemplateID: "   ", Name: &renamed},
+			wantErrIs:    models.ErrValidation,
+			expectUpdate: false,
+		},
+		{
+			name:         "validation fails when no fields provided",
+			allow:        true,
+			in:           baseInput,
+			wantErrIs:    models.ErrValidation,
+			expectUpdate: false,
+		},
+		{
+			name:         "validation fails for blank name",
+			allow:        true,
+			in:           UpdateOnboardingTemplateInput{TemplateID: baseInput.TemplateID, Name: &blankCategory},
+			wantErrIs:    models.ErrValidation,
+			expectUpdate: false,
+		},
+		{
+			name:         "permission check error bubbles up",
+			allowErr:     assert.AnError,
+			in:           UpdateOnboardingTemplateInput{TemplateID: baseInput.TemplateID, Name: &renamed},
+			wantErrIs:    assert.AnError,
+			expectUpdate: false,
+		},
+		{
+			name:         "repo conflict bubbles up",
+			allow:        true,
+			in:           UpdateOnboardingTemplateInput{TemplateID: baseInput.TemplateID, Name: &renamed},
+			updateErr:    models.ErrConflict,
+			wantErrIs:    models.ErrConflict,
+			expectUpdate: true,
+			expected: data_access.UpdateOnboardingTemplateParams{
+				TemplateID: "tmpl-001",
+				Name:       &expectedRenamed,
+			},
+		},
+		{
+			name:         "update succeeds with trimmed metadata",
+			allow:        true,
+			in:           UpdateOnboardingTemplateInput{TemplateID: baseInput.TemplateID, Name: &renamed, Category: &blankCategory},
+			updateResult: models.OnboardingTemplate{TemplateID: "tmpl-001", Name: expectedRenamed, Category: expectedGeneral, Version: 1},
+			expectUpdate: true,
+			expected: data_access.UpdateOnboardingTemplateParams{
+				TemplateID: "tmpl-001",
+				Name:       &expectedRenamed,
+				Category:   &expectedGeneral,
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			auth := new(MockOnboardingTemplateAuthorizer)
+			repo := new(MockOnboardingTemplateRepository)
+
+			if tc.allowErr != nil {
+				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(false, tc.allowErr)
+			} else {
+				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(tc.allow, nil)
+			}
+
+			if tc.expectUpdate {
+				repo.
+					On("UpdateOnboardingTemplate", ctx, tc.expected).
+					Return(tc.updateResult, tc.updateErr)
+			}
+
+			svc := NewOnboardingTemplateService(auth, repo)
+			out, err := svc.UpdateOnboardingTemplate(ctx, actor, tc.in)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.updateResult.TemplateID, out.OnboardingTemplate.TemplateID)
+				require.Equal(t, tc.updateResult.Name, out.OnboardingTemplate.Name)
+				require.Equal(t, tc.updateResult.Category, out.OnboardingTemplate.Category)
+			}
+
+			if tc.expectUpdate {
+				repo.AssertCalled(t, "UpdateOnboardingTemplate", ctx, tc.expected)
+			} else {
+				repo.AssertNotCalled(t, "UpdateOnboardingTemplate")
+			}
+		})
+	}
+}
+
 func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"

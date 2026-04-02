@@ -17,6 +17,7 @@ type OnboardingTemplateCreator interface {
 	CreateOnboardingTemplate(ctx context.Context, actorUserID string, in services.CreateOnboardingTemplateInput) (services.CreateOnboardingTemplateResult, error)
 	ListOnboardingTemplates(ctx context.Context, actorUserID string, in services.ListOnboardingTemplatesInput) (services.ListOnboardingTemplatesResult, error)
 	GetOnboardingTemplateByID(ctx context.Context, actorUserID string, templateID string) (services.GetOnboardingTemplateByIDResult, error)
+	UpdateOnboardingTemplate(ctx context.Context, actorUserID string, in services.UpdateOnboardingTemplateInput) (services.UpdateOnboardingTemplateResult, error)
 	PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (services.PublishOnboardingTemplateResult, error)
 }
 
@@ -41,6 +42,11 @@ type CreateOnboardingTemplateRequest struct {
 	Status   *string                                `json:"status"`
 	Category *string                                `json:"category"`
 	Phases   []CreateOnboardingTemplatePhaseRequest `json:"phases" binding:"required"`
+}
+
+type UpdateOnboardingTemplateRequest struct {
+	Name     *string `json:"name"`
+	Category *string `json:"category"`
 }
 
 // CreateOnboardingTemplate godoc
@@ -226,6 +232,79 @@ func (h *OnboardingTemplateHTTP) GetOnboardingTemplateByID(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load onboarding_template"})
 		}
 		return
+	}
+
+	c.JSON(http.StatusOK, out.OnboardingTemplate)
+}
+
+// UpdateOnboardingTemplate godoc
+// @Summary Update onboarding template metadata
+// @Description Updates editable template metadata. Published templates are cloned into a new draft version before mutation.
+// @Tags Onboarding Templates
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param template_id path string true "Template ID"
+// @Param request body UpdateOnboardingTemplateRequest true "Template metadata update payload"
+// @Success 200 {object} models.OnboardingTemplate
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-templates/{template_id} [patch]
+func (h *OnboardingTemplateHTTP) UpdateOnboardingTemplate(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	templateID := strings.TrimSpace(c.Param("template_id"))
+	if templateID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid template_id"})
+		return
+	}
+
+	var req UpdateOnboardingTemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if req.Name == nil && req.Category == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "provide at least one editable template field"})
+		return
+	}
+	if req.Name != nil && strings.TrimSpace(*req.Name) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "template name is required"})
+		return
+	}
+
+	out, err := h.Svc.UpdateOnboardingTemplate(c.Request.Context(), actorUserID, services.UpdateOnboardingTemplateInput{
+		TemplateID: templateID,
+		Name:       req.Name,
+		Category:   req.Category,
+	})
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+			return
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "onboarding_template not found"})
+			return
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "onboarding_template name already exists"})
+			return
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid onboarding_template update payload"})
+			return
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update onboarding_template"})
+			return
+		}
 	}
 
 	c.JSON(http.StatusOK, out.OnboardingTemplate)

@@ -104,6 +104,11 @@ func (m *MockOnboardingTemplateCreator) GetOnboardingTemplateByID(ctx context.Co
 	return args.Get(0).(services.GetOnboardingTemplateByIDResult), args.Error(1)
 }
 
+func (m *MockOnboardingTemplateCreator) UpdateOnboardingTemplate(ctx context.Context, actorUserID string, in services.UpdateOnboardingTemplateInput) (services.UpdateOnboardingTemplateResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateOnboardingTemplateResult), args.Error(1)
+}
+
 func (m *MockOnboardingTemplateCreator) PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (services.PublishOnboardingTemplateResult, error) {
 	args := m.Called(ctx, actorUserID, templateID)
 	return args.Get(0).(services.PublishOnboardingTemplateResult), args.Error(1)
