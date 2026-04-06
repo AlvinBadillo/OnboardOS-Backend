@@ -20,6 +20,16 @@ func (m *mockUserRepository) CanListUsers(ctx context.Context, userID string) (b
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *mockUserRepository) CanCreateUsers(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *mockUserRepository) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *mockUserRepository) ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error) {
 	args := m.Called(ctx, search, limit, offset)
 	return args.Get(0).([]data_access.UserListItem), args.Error(1)
@@ -68,7 +78,7 @@ func TestUserService_CreateUser(t *testing.T) {
 	repo := new(mockUserRepository)
 
 	active := true
-	repo.On("CanListUsers", ctx, actor).Return(true, nil)
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
 	repo.On("CreateUser", ctx, data_access.CreateUserParams{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
@@ -100,7 +110,7 @@ func TestUserService_CreateUser_WithClientID(t *testing.T) {
 
 	rawClientID := " 11111111-1111-1111-1111-111111111111 "
 	normalizedClientID := "11111111-1111-1111-1111-111111111111"
-	repo.On("CanListUsers", ctx, actor).Return(true, nil)
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
 	repo.On("CreateUser", ctx, data_access.CreateUserParams{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
@@ -125,4 +135,52 @@ func TestUserService_CreateUser_WithClientID(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, normalizedClientID, *out.User.ClientID)
+}
+
+func TestUserService_CreateUser_ForbiddenWhenNonAdminAssignsPrivilegedRole(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("IsAdmin", ctx, actor).Return(false, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:  "Jane Doe",
+		Email: "jane@example.com",
+		Roles: []string{"onboarding_manager"},
+	})
+	require.ErrorIs(t, err, models.ErrForbidden)
+	repo.AssertNotCalled(t, "CreateUser")
+}
+
+func TestUserService_CreateUser_AdminCanAssignPrivilegedRole(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("IsAdmin", ctx, actor).Return(true, nil)
+	repo.On("CreateUser", ctx, data_access.CreateUserParams{
+		Name:     "Jane Doe",
+		Email:    "jane@example.com",
+		IsActive: true,
+		Roles:    []string{"onboarding_manager"},
+	}).Return(data_access.UserListItem{
+		UserID:   "u-1",
+		Name:     "Jane Doe",
+		Email:    "jane@example.com",
+		IsActive: true,
+		Roles:    []string{"onboarding_manager"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:  "Jane Doe",
+		Email: "jane@example.com",
+		Roles: []string{"onboarding_manager"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"onboarding_manager"}, out.User.Roles)
 }

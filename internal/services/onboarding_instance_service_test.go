@@ -276,10 +276,10 @@ func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.
 				repo.On("GetActorClientID", ctx, actor).Return(tc.actorClientID, tc.clientLookup)
 			}
 			if tc.allow && strings.TrimSpace(inputInstanceID) != "" {
-				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
+				repo.On("GetInstance", ctx, actor, instanceID).Return(tc.getResult, tc.getErr)
 			}
 			if !tc.allow && tc.allowErr == nil && tc.actorClientID != nil && strings.TrimSpace(inputInstanceID) != "" {
-				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
+				repo.On("GetInstance", ctx, actor, instanceID).Return(tc.getResult, tc.getErr)
 			}
 
 			svc := NewOnboardingInstanceService(repo)
@@ -309,7 +309,7 @@ func TestOnboardingInstanceService_ListOnboardingInstances(t *testing.T) {
 	repo := new(MockOnboardingInstanceRepository)
 
 	repo.On("CanManageOnboardingInstances", ctx, actor).Return(true, nil)
-	repo.On("ListInstances", ctx, 50, 0).Return([]data_access.OnboardingInstanceListItem{
+	repo.On("ListInstances", ctx, actor, 50, 0).Return([]data_access.OnboardingInstanceListItem{
 		{
 			InstanceID:      "inst-1",
 			ClientID:        "client-1",

@@ -171,6 +171,52 @@ func (s *OnboardingInstanceStore) CreateFromTemplate(ctx context.Context, p Crea
 	}
 	defer tx.Rollback(ctx)
 
+	const isOnboardingManagerQ = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = NULLIF($1,'')::uuid
+    AND r.name = 'onboarding_manager'
+);
+`
+	var actorIsOnboardingManager bool
+	if err := tx.QueryRow(ctx, isOnboardingManagerQ, p.AssignedByUserID).Scan(&actorIsOnboardingManager); err != nil {
+		return models.OnboardingInstance{}, fmt.Errorf("check onboarding_manager role: %w", err)
+	}
+
+	if actorIsOnboardingManager {
+		const lockClientQ = `
+SELECT onboarding_manager_user_id::text
+FROM client
+WHERE client_id = $1::uuid
+FOR UPDATE;
+`
+		var currentManagerUserID *string
+		if err := tx.QueryRow(ctx, lockClientQ, p.ClientID).Scan(&currentManagerUserID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return models.OnboardingInstance{}, models.ErrValidation
+			}
+			return models.OnboardingInstance{}, fmt.Errorf("lock client assignment: %w", err)
+		}
+
+		if currentManagerUserID != nil && strings.TrimSpace(*currentManagerUserID) != p.AssignedByUserID {
+			return models.OnboardingInstance{}, models.ErrForbidden
+		}
+
+		if currentManagerUserID == nil {
+			const claimClientQ = `
+UPDATE client
+SET onboarding_manager_user_id = $2::uuid,
+    updated_at = now()
+WHERE client_id = $1::uuid;
+`
+			if _, err := tx.Exec(ctx, claimClientQ, p.ClientID, p.AssignedByUserID); err != nil {
+				return models.OnboardingInstance{}, fmt.Errorf("claim client manager assignment: %w", err)
+			}
+		}
+	}
+
 	// 1) create onboarding_instance
 	const insertInstanceQ = `
 INSERT INTO onboarding_instance (client_id, template_id, status, start_date)
@@ -357,14 +403,34 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4,'')::uuid, $5);
 	return inst, nil
 }
 
-func (s *OnboardingInstanceStore) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
-	const instanceQ = `
-SELECT instance_id::text, client_id::text, template_id::text, status::text, start_date
-FROM onboarding_instance
-WHERE instance_id = $1::uuid;
+func (s *OnboardingInstanceStore) GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error) {
+const instanceQ = `
+SELECT oi.instance_id::text, oi.client_id::text, oi.template_id::text, oi.status::text, oi.start_date
+FROM onboarding_instance oi
+JOIN client c ON c.client_id = oi.client_id
+WHERE oi.instance_id = $1::uuid
+AND (
+  EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($2,'')::uuid
+      AND r.name IN ('admin', 'account_manager')
+  )
+  OR
+  NOT EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($2,'')::uuid
+      AND r.name = 'onboarding_manager'
+  )
+  OR c.onboarding_manager_user_id IS NULL
+  OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid
+);
 `
 	var inst models.OnboardingInstance
-	if err := s.DB.QueryRow(ctx, instanceQ, strings.TrimSpace(instanceID)).Scan(
+	if err := s.DB.QueryRow(ctx, instanceQ, strings.TrimSpace(instanceID), strings.TrimSpace(actorUserID)).Scan(
 		&inst.InstanceID,
 		&inst.ClientID,
 		&inst.TemplateID,
@@ -528,7 +594,7 @@ ORDER BY created_at ASC;
 	return inst, nil
 }
 
-func (s *OnboardingInstanceStore) ListInstances(ctx context.Context, limit, offset int) ([]OnboardingInstanceListItem, error) {
+func (s *OnboardingInstanceStore) ListInstances(ctx context.Context, actorUserID string, limit, offset int) ([]OnboardingInstanceListItem, error) {
 	const q = `
 WITH phase_stats AS (
   SELECT
@@ -568,12 +634,32 @@ SELECT
   COALESCE(s.completed_phases, 0)::int
 FROM onboarding_instance oi
 JOIN onboarding_template ot ON ot.template_id = oi.template_id
+JOIN client c ON c.client_id = oi.client_id
 LEFT JOIN instance_stats s ON s.instance_id = oi.instance_id
+WHERE (
+  EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($1,'')::uuid
+      AND r.name IN ('admin', 'account_manager')
+  )
+  OR
+  NOT EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($1,'')::uuid
+      AND r.name = 'onboarding_manager'
+  )
+  OR c.onboarding_manager_user_id IS NULL
+  OR c.onboarding_manager_user_id = NULLIF($1,'')::uuid
+)
 ORDER BY oi.start_date DESC, oi.instance_id DESC
-LIMIT $1 OFFSET $2;
+LIMIT $2 OFFSET $3;
 `
 
-	rows, err := s.DB.Query(ctx, q, limit, offset)
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(actorUserID), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list onboarding instances: %w", err)
 	}

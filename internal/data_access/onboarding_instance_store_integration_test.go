@@ -99,7 +99,7 @@ func TestOnboardingInstanceStore_GetInstance_Integration(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	got, err := instanceStore.GetInstance(ctx, created.InstanceID)
+	got, err := instanceStore.GetInstance(ctx, "", created.InstanceID)
 	require.NoError(t, err)
 	require.Equal(t, created.InstanceID, got.InstanceID)
 	require.Equal(t, clientID, got.ClientID)
@@ -107,7 +107,7 @@ func TestOnboardingInstanceStore_GetInstance_Integration(t *testing.T) {
 	require.Equal(t, "active", got.Status)
 	require.False(t, got.StartDate.IsZero())
 
-	_, err = instanceStore.GetInstance(ctx, "00000000-0000-0000-0000-000000000000")
+	_, err = instanceStore.GetInstance(ctx, "", "00000000-0000-0000-0000-000000000000")
 	require.Error(t, err)
 }
 

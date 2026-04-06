@@ -18,8 +18,8 @@ type OnboardingInstanceRepository interface {
 	IsAdmin(ctx context.Context, userID string) (bool, error)
 	CancelActiveOnboardingForClient(ctx context.Context, clientID string) error
 	CreateFromTemplate(ctx context.Context, p data_access.CreateOnboardingInstanceParams) (models.OnboardingInstance, error)
-	GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error)
-	ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
+	GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error)
+	ListInstances(ctx context.Context, actorUserID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
 	ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
 }
 
@@ -180,7 +180,7 @@ func (s *OnboardingInstanceService) GetOnboardingInstance(ctx context.Context, a
 		}
 	}
 
-	inst, err := s.Instances.GetInstance(ctx, instanceID)
+	inst, err := s.Instances.GetInstance(ctx, actorUserID, instanceID)
 	if err != nil {
 		return GetOnboardingInstanceResult{}, err
 	}
@@ -216,7 +216,7 @@ func (s *OnboardingInstanceService) ListOnboardingInstances(ctx context.Context,
 
 	var rows []data_access.OnboardingInstanceListItem
 	if allowed {
-		rows, err = s.Instances.ListInstances(ctx, limit, offset)
+		rows, err = s.Instances.ListInstances(ctx, actorUserID, limit, offset)
 	} else {
 		actorClientID, lookupErr := s.Instances.GetActorClientID(ctx, actorUserID)
 		if lookupErr != nil {

@@ -28,6 +28,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 
 - Protected routes require `X-User-Id`; there is no real auth provider yet.
 - `admin`, `account_manager`, and `onboarding_manager` can manage clients and onboarding runtime data.
+- `admin`, `account_manager`, and `onboarding_manager` can list users; only `admin` can assign management roles when creating users.
 - Users linked to a client via `app_user.client_id` can read onboarding dashboards for that same client.
 - Only `admin` and `onboarding_manager` can manage template catalogs.
 - Client creation checks exact case-insensitive name and business email duplicates.

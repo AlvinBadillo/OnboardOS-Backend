@@ -235,7 +235,7 @@ func TestClientService_ListClients(t *testing.T) {
 	clients := new(MockClientRepository)
 
 	users.On("CanCreateClient", ctx, actor).Return(true, nil)
-	clients.On("ListClients", ctx, "ac", 50, 0).Return([]data_access.CreatedClient{
+	clients.On("ListClients", ctx, actor, "ac", 50, 0).Return([]data_access.CreatedClient{
 		{ClientID: "client-001", Name: "Acme", Status: "draft"},
 	}, nil)
 
@@ -253,7 +253,7 @@ func TestClientService_GetClientByID(t *testing.T) {
 	clients := new(MockClientRepository)
 
 	users.On("CanCreateClient", ctx, actor).Return(true, nil)
-	clients.On("GetClientByID", ctx, "client-001").Return(data_access.ClientDetails{
+	clients.On("GetClientByID", ctx, actor, "client-001").Return(data_access.ClientDetails{
 		ClientID: "client-001",
 		Name:     "Acme",
 		Status:   "draft",

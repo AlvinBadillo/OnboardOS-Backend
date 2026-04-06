@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS client (
     billing_address text NULL,
     notes text NULL,
     status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active')),
+    onboarding_manager_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
     created_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS client (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_client_name_ci ON client (lower(name));
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_client_business_email ON client (business_email);
+CREATE INDEX IF NOT EXISTS idx_client_onboarding_manager_user_id ON client (onboarding_manager_user_id);
 
 DO $$
 BEGIN

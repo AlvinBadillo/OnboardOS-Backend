@@ -43,7 +43,7 @@ func TestGetOnboardingInstance_NotFound(t *testing.T) {
 	r := setupOnboardingInstanceRouter(h, true)
 
 	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
-	repo.On("GetInstance", mock.Anything, "inst-1").Return(models.OnboardingInstance{}, models.ErrNotFound)
+	repo.On("GetInstance", mock.Anything, "user-123", "inst-1").Return(models.OnboardingInstance{}, models.ErrNotFound)
 
 	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-instances/inst-1", nil)
 	require.Equal(t, http.StatusNotFound, w.Code)
@@ -75,7 +75,7 @@ func TestGetOnboardingInstance_OK(t *testing.T) {
 	}
 
 	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
-	repo.On("GetInstance", mock.Anything, "inst-1").Return(inst, nil)
+	repo.On("GetInstance", mock.Anything, "user-123", "inst-1").Return(inst, nil)
 
 	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-instances/inst-1", nil)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -94,7 +94,7 @@ func TestListOnboardingInstances_OK(t *testing.T) {
 	r := setupOnboardingInstanceRouter(h, true)
 
 	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
-	repo.On("ListInstances", mock.Anything, 50, 0).Return([]data_access.OnboardingInstanceListItem{
+	repo.On("ListInstances", mock.Anything, "user-123", 50, 0).Return([]data_access.OnboardingInstanceListItem{
 		{
 			InstanceID:      "inst-1",
 			ClientID:        "client-1",
@@ -167,13 +167,13 @@ func (m *mockOnboardingInstanceRepo) CreateFromTemplate(ctx context.Context, p d
 	return args.Get(0).(models.OnboardingInstance), args.Error(1)
 }
 
-func (m *mockOnboardingInstanceRepo) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
-	args := m.Called(ctx, instanceID)
+func (m *mockOnboardingInstanceRepo) GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error) {
+	args := m.Called(ctx, actorUserID, instanceID)
 	return args.Get(0).(models.OnboardingInstance), args.Error(1)
 }
 
-func (m *mockOnboardingInstanceRepo) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
-	args := m.Called(ctx, limit, offset)
+func (m *mockOnboardingInstanceRepo) ListInstances(ctx context.Context, actorUserID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
+	args := m.Called(ctx, actorUserID, limit, offset)
 	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
 }
 

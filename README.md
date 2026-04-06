@@ -172,6 +172,12 @@ If you want to run all tests:
 docker compose exec api go test ./... -count=1 -v
 ```
 
+If you want a more visual test output (emoji + summary) without changing test logic:
+
+```
+docker compose exec api ./scripts/test-pretty.sh ./... -count=1
+```
+
 ./... runs all tests in every package
 -v shows verbose output and
 -count=1 disables caching
@@ -198,6 +204,12 @@ Integration tests (real Postgres container via Testcontainers):
 
 ```
 docker compose exec api go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+Visual output for integration tests:
+
+```
+docker compose exec api ./scripts/test-pretty.sh -tags=integration ./internal/data_access -count=1
 ```
 
 This runs DB-backed tests that create an isolated Postgres container and apply `dev/db/initial_schema.sql`.

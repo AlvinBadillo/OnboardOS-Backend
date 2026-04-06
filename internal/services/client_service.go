@@ -14,8 +14,8 @@ type UserAuthorizer interface {
 type ClientRepository interface {
 	FindPotentialDuplicates(ctx context.Context, name string, businessEmail string) ([]data_access.DuplicateMatch, error)
 	CreateClient(ctx context.Context, p data_access.CreateClientParams) (data_access.CreatedClient, error)
-	ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error)
-	GetClientByID(ctx context.Context, clientID string) (data_access.ClientDetails, error)
+	ListClients(ctx context.Context, actorUserID string, search string, limit int, offset int) ([]data_access.CreatedClient, error)
+	GetClientByID(ctx context.Context, actorUserID string, clientID string) (data_access.ClientDetails, error)
 }
 
 type ClientService struct {
@@ -126,7 +126,7 @@ func (s *ClientService) ListClients(ctx context.Context, actorUserID string, in 
 		offset = 0
 	}
 
-	clients, err := s.Clients.ListClients(ctx, in.Search, limit, offset)
+	clients, err := s.Clients.ListClients(ctx, actorUserID, in.Search, limit, offset)
 	if err != nil {
 		return ListClientsResult{}, err
 	}
@@ -142,7 +142,7 @@ func (s *ClientService) GetClientByID(ctx context.Context, actorUserID string, c
 		return GetClientByIDResult{}, models.ErrForbidden
 	}
 
-	client, err := s.Clients.GetClientByID(ctx, clientID)
+	client, err := s.Clients.GetClientByID(ctx, actorUserID, clientID)
 	if err != nil {
 		return GetClientByIDResult{}, err
 	}

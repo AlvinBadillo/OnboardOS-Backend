@@ -233,7 +233,7 @@ func TestClientStore_GetClientByID_IncludesOnboardingInstanceMetadata(t *testing
 	clientID := insertIntegrationClient(t, ctx, pool)
 	instanceID := insertIntegrationOnboardingInstance(t, ctx, pool, clientID, template.TemplateID)
 
-	details, err := clientStore.GetClientByID(ctx, clientID)
+	details, err := clientStore.GetClientByID(ctx, "", clientID)
 	require.NoError(t, err)
 	require.NotNil(t, details.OnboardingInstanceID)
 	require.NotNil(t, details.OnboardingTemplateID)

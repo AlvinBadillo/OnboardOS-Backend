@@ -130,6 +130,12 @@ Possible responses:
 
 Creates an application user independently of client creation.
 
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
+- Only `admin` may assign privileged roles (`admin`, `account_manager`, `onboarding_manager`)
+- Non-admin actors may create users only with no roles or `viewer`
+
 Required JSON fields:
 
 - `name`
@@ -158,6 +164,10 @@ Success response (`201`) example:
 
 Lists application users for owner-assignment pickers.
 This includes users across roles, including `viewer`.
+
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
 
 Optional query params:
 
