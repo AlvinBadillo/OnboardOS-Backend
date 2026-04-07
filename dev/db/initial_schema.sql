@@ -188,6 +188,7 @@ CREATE TABLE IF NOT EXISTS step_instance (
     responsibility text NOT NULL,
     owner_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
     opened_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz NULL,
     closed_at timestamptz NULL,
     CONSTRAINT step_instance_status_chk CHECK (
         status IN (
@@ -209,6 +210,8 @@ CREATE INDEX IF NOT EXISTS idx_step_instance_phase ON step_instance (phase_insta
 CREATE INDEX IF NOT EXISTS idx_step_instance_template ON step_instance (step_template_id);
 
 CREATE INDEX IF NOT EXISTS idx_step_instance_owner ON step_instance (owner_user_id);
+
+CREATE INDEX IF NOT EXISTS idx_step_instance_started_at ON step_instance (started_at) WHERE started_at IS NOT NULL;
 
 CREATE INDEX idx_onboarding_instance_status ON onboarding_instance (status);
 

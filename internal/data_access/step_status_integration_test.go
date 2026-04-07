@@ -100,6 +100,54 @@ func TestStepInstanceStore_UpdateStepStatus_BasicTransition_Integration(t *testi
 	require.False(t, result.PhaseReopened)
 	require.False(t, result.NextPhaseActivated)
 	require.Nil(t, result.StepInstance.ClosedAt)
+	require.NotNil(t, result.StepInstance.StartedAt, "started_at must be set on transition to in_progress")
+	require.NotNil(t, result.StepInstance.DurationSeconds, "duration_seconds must be computed when started_at is set")
+}
+
+func TestStepInstanceStore_UpdateStepStatus_StartedAtPreservedThroughCompletion_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	store := NewStepInstanceStore(pool)
+	actor := insertIntegrationUser(t, ctx, pool, "actor")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
+
+	r1, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
+		StepInstanceID: step1ID, NewStatus: "in_progress",
+		ChangedByUserID: actor, CompletionMethod: "manual",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, r1.StepInstance.StartedAt)
+	startedAt := *r1.StepInstance.StartedAt
+
+	r2, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
+		StepInstanceID: step1ID, NewStatus: "completed",
+		ChangedByUserID: actor, CompletionMethod: "manual",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, r2.StepInstance.StartedAt, "started_at must persist after completion")
+	require.Equal(t, startedAt.Unix(), r2.StepInstance.StartedAt.Unix(), "started_at must not change on completion")
+	require.NotNil(t, r2.StepInstance.ClosedAt)
+	require.NotNil(t, r2.StepInstance.DurationSeconds)
+	require.True(t, *r2.StepInstance.DurationSeconds >= 0, "duration must be non-negative")
+}
+
+func TestStepInstanceStore_UpdateStepStatus_DirectCompletionLeavesStartedAtNil_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	store := NewStepInstanceStore(pool)
+	actor := insertIntegrationUser(t, ctx, pool, "actor")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
+
+	result, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
+		StepInstanceID: step1ID, NewStatus: "completed",
+		ChangedByUserID: actor, CompletionMethod: "manual",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "completed", result.StepInstance.Status)
+	require.Nil(t, result.StepInstance.StartedAt, "started_at must remain nil when task was never in_progress")
+	require.Nil(t, result.StepInstance.DurationSeconds, "duration must be nil when started_at is nil")
 }
 
 func TestStepInstanceStore_UpdateStepStatus_CompletingSetsClosedAt_Integration(t *testing.T) {

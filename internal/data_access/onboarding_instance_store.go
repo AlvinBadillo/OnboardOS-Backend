@@ -312,15 +312,17 @@ RETURNING step_instance_id::text, opened_at;
 			}
 
 			phaseOut.Steps = append(phaseOut.Steps, models.StepInstance{
-				StepInstanceID: stepInstanceID,
-				StepTemplateID: st.id,
-				Name:           st.name,
-				StepOrder:      st.order,
-				Status:         "not_started",
-				Responsibility: p.Responsibility,
-				OwnerUserID:    nil,
-				OpenedAt:       openedAt,
-				ClosedAt:       nil,
+				StepInstanceID:  stepInstanceID,
+				StepTemplateID:  st.id,
+				Name:            st.name,
+				StepOrder:       st.order,
+				Status:          "not_started",
+				Responsibility:  p.Responsibility,
+				OwnerUserID:     nil,
+				OpenedAt:        openedAt,
+				StartedAt:       nil,
+				ClosedAt:        nil,
+				DurationSeconds: nil,
 			})
 		}
 		if err := stepRows.Err(); err != nil {
@@ -433,7 +435,11 @@ SELECT
   si.responsibility,
   si.owner_user_id::text,
   si.opened_at,
-  si.closed_at
+  si.started_at,
+  si.closed_at,
+  CASE WHEN si.started_at IS NOT NULL
+       THEN EXTRACT(EPOCH FROM (COALESCE(si.closed_at, now()) - si.started_at))::bigint
+  END
 FROM step_instance si
 WHERE si.phase_instance_id = $1::uuid
 ORDER BY si.step_order ASC;
@@ -455,7 +461,9 @@ ORDER BY si.step_order ASC;
 				&st.Responsibility,
 				&st.OwnerUserID,
 				&st.OpenedAt,
+				&st.StartedAt,
 				&st.ClosedAt,
+				&st.DurationSeconds,
 			); err != nil {
 				stepRows.Close()
 				return models.OnboardingInstance{}, fmt.Errorf("scan step instance: %w", err)

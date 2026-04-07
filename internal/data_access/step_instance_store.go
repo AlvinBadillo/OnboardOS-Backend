@@ -165,7 +165,10 @@ JOIN step_template st
   ON st.step_template_id = $2::uuid
  AND st.phase_template_id = pi.phase_template_id
 WHERE pi.phase_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, started_at, closed_at,
+CASE WHEN started_at IS NOT NULL
+     THEN EXTRACT(EPOCH FROM (COALESCE(closed_at, now()) - started_at))::bigint
+END;
 `
 
 	var out models.StepInstance
@@ -178,7 +181,9 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Responsibility,
 		&out.OwnerUserID,
 		&out.OpenedAt,
+		&out.StartedAt,
 		&out.ClosedAt,
+		&out.DurationSeconds,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepInstance{}, models.ErrNotFound
@@ -279,7 +284,10 @@ VALUES (
   now(),
   NULL
 )
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, started_at, closed_at,
+CASE WHEN started_at IS NOT NULL
+     THEN EXTRACT(EPOCH FROM (COALESCE(closed_at, now()) - started_at))::bigint
+END;
 `
 
 	var out models.StepInstance
@@ -292,7 +300,9 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Responsibility,
 		&out.OwnerUserID,
 		&out.OpenedAt,
+		&out.StartedAt,
 		&out.ClosedAt,
+		&out.DurationSeconds,
 	); err != nil {
 		return models.StepInstance{}, fmt.Errorf("insert client step_instance: %w", err)
 	}
@@ -771,7 +781,10 @@ WHERE step_instance_id = $1::uuid;
 UPDATE step_instance
 SET owner_user_id = $2::uuid
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, started_at, closed_at,
+CASE WHEN started_at IS NOT NULL
+     THEN EXTRACT(EPOCH FROM (COALESCE(closed_at, now()) - started_at))::bigint
+END;
 `
 
 	var out models.StepInstance
@@ -784,7 +797,9 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Responsibility,
 		&out.OwnerUserID,
 		&out.OpenedAt,
+		&out.StartedAt,
 		&out.ClosedAt,
+		&out.DurationSeconds,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepInstance{}, models.ErrNotFound
@@ -884,6 +899,10 @@ SELECT EXISTS (
 	const updateQ = `
 UPDATE step_instance
 SET status = $2,
+    started_at = CASE
+        WHEN $2 = 'in_progress' AND started_at IS NULL THEN now()
+        ELSE started_at
+    END,
     closed_at = CASE
         WHEN $2 = 'completed' THEN now()
         WHEN $3 = 'completed' AND $2 != 'completed' THEN NULL
@@ -891,7 +910,10 @@ SET status = $2,
     END
 WHERE step_instance_id = $1::uuid
 RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order,
-          status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+          status::text, responsibility, owner_user_id::text, opened_at, started_at, closed_at,
+          CASE WHEN started_at IS NOT NULL
+               THEN EXTRACT(EPOCH FROM (COALESCE(closed_at, now()) - started_at))::bigint
+          END;
 `
 	var out models.StepInstance
 	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, p.NewStatus, currentStatus).Scan(
@@ -903,7 +925,9 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Responsibility,
 		&out.OwnerUserID,
 		&out.OpenedAt,
+		&out.StartedAt,
 		&out.ClosedAt,
+		&out.DurationSeconds,
 	); err != nil {
 		return UpdateStepStatusStoreResult{}, fmt.Errorf("update step status: %w", err)
 	}

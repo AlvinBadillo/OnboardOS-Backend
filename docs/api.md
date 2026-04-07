@@ -1218,13 +1218,22 @@ Success response (`200`) example:
     "responsibility": "internal_team",
     "owner_user_id": "uuid",
     "opened_at": "2026-03-31T12:00:00Z",
-    "closed_at": "2026-03-31T14:05:00Z"
+    "started_at": "2026-03-31T13:00:00Z",
+    "closed_at": "2026-03-31T14:05:00Z",
+    "duration_seconds": 3900
   },
   "phase_auto_completed": true,
   "phase_reopened": false,
   "next_phase_activated": true
 }
 ```
+
+### Step Instance Timing Fields
+
+- `opened_at`: when the step was created.
+- `started_at`: when the step first moved to `in_progress` (null if still `not_started`).
+- `closed_at`: when the step was completed (null if not yet completed).
+- `duration_seconds`: elapsed seconds from `started_at` to `closed_at` (or to now if still in progress). Null when the step has not been started. All transitions are recorded in `step_status_change_audit` for full audit history.
 
 ---
 
