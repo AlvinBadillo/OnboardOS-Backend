@@ -178,6 +178,27 @@ If you want a more visual test output (emoji + summary) without changing test lo
 docker compose exec api ./scripts/test-pretty.sh ./... -count=1
 ```
 
+If you want one organized entrypoint for unit, integration, and performance runs:
+
+```
+docker compose exec api ./scripts/test-suite.sh unit
+docker compose exec api ./scripts/test-suite.sh perf
+```
+
+Host-side commands for Docker-backed integration checks:
+
+```
+./scripts/test-suite.sh integration
+./scripts/test-suite.sh perf-integration
+```
+
+Integration tests should be run from your host shell because Testcontainers needs access to the host Docker daemon:
+
+```
+./scripts/test-suite.sh integration
+./scripts/test-integration.sh
+```
+
 ./... runs all tests in every package
 -v shows verbose output and
 -count=1 disables caching
@@ -209,10 +230,58 @@ docker compose exec api go test -tags=integration ./internal/data_access -count=
 Visual output for integration tests:
 
 ```
-docker compose exec api ./scripts/test-pretty.sh -tags=integration ./internal/data_access -count=1
+./scripts/test-integration.sh
+```
+
+Performance benchmarks for API response paths:
+
+```
+docker compose exec api ./scripts/perf-test.sh
+```
+
+This runs focused Go benchmarks for core HTTP handlers and prints response-time, memory, and allocation summaries in a compact terminal format.
+It also writes an HTML report to `tmp/test-reports/perf-latest.html` by default.
+The shared dashboard is refreshed at `tmp/test-reports/index.html`.
+
+Tune benchmark duration and repetitions when you need a steadier sample:
+
+```
+docker compose exec -e PERF_COUNT=5 -e PERF_BENCHTIME=2s api ./scripts/perf-test.sh
+```
+
+Custom HTML output path:
+
+```
+docker compose exec api ./scripts/perf-test.sh --report-html tmp/test-reports/perf-custom.html
+```
+
+Performance benchmarks for DB-backed integration workflows:
+
+```
+./scripts/perf-integration.sh
+```
+
+This runs real Postgres-backed store benchmarks through Testcontainers and writes its report to `tmp/test-reports/perf-integration-latest.html`.
+It measures heavier workflows like onboarding instance creation, step completion, phase completion, blocker creation and resolution, and owner assignment.
+
+Tune the number of samples when you want a denser cluster chart:
+
+```
+PERF_INTEGRATION_COUNT=3 PERF_INTEGRATION_BENCHTIME=2x ./scripts/perf-integration.sh
 ```
 
 This runs DB-backed tests that create an isolated Postgres container and apply `dev/db/initial_schema.sql`.
+
+To generate an HTML report from a test run:
+
+```
+./scripts/test-pretty.sh --report-html tmp/test-reports/unit-latest.html ./... -count=1
+./scripts/test-integration.sh
+```
+
+The integration runner writes its report to `tmp/test-reports/integration-latest.html` by default.
+Open the HTML file in your browser and use Print to save it as a PDF if you want a PDF artifact.
+The shared dashboard lives at `tmp/test-reports/index.html`.
 
 Keep test DB alive for inspection (DataGrip):
 
@@ -227,12 +296,12 @@ The integration test runner also disables the Testcontainers reaper in this mode
 
 ### Running Integration Tests from the Host Machine
 
-If the integration tests fail when running inside the `api` container (for example with Docker or Testcontainers errors), you can run them directly from your local machine instead.
+If the integration tests fail when running inside the `api` container (for example with Docker or Testcontainers errors), run them directly from your local machine instead.
 
 This allows Testcontainers to communicate with the Docker daemon running on your host.
 
 ```
-go test -tags=integration ./internal/data_access -count=1 -v
+./scripts/test-integration.sh
 ```
 
 

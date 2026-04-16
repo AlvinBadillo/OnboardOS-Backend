@@ -5,11 +5,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+type TestingT interface {
+	Helper()
+	Errorf(format string, args ...any)
+	FailNow()
+	Fatalf(format string, args ...any)
+}
 
 func NewTestRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
@@ -25,7 +31,7 @@ func AttachUser(userID string) gin.HandlerFunc {
 	}
 }
 
-func DoJSON(t *testing.T, r http.Handler, method, path string, body []byte) *httptest.ResponseRecorder {
+func DoJSON(t TestingT, r http.Handler, method, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -35,7 +41,7 @@ func DoJSON(t *testing.T, r http.Handler, method, path string, body []byte) *htt
 	return w
 }
 
-func MustBytes(t *testing.T, w *httptest.ResponseRecorder) []byte {
+func MustBytes(t TestingT, w *httptest.ResponseRecorder) []byte {
 	t.Helper()
 	res := w.Result()
 	defer res.Body.Close()
