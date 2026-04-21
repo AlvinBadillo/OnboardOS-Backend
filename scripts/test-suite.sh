@@ -26,7 +26,7 @@ case "$mode" in
     ;;
   unit)
     echo "==> Unit tests"
-    ./scripts/test-pretty.sh ./... -count=1
+    ./scripts/test-pretty.sh --report-html tmp/test-reports/unit-latest.html ./... -count=1
     ;;
   integration)
     echo "==> Integration tests"
@@ -42,7 +42,7 @@ case "$mode" in
     ;;
   all)
     echo "==> Unit tests"
-    ./scripts/test-pretty.sh ./... -count=1
+    ./scripts/test-pretty.sh --report-html tmp/test-reports/unit-latest.html ./... -count=1
     echo
     echo "==> Integration tests"
     ./scripts/test-integration.sh
