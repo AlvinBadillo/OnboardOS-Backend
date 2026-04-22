@@ -40,6 +40,26 @@ SELECT EXISTS (
 	return ok, nil
 }
 
+func (s *OnboardingInstanceStore) GetActorClientID(ctx context.Context, userID string) (*string, error) {
+	const q = `
+SELECT client_id::text
+FROM app_user
+WHERE user_id = $1::uuid
+  AND is_active = true;
+`
+	var clientID *string
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID)).Scan(&clientID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return nil, models.ErrValidation
+		}
+		return nil, fmt.Errorf("lookup actor client id: %w", err)
+	}
+	return clientID, nil
+}
+
 type CreateOnboardingInstanceParams struct {
 	ClientID         string
 	TemplateID       string
@@ -152,6 +172,52 @@ func (s *OnboardingInstanceStore) CreateFromTemplate(ctx context.Context, p Crea
 		return models.OnboardingInstance{}, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	const isOnboardingManagerQ = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = NULLIF($1,'')::uuid
+    AND r.name = 'onboarding_manager'
+);
+`
+	var actorIsOnboardingManager bool
+	if err := tx.QueryRow(ctx, isOnboardingManagerQ, p.AssignedByUserID).Scan(&actorIsOnboardingManager); err != nil {
+		return models.OnboardingInstance{}, fmt.Errorf("check onboarding_manager role: %w", err)
+	}
+
+	if actorIsOnboardingManager {
+		const lockClientQ = `
+SELECT onboarding_manager_user_id::text
+FROM client
+WHERE client_id = $1::uuid
+FOR UPDATE;
+`
+		var currentManagerUserID *string
+		if err := tx.QueryRow(ctx, lockClientQ, p.ClientID).Scan(&currentManagerUserID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return models.OnboardingInstance{}, models.ErrValidation
+			}
+			return models.OnboardingInstance{}, fmt.Errorf("lock client assignment: %w", err)
+		}
+
+		if currentManagerUserID != nil && strings.TrimSpace(*currentManagerUserID) != p.AssignedByUserID {
+			return models.OnboardingInstance{}, models.ErrForbidden
+		}
+
+		if currentManagerUserID == nil {
+			const claimClientQ = `
+UPDATE client
+SET onboarding_manager_user_id = $2::uuid,
+    updated_at = now()
+WHERE client_id = $1::uuid;
+`
+			if _, err := tx.Exec(ctx, claimClientQ, p.ClientID, p.AssignedByUserID); err != nil {
+				return models.OnboardingInstance{}, fmt.Errorf("claim client manager assignment: %w", err)
+			}
+		}
+	}
 
 	// 1) create onboarding_instance
 	const insertInstanceQ = `
@@ -339,14 +405,34 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4,'')::uuid, $5);
 	return inst, nil
 }
 
-func (s *OnboardingInstanceStore) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
-	const instanceQ = `
-SELECT instance_id::text, client_id::text, template_id::text, status::text, start_date
-FROM onboarding_instance
-WHERE instance_id = $1::uuid;
+func (s *OnboardingInstanceStore) GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error) {
+const instanceQ = `
+SELECT oi.instance_id::text, oi.client_id::text, oi.template_id::text, oi.status::text, oi.start_date
+FROM onboarding_instance oi
+JOIN client c ON c.client_id = oi.client_id
+WHERE oi.instance_id = $1::uuid
+AND (
+  EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($2,'')::uuid
+      AND r.name IN ('admin', 'account_manager')
+  )
+  OR
+  NOT EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($2,'')::uuid
+      AND r.name = 'onboarding_manager'
+  )
+  OR c.onboarding_manager_user_id IS NULL
+  OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid
+);
 `
 	var inst models.OnboardingInstance
-	if err := s.DB.QueryRow(ctx, instanceQ, strings.TrimSpace(instanceID)).Scan(
+	if err := s.DB.QueryRow(ctx, instanceQ, strings.TrimSpace(instanceID), strings.TrimSpace(actorUserID)).Scan(
 		&inst.InstanceID,
 		&inst.ClientID,
 		&inst.TemplateID,
@@ -510,7 +596,100 @@ ORDER BY created_at ASC;
 	return inst, nil
 }
 
-func (s *OnboardingInstanceStore) ListInstances(ctx context.Context, limit, offset int) ([]OnboardingInstanceListItem, error) {
+func (s *OnboardingInstanceStore) ListInstances(ctx context.Context, actorUserID string, limit, offset int) ([]OnboardingInstanceListItem, error) {
+	const q = `
+WITH phase_stats AS (
+  SELECT
+    pi.instance_id,
+    pi.phase_instance_id,
+    pi.status::text AS phase_status,
+    COUNT(si.step_instance_id)::int AS total_steps,
+    COUNT(*) FILTER (WHERE si.status = 'completed')::int AS completed_steps
+  FROM phase_instance pi
+  LEFT JOIN step_instance si ON si.phase_instance_id = pi.phase_instance_id
+  WHERE pi.deleted_at IS NULL
+  GROUP BY pi.instance_id, pi.phase_instance_id, pi.status
+),
+instance_stats AS (
+  SELECT
+    ps.instance_id,
+    COUNT(ps.phase_instance_id)::int AS total_phases,
+    COALESCE(SUM(ps.total_steps), 0)::int AS total_tasks,
+    COALESCE(SUM(ps.completed_steps), 0)::int AS completed_tasks,
+    COUNT(*) FILTER (
+      WHERE (ps.total_steps > 0 AND ps.completed_steps = ps.total_steps)
+         OR (ps.total_steps = 0 AND ps.phase_status = 'completed')
+    )::int AS completed_phases
+  FROM phase_stats ps
+  GROUP BY ps.instance_id
+)
+SELECT
+  oi.instance_id::text,
+  oi.client_id::text,
+  oi.template_id::text,
+  ot.name,
+  oi.status::text,
+  oi.start_date,
+  COALESCE(s.total_tasks, 0)::int,
+  COALESCE(s.completed_tasks, 0)::int,
+  COALESCE(s.total_phases, 0)::int,
+  COALESCE(s.completed_phases, 0)::int
+FROM onboarding_instance oi
+JOIN onboarding_template ot ON ot.template_id = oi.template_id
+JOIN client c ON c.client_id = oi.client_id
+LEFT JOIN instance_stats s ON s.instance_id = oi.instance_id
+WHERE (
+  EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($1,'')::uuid
+      AND r.name IN ('admin', 'account_manager')
+  )
+  OR
+  NOT EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($1,'')::uuid
+      AND r.name = 'onboarding_manager'
+  )
+  OR c.onboarding_manager_user_id IS NULL
+  OR c.onboarding_manager_user_id = NULLIF($1,'')::uuid
+)
+ORDER BY oi.start_date DESC, oi.instance_id DESC
+LIMIT $2 OFFSET $3;
+`
+
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(actorUserID), limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list onboarding instances: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]OnboardingInstanceListItem, 0)
+	for rows.Next() {
+		var item OnboardingInstanceListItem
+		if err := rows.Scan(
+			&item.InstanceID,
+			&item.ClientID,
+			&item.TemplateID,
+			&item.OnboardingName,
+			&item.Status,
+			&item.StartDate,
+			&item.TotalTasks,
+			&item.CompletedTasks,
+			&item.TotalPhases,
+			&item.CompletedPhases,
+		); err != nil {
+			return nil, fmt.Errorf("scan onboarding instance list row: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *OnboardingInstanceStore) ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]OnboardingInstanceListItem, error) {
 	const q = `
 WITH phase_stats AS (
   SELECT
@@ -551,13 +730,14 @@ SELECT
 FROM onboarding_instance oi
 JOIN onboarding_template ot ON ot.template_id = oi.template_id
 LEFT JOIN instance_stats s ON s.instance_id = oi.instance_id
+WHERE oi.client_id = $1::uuid
 ORDER BY oi.start_date DESC, oi.instance_id DESC
-LIMIT $1 OFFSET $2;
+LIMIT $2 OFFSET $3;
 `
 
-	rows, err := s.DB.Query(ctx, q, limit, offset)
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(clientID), limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("list onboarding instances: %w", err)
+		return nil, fmt.Errorf("list onboarding instances by client: %w", err)
 	}
 	defer rows.Close()
 
@@ -576,7 +756,7 @@ LIMIT $1 OFFSET $2;
 			&item.TotalPhases,
 			&item.CompletedPhases,
 		); err != nil {
-			return nil, fmt.Errorf("scan onboarding instance list row: %w", err)
+			return nil, fmt.Errorf("scan onboarding instance list by client row: %w", err)
 		}
 		out = append(out, item)
 	}

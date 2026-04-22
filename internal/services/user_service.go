@@ -10,6 +10,8 @@ import (
 
 type UserRepository interface {
 	CanListUsers(ctx context.Context, userID string) (bool, error)
+	CanCreateUsers(ctx context.Context, userID string) (bool, error)
+	IsAdmin(ctx context.Context, userID string) (bool, error)
 	ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error)
 	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
 }
@@ -73,7 +75,7 @@ func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in List
 }
 
 func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in CreateUserInput) (CreateUserResult, error) {
-	allowed, err := s.Users.CanListUsers(ctx, actorUserID)
+	allowed, err := s.Users.CanCreateUsers(ctx, actorUserID)
 	if err != nil {
 		return CreateUserResult{}, err
 	}
@@ -113,6 +115,16 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 		roles = append(roles, role)
 	}
 
+	if hasPrivilegedUserRole(roles) {
+		isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+		if err != nil {
+			return CreateUserResult{}, err
+		}
+		if !isAdmin {
+			return CreateUserResult{}, models.ErrForbidden
+		}
+	}
+
 	created, err := s.Users.CreateUser(ctx, data_access.CreateUserParams{
 		Name:     name,
 		Email:    email,
@@ -125,4 +137,13 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 	}
 
 	return CreateUserResult{User: created}, nil
+}
+
+func hasPrivilegedUserRole(roles []string) bool {
+	for _, role := range roles {
+		if role != "viewer" {
+			return true
+		}
+	}
+	return false
 }

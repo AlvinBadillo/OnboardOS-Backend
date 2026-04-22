@@ -22,7 +22,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Returns clients with optional search and pagination.",
+                "description": "Returns clients with optional search and pagination. Admin and account_manager actors can list all clients; onboarding_manager actors can list unassigned clients and clients assigned to them.",
                 "produces": [
                     "application/json"
                 ],
@@ -161,7 +161,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Returns full client details for a single client.",
+                "description": "Returns full client details for a single client, including latest onboarding metadata when available. Admin and account_manager actors can open any client; onboarding_manager actors can open unassigned clients and clients assigned to them.",
                 "produces": [
                     "application/json"
                 ],
@@ -223,7 +223,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Updates editable client fields including contact information and status.",
+                "description": "Updates editable client fields including contact information and status. Uses the same client visibility scoping as GET /clients/{client_id}.",
                 "consumes": [
                     "application/json"
                 ],
@@ -351,7 +351,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Returns onboarding instances with computed progress and pagination.",
+                "description": "Returns onboarding instances with computed progress and pagination. Admin and account_manager actors can list all instances; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can list only their own client's instances.",
                 "produces": [
                     "application/json"
                 ],
@@ -415,7 +415,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Creates a live onboarding instance from a published onboarding template.",
+                "description": "Creates a live onboarding instance from a published onboarding template for an existing client.",
                 "consumes": [
                     "application/json"
                 ],
@@ -484,7 +484,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Returns an onboarding instance with nested phases, steps, blockers, and progress.",
+                "description": "Returns an onboarding instance with nested phases, steps, blockers, and progress. Admin and account_manager actors can read any instance; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can read only their own client's instances.",
                 "produces": [
                     "application/json"
                 ],
@@ -546,7 +546,7 @@ const docTemplate = `{
                         "DevUserIDAuth": []
                     }
                 ],
-                "description": "Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes.",
+                "description": "Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes. Allowed management actors: admin, account_manager, onboarding_manager.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3046,6 +3046,9 @@ const docTemplate = `{
                 "onboarding_instance_id": {
                     "type": "string"
                 },
+                "onboarding_manager_user_id": {
+                    "type": "string"
+                },
                 "onboarding_status": {
                     "type": "string"
                 },
@@ -3088,6 +3091,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "onboarding_manager_user_id": {
                     "type": "string"
                 },
                 "status": {
@@ -3418,17 +3424,6 @@ const docTemplate = `{
                 }
             }
         },
-        "handlers.UpdateOnboardingTemplateRequest": {
-            "type": "object",
-            "properties": {
-                "category": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "handlers.CreateOnboardingTemplateTaskRequest": {
             "type": "object",
             "required": [
@@ -3701,6 +3696,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "time_zone": {
+                    "type": "string"
+                }
+            }
+        },
+        "handlers.UpdateOnboardingTemplateRequest": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "name": {
                     "type": "string"
                 }
             }

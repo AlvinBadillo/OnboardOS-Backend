@@ -20,6 +20,8 @@ definitions:
         type: string
       onboarding_instance_id:
         type: string
+      onboarding_manager_user_id:
+        type: string
       onboarding_status:
         type: string
       onboarding_template_id:
@@ -48,6 +50,8 @@ definitions:
       created_at:
         type: string
       name:
+        type: string
+      onboarding_manager_user_id:
         type: string
       status:
         type: string
@@ -266,13 +270,6 @@ definitions:
     - name
     - phases
     type: object
-  handlers.UpdateOnboardingTemplateRequest:
-    properties:
-      category:
-        type: string
-      name:
-        type: string
-    type: object
   handlers.CreateOnboardingTemplateTaskRequest:
     properties:
       is_mandatory:
@@ -452,6 +449,13 @@ definitions:
       status:
         type: string
       time_zone:
+        type: string
+    type: object
+  handlers.UpdateOnboardingTemplateRequest:
+    properties:
+      category:
+        type: string
+      name:
         type: string
     type: object
   handlers.UpdatePhaseTemplateRequest:
@@ -748,7 +752,9 @@ info:
 paths:
   /clients:
     get:
-      description: Returns clients with optional search and pagination.
+      description: Returns clients with optional search and pagination. Admin and
+        account_manager actors can list all clients; onboarding_manager actors can
+        list unassigned clients and clients assigned to them.
       parameters:
       - description: Filter by client name
         in: query
@@ -838,7 +844,10 @@ paths:
       - Clients
   /clients/{client_id}:
     get:
-      description: Returns full client details for a single client.
+      description: Returns full client details for a single client, including latest
+        onboarding metadata when available. Admin and account_manager actors can open
+        any client; onboarding_manager actors can open unassigned clients and clients
+        assigned to them.
       parameters:
       - description: Client ID
         in: path
@@ -881,7 +890,7 @@ paths:
       consumes:
       - application/json
       description: Updates editable client fields including contact information and
-        status.
+        status. Uses the same client visibility scoping as GET /clients/{client_id}.
       parameters:
       - description: Client ID
         in: path
@@ -964,6 +973,9 @@ paths:
   /onboarding-instances:
     get:
       description: Returns onboarding instances with computed progress and pagination.
+        Admin and account_manager actors can list all instances; onboarding_manager
+        actors are scoped to unassigned clients and clients assigned to them; client-linked
+        users can list only their own client's instances.
       parameters:
       - description: Maximum number of records to return
         in: query
@@ -1007,7 +1019,7 @@ paths:
       consumes:
       - application/json
       description: Creates a live onboarding instance from a published onboarding
-        template.
+        template for an existing client.
       parameters:
       - description: Onboarding instance payload
         in: body
@@ -1051,8 +1063,9 @@ paths:
     delete:
       consumes:
       - application/json
-      description: Permanently deletes an onboarding instance and all nested phase,
-        step, blocker, and audit rows via cascading deletes.
+      description: 'Permanently deletes an onboarding instance and all nested phase,
+        step, blocker, and audit rows via cascading deletes. Allowed management actors:
+        admin, account_manager, onboarding_manager.'
       parameters:
       - description: Onboarding instance ID
         in: path
@@ -1098,7 +1111,9 @@ paths:
       - Onboarding Instances
     get:
       description: Returns an onboarding instance with nested phases, steps, blockers,
-        and progress.
+        and progress. Admin and account_manager actors can read any instance; onboarding_manager
+        actors are scoped to unassigned clients and clients assigned to them; client-linked
+        users can read only their own client's instances.
       parameters:
       - description: Onboarding instance ID
         in: path

@@ -29,7 +29,7 @@ type DeleteOnboardingInstanceRequest struct {
 
 // CreateOnboardingInstance godoc
 // @Summary Create onboarding instance
-// @Description Creates a live onboarding instance from a published onboarding template.
+// @Description Creates a live onboarding instance from a published onboarding template for an existing client.
 // @Tags Onboarding Instances
 // @Accept json
 // @Produce json
@@ -91,7 +91,7 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 
 // GetOnboardingInstance godoc
 // @Summary Get onboarding instance by ID
-// @Description Returns an onboarding instance with nested phases, steps, blockers, and progress.
+// @Description Returns an onboarding instance with nested phases, steps, blockers, and progress. Admin and account_manager actors can read any instance; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can read only their own client's instances.
 // @Tags Onboarding Instances
 // @Produce json
 // @Security DevUserIDAuth
@@ -137,7 +137,7 @@ func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 
 // DeleteOnboardingInstance godoc
 // @Summary Delete onboarding instance
-// @Description Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes.
+// @Description Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes. Allowed management actors: admin, account_manager, onboarding_manager.
 // @Tags Onboarding Instances
 // @Accept json
 // @Produce json
@@ -187,7 +187,7 @@ func (h *OnboardingInstanceHTTP) DeleteOnboardingInstance(c *gin.Context) {
 
 // ListOnboardingInstances godoc
 // @Summary List onboarding instances
-// @Description Returns onboarding instances with computed progress and pagination.
+// @Description Returns onboarding instances with computed progress and pagination. Admin and account_manager actors can list all instances; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can list only their own client's instances.
 // @Tags Onboarding Instances
 // @Produce json
 // @Security DevUserIDAuth

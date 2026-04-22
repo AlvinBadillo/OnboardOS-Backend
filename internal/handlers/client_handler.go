@@ -154,7 +154,7 @@ func (h *ClientHTTP) CreateClient(c *gin.Context) {
 
 // ListClients godoc
 // @Summary List clients
-// @Description Returns clients with optional search and pagination.
+// @Description Returns clients with optional search and pagination. Admin and account_manager actors can list all clients; onboarding_manager actors can list unassigned clients and clients assigned to them.
 // @Tags Clients
 // @Produce json
 // @Security DevUserIDAuth
@@ -213,7 +213,7 @@ func (h *ClientHTTP) ListClients(c *gin.Context) {
 
 // GetClientByID godoc
 // @Summary Get client by ID
-// @Description Returns full client details for a single client.
+// @Description Returns full client details for a single client, including latest onboarding metadata when available. Admin and account_manager actors can open any client; onboarding_manager actors can open unassigned clients and clients assigned to them.
 // @Tags Clients
 // @Produce json
 // @Security DevUserIDAuth
@@ -258,7 +258,7 @@ func (h *ClientHTTP) GetClientByID(c *gin.Context) {
 
 // UpdateClient godoc
 // @Summary Update client
-// @Description Updates editable client fields including contact information and status.
+// @Description Updates editable client fields including contact information and status. Uses the same client visibility scoping as GET /clients/{client_id}.
 // @Tags Clients
 // @Accept json
 // @Produce json

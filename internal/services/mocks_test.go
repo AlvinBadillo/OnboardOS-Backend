@@ -125,13 +125,13 @@ func (m *MockStepInstanceRepository) UpdateStepBlockerStatus(ctx context.Context
 	return args.Get(0).(models.StepBlocker), args.Error(1)
 }
 
-func (m *MockClientRepository) ListClients(ctx context.Context, search string, limit int, offset int) ([]data_access.CreatedClient, error) {
-	args := m.Called(ctx, search, limit, offset)
+func (m *MockClientRepository) ListClients(ctx context.Context, actorUserID string, search string, limit int, offset int) ([]data_access.CreatedClient, error) {
+	args := m.Called(ctx, actorUserID, search, limit, offset)
 	return args.Get(0).([]data_access.CreatedClient), args.Error(1)
 }
 
-func (m *MockClientRepository) GetClientByID(ctx context.Context, clientID string) (data_access.ClientDetails, error) {
-	args := m.Called(ctx, clientID)
+func (m *MockClientRepository) GetClientByID(ctx context.Context, actorUserID string, clientID string) (data_access.ClientDetails, error) {
+	args := m.Called(ctx, actorUserID, clientID)
 	return args.Get(0).(data_access.ClientDetails), args.Error(1)
 }
 
@@ -288,6 +288,14 @@ func (m *MockOnboardingInstanceRepository) CanManageOnboardingInstances(ctx cont
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockOnboardingInstanceRepository) GetActorClientID(ctx context.Context, userID string) (*string, error) {
+	args := m.Called(ctx, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*string), args.Error(1)
+}
+
 func (m *MockOnboardingInstanceRepository) IsTemplatePublished(ctx context.Context, templateID string) (bool, error) {
 	args := m.Called(ctx, templateID)
 	return args.Bool(0), args.Error(1)
@@ -318,13 +326,18 @@ func (m *MockOnboardingInstanceRepository) CreateFromTemplate(ctx context.Contex
 	return args.Get(0).(models.OnboardingInstance), args.Error(1)
 }
 
-func (m *MockOnboardingInstanceRepository) GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error) {
-	args := m.Called(ctx, instanceID)
+func (m *MockOnboardingInstanceRepository) GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error) {
+	args := m.Called(ctx, actorUserID, instanceID)
 	return args.Get(0).(models.OnboardingInstance), args.Error(1)
 }
 
-func (m *MockOnboardingInstanceRepository) ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
-	args := m.Called(ctx, limit, offset)
+func (m *MockOnboardingInstanceRepository) ListInstances(ctx context.Context, actorUserID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
+	args := m.Called(ctx, actorUserID, limit, offset)
+	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
+}
+
+func (m *MockOnboardingInstanceRepository) ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error) {
+	args := m.Called(ctx, clientID, limit, offset)
 	return args.Get(0).([]data_access.OnboardingInstanceListItem), args.Error(1)
 }
 

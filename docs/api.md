@@ -11,10 +11,6 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 ## Base URL
 
-- 
-- 
-- 
-- 
 - `http://localhost:8080`
 
 ## Authentication (Current Dev Mode)
@@ -28,7 +24,16 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - Client record management: `admin`, `account_manager`, `onboarding_manager`
 - Onboarding instance operations: `admin`, `account_manager`, `onboarding_manager`
 - Onboarding/Phase/Step template read-write routes: `admin`, `onboarding_manager`
-- User management: `admin`, `account_manager`, `onboarding_manager`
+- Runtime onboarding management routes (instances/phases/steps/blockers): `admin`, `account_manager`, `onboarding_manager`
+- Onboarding-manager scoped reads: users whose only management role is `onboarding_manager` can list/open clients and onboarding instances for unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor.
+- Client-linked read access: users with `app_user.client_id` can read onboarding dashboards for their own client (`GET /onboarding-instances`, `GET /onboarding-instances/:instance_id`)
+- Viewer role: not allowed to run management mutations, but can read own client onboarding dashboard when client-linked
+
+### Viewer Permission Clarification
+
+- `viewer` users can authenticate and read onboarding dashboards only for their own linked client (when `app_user.client_id` is set).
+- `viewer` users receive `403` for management mutations.
+- `viewer` users can now be selected as step owners via `PATCH /step-instances/:step_instance_id/owner` if active.
 
 ## Content Type
 
@@ -85,7 +90,6 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /phase-instances/:phase_instance_id/steps`
 - `PATCH /step-instances/:step_instance_id/owner`
 - `PATCH /step-instances/:step_instance_id/status`
-- `PATCH /step-instances/:step_instance_id/status`
 - `POST /step-instances/:step_instance_id/blockers`
 - `PATCH /step-blockers/:blocker_id/status`
 - `POST /step-blockers/:blocker_id/close`
@@ -133,6 +137,12 @@ Possible responses:
 
 Creates an application user independently of client creation.
 
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
+- Only `admin` may assign privileged roles (`admin`, `account_manager`, `onboarding_manager`)
+- Non-admin actors may create users only with no roles or `viewer`
+
 Required JSON fields:
 
 - `name`
@@ -160,6 +170,11 @@ Success response (`201`) example:
 ### `GET /users`
 
 Lists application users for owner-assignment pickers.
+This includes users across roles, including `viewer`.
+
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
 
 Optional query params:
 
@@ -190,6 +205,11 @@ Success response (`200`) example:
 
 Lists clients with optional search and pagination.
 
+Access:
+
+- `admin`, `account_manager`: can list all clients.
+- `onboarding_manager`: can list unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+
 Query params:
 
 - `search` (optional): filters by client `name` (case-insensitive contains)
@@ -208,6 +228,7 @@ Success response (`200`) example:
     "client_id": "uuid",
     "name": "Acme",
     "status": "draft",
+    "onboarding_manager_user_id": "uuid",
     "created_at": "2026-03-04T12:34:56Z"
   }
 ]
@@ -216,6 +237,11 @@ Success response (`200`) example:
 ### `GET /clients/:client_id`
 
 Returns full client details.
+
+Access:
+
+- `admin`, `account_manager`: can open any client.
+- `onboarding_manager`: can open unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
 
 Success response (`200`) example:
 
@@ -234,6 +260,7 @@ Success response (`200`) example:
   "billing_address": null,
   "notes": null,
   "status": "draft",
+  "onboarding_manager_user_id": "uuid",
   "created_by_user_id": "uuid",
   "onboarding_instance_id": "uuid",
   "onboarding_template_id": "uuid",
@@ -301,28 +328,13 @@ Duplicate confirmation response (`409`):
 }
 ```
 
----
-
-## Clients
-
-### `POST /clients`
-
-Creates a client record.
-
-### `GET /clients`
-
-Lists clients with optional search and pagination.
-
-### `GET /clients/:client_id`
-
-Returns one client with its latest onboarding metadata snapshot when available.
-
 ### `PATCH /clients/:client_id`
 
 Updates editable client fields.
 
 Behavior:
 
+- Applies the same actor scoping as `GET /clients/:client_id`.
 - Supports updating core contact fields and `status`.
 - `status` must remain either `draft` or `active`.
 - This endpoint updates the client record only; it does not create, replace, or delete onboarding instances.
@@ -908,6 +920,10 @@ Success response: `204 No Content`
 ### `GET /onboarding-instances`
 
 Lists onboarding instances with onboarding template name and computed progress.
+Access:
+- `admin`, `account_manager`: can list all onboarding instances.
+- `onboarding_manager`: can list instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+- Client-linked users (including `viewer`): can list only onboarding instances where `onboarding_instance.client_id = app_user.client_id`.
 
 Optional query params:
 
@@ -964,6 +980,10 @@ Success response (`201`) returns the created onboarding instance with generated 
 ### `GET /onboarding-instances/:instance_id`
 
 Returns onboarding instance details plus calculated progress.
+Access:
+- `admin`, `account_manager`: can read any instance.
+- `onboarding_manager`: can read instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+- Client-linked users (including `viewer`): can read only instances for their own `app_user.client_id`.
 
 Success response (`200`) shape:
 
@@ -991,6 +1011,10 @@ Success response (`200`) shape:
 ### `DELETE /onboarding-instances/:instance_id`
 
 Permanently deletes an onboarding instance.
+
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
 
 Behavior:
 
@@ -1159,6 +1183,8 @@ Success response: `201` with created `step_instance`.
 ### `PATCH /step-instances/:step_instance_id/owner`
 
 Assigns or reassigns a step owner.
+Actor must be one of: `admin`, `account_manager`, `onboarding_manager`.
+Target owner must be an active user with at least one assigned role (including `viewer`).
 
 Required JSON fields:
 
@@ -1191,8 +1217,31 @@ Validation/behavior notes:
 - Blocked steps cannot be manually progressed to other statuses.
 - Transition to `in_progress` or `completed` is rejected when dependencies are unmet.
 - Dependency checks include active blockers and incomplete prerequisite steps in the same phase.
+- Transitioning to `completed` sets `closed_at`.
+- Reverting from `completed` clears `closed_at`.
+- Completing all non-skipped steps auto-completes the phase.
+- Reverting a completed phase's step can reopen the phase and onboarding instance.
 
-Success response: `200` with updated `step_instance` and phase lifecycle flags.
+Success response (`200`) example:
+
+```json
+{
+  "step_instance": {
+    "step_instance_id": "uuid",
+    "step_template_id": "uuid",
+    "name": "Kickoff scheduled",
+    "step_order": 1,
+    "status": "completed",
+    "responsibility": "internal_team",
+    "owner_user_id": "uuid",
+    "opened_at": "2026-03-31T12:00:00Z",
+    "closed_at": "2026-03-31T14:05:00Z"
+  },
+  "phase_auto_completed": true,
+  "phase_reopened": false,
+  "next_phase_activated": true
+}
+```
 
 ### `POST /step-instances/:step_instance_id/blockers`
 
@@ -1289,46 +1338,6 @@ Blocker responses use this shape:
   "created_at": "2026-03-24T12:00:00Z",
   "resolved_at": null,
   "age_seconds": 3420
-}
-```
-
-### `PATCH /step-instances/:step_instance_id/status`
-
-Updates step status and triggers phase/onboarding progression checks.
-
-Required JSON fields:
-
-- `status`
-
-Optional JSON fields:
-
-- `completion_method` (`manual` by default; also supports `system`)
-
-Behavior:
-
-- Transitioning to `completed` sets `closed_at`.
-- Reverting from `completed` clears `closed_at`.
-- Completing all non-skipped steps auto-completes the phase.
-- Reverting a completed phase's step can reopen the phase and onboarding instance.
-
-Success response (`200`) example:
-
-```json
-{
-  "step_instance": {
-    "step_instance_id": "uuid",
-    "step_template_id": "uuid",
-    "name": "Kickoff scheduled",
-    "step_order": 1,
-    "status": "completed",
-    "responsibility": "internal_team",
-    "owner_user_id": "uuid",
-    "opened_at": "2026-03-31T12:00:00Z",
-    "closed_at": "2026-03-31T14:05:00Z"
-  },
-  "phase_auto_completed": true,
-  "phase_reopened": false,
-  "next_phase_activated": true
 }
 ```
 

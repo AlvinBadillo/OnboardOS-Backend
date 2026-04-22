@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"onboarding-backend/internal/models"
@@ -54,32 +55,34 @@ LIMIT 10;
 }
 
 type CreatedClient struct {
-	ClientID  string    `json:"client_id"`
-	Name      string    `json:"name"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	ClientID                string    `json:"client_id"`
+	Name                    string    `json:"name"`
+	Status                  string    `json:"status"`
+	OnboardingManagerUserID *string   `json:"onboarding_manager_user_id,omitempty"`
+	CreatedAt               time.Time `json:"created_at"`
 }
 
 type ClientDetails struct {
-	ClientID              string    `json:"client_id"`
-	Name                  string    `json:"name"`
-	BusinessEmail         string    `json:"business_email"`
-	PrimaryContactName    string    `json:"primary_contact_name"`
-	PrimaryContactEmail   string    `json:"primary_contact_email"`
-	PhoneNumber           string    `json:"phone_number"`
-	CountryRegion         string    `json:"country_region"`
-	SecondaryContactName  *string   `json:"secondary_contact_name"`
-	SecondaryContactEmail *string   `json:"secondary_contact_email"`
-	TimeZone              *string   `json:"time_zone"`
-	BillingAddress        *string   `json:"billing_address"`
-	Notes                 *string   `json:"notes"`
-	Status                string    `json:"status"`
-	CreatedByUserID       *string   `json:"created_by_user_id"`
-	OnboardingInstanceID  *string   `json:"onboarding_instance_id,omitempty"`
-	OnboardingTemplateID  *string   `json:"onboarding_template_id,omitempty"`
-	OnboardingStatus      *string   `json:"onboarding_status,omitempty"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	ClientID                string    `json:"client_id"`
+	Name                    string    `json:"name"`
+	BusinessEmail           string    `json:"business_email"`
+	PrimaryContactName      string    `json:"primary_contact_name"`
+	PrimaryContactEmail     string    `json:"primary_contact_email"`
+	PhoneNumber             string    `json:"phone_number"`
+	CountryRegion           string    `json:"country_region"`
+	SecondaryContactName    *string   `json:"secondary_contact_name"`
+	SecondaryContactEmail   *string   `json:"secondary_contact_email"`
+	TimeZone                *string   `json:"time_zone"`
+	BillingAddress          *string   `json:"billing_address"`
+	Notes                   *string   `json:"notes"`
+	Status                  string    `json:"status"`
+	OnboardingManagerUserID *string   `json:"onboarding_manager_user_id,omitempty"`
+	CreatedByUserID         *string   `json:"created_by_user_id"`
+	OnboardingInstanceID    *string   `json:"onboarding_instance_id,omitempty"`
+	OnboardingTemplateID    *string   `json:"onboarding_template_id,omitempty"`
+	OnboardingStatus        *string   `json:"onboarding_status,omitempty"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
 }
 
 type CreateClientParams struct {
@@ -132,7 +135,7 @@ VALUES (
   $9, $10, $11,
   $12, NULLIF($13,'')::uuid
 )
-RETURNING client_id::text, name, status::text, created_at;
+RETURNING client_id::text, name, status::text, onboarding_manager_user_id::text, created_at;
 `
 
 	createdBy := ""
@@ -149,7 +152,7 @@ RETURNING client_id::text, name, status::text, created_at;
 		p.SecondaryContactName, p.SecondaryContactEmail,
 		p.TimeZone, p.BillingAddress, p.Notes,
 		p.Status, createdBy,
-	).Scan(&out.ClientID, &out.Name, &out.Status, &out.CreatedAt)
+	).Scan(&out.ClientID, &out.Name, &out.Status, &out.OnboardingManagerUserID, &out.CreatedAt)
 
 	if err != nil {
 		// Unique violation
@@ -162,15 +165,35 @@ RETURNING client_id::text, name, status::text, created_at;
 	return out, nil
 }
 
-func (s *ClientStore) ListClients(ctx context.Context, search string, limit int, offset int) ([]CreatedClient, error) {
+func (s *ClientStore) ListClients(ctx context.Context, actorUserID string, search string, limit int, offset int) ([]CreatedClient, error) {
 	const q = `
-SELECT client_id::text, name, status::text, created_at
-FROM client
-WHERE ($1 = '' OR lower(name) LIKE '%' || lower($1) || '%')
+SELECT c.client_id::text, c.name, c.status::text, c.onboarding_manager_user_id::text, c.created_at
+FROM client c
+WHERE
+  ($2 = '' OR lower(c.name) LIKE '%' || lower($2) || '%')
+  AND (
+    EXISTS (
+      SELECT 1
+      FROM user_role ur
+      JOIN role r ON r.role_id = ur.role_id
+      WHERE ur.user_id = NULLIF($1,'')::uuid
+        AND r.name IN ('admin', 'account_manager')
+    )
+    OR
+    NOT EXISTS (
+      SELECT 1
+      FROM user_role ur
+      JOIN role r ON r.role_id = ur.role_id
+      WHERE ur.user_id = NULLIF($1,'')::uuid
+        AND r.name = 'onboarding_manager'
+    )
+    OR c.onboarding_manager_user_id IS NULL
+    OR c.onboarding_manager_user_id = NULLIF($1,'')::uuid
+  )
 ORDER BY created_at DESC
-LIMIT $2 OFFSET $3;
+LIMIT $3 OFFSET $4;
 `
-	rows, err := s.DB.Query(ctx, q, search, limit, offset)
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(actorUserID), search, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list clients: %w", err)
 	}
@@ -179,7 +202,7 @@ LIMIT $2 OFFSET $3;
 	out := make([]CreatedClient, 0)
 	for rows.Next() {
 		var c CreatedClient
-		if err := rows.Scan(&c.ClientID, &c.Name, &c.Status, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ClientID, &c.Name, &c.Status, &c.OnboardingManagerUserID, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan client list row: %w", err)
 		}
 		out = append(out, c)
@@ -187,7 +210,7 @@ LIMIT $2 OFFSET $3;
 	return out, rows.Err()
 }
 
-func (s *ClientStore) GetClientByID(ctx context.Context, clientID string) (ClientDetails, error) {
+func (s *ClientStore) GetClientByID(ctx context.Context, actorUserID string, clientID string) (ClientDetails, error) {
 	const q = `
 SELECT
   c.client_id::text,
@@ -203,6 +226,7 @@ SELECT
   c.billing_address,
   c.notes,
   c.status::text,
+  c.onboarding_manager_user_id::text,
   c.created_by_user_id::text,
   oi.instance_id,
   oi.template_id,
@@ -220,10 +244,29 @@ LEFT JOIN LATERAL (
   ORDER BY start_date DESC, instance_id DESC
   LIMIT 1
 ) oi ON true
-WHERE c.client_id = $1::uuid;
+WHERE c.client_id = $1::uuid
+AND (
+  EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($2,'')::uuid
+      AND r.name IN ('admin', 'account_manager')
+  )
+  OR
+  NOT EXISTS (
+    SELECT 1
+    FROM user_role ur
+    JOIN role r ON r.role_id = ur.role_id
+    WHERE ur.user_id = NULLIF($2,'')::uuid
+      AND r.name = 'onboarding_manager'
+  )
+  OR c.onboarding_manager_user_id IS NULL
+  OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid
+);
 `
 	var out ClientDetails
-	if err := s.DB.QueryRow(ctx, q, clientID).Scan(
+	if err := s.DB.QueryRow(ctx, q, clientID, strings.TrimSpace(actorUserID)).Scan(
 		&out.ClientID,
 		&out.Name,
 		&out.BusinessEmail,
@@ -237,6 +280,7 @@ WHERE c.client_id = $1::uuid;
 		&out.BillingAddress,
 		&out.Notes,
 		&out.Status,
+		&out.OnboardingManagerUserID,
 		&out.CreatedByUserID,
 		&out.OnboardingInstanceID,
 		&out.OnboardingTemplateID,
@@ -304,5 +348,5 @@ WHERE client_id = $1::uuid;
 		return ClientDetails{}, models.ErrNotFound
 	}
 
-	return s.GetClientByID(ctx, p.ClientID)
+	return s.GetClientByID(ctx, "", p.ClientID)
 }
