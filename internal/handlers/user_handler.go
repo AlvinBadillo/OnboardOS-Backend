@@ -31,6 +31,21 @@ type CreateUserRequest struct {
 
 var userEmailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
+// ListUsers godoc
+// @Summary List users
+// @Description Returns application users for assignment and admin workflows.
+// @Tags Users
+// @Produce json
+// @Security DevUserIDAuth
+// @Param search query string false "Filter by user name or email"
+// @Param limit query int false "Maximum number of records to return"
+// @Param offset query int false "Number of records to skip"
+// @Success 200 {array} data_access.UserListItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /users [get]
 func (h *UserHTTP) ListUsers(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -74,6 +89,21 @@ func (h *UserHTTP) ListUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Users)
 }
 
+// CreateUser godoc
+// @Summary Create user
+// @Description Creates an application user and optionally assigns client membership and roles.
+// @Tags Users
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param request body CreateUserRequest true "User payload"
+// @Success 201 {object} data_access.UserListItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /users [post]
 func (h *UserHTTP) CreateUser(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

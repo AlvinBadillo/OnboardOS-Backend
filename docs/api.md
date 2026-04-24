@@ -2,12 +2,15 @@
 
 This document describes the backend HTTP APIs currently implemented in this repository.
 
+## Interactive Swagger UI
+
+- Generate the OpenAPI files with `make swagger`
+- Start the API locally
+- Open `http://localhost:8080/swagger/index.html`
+- Protected routes require the development header `X-User-Id`
+
 ## Base URL
 
-- 
-- 
-- 
-- 
 - `http://localhost:8080`
 
 ## Authentication (Current Dev Mode)
@@ -18,9 +21,11 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 ## Roles
 
-- Client creation: `admin`, `account_manager`, `onboarding_manager`
+- Client record management: `admin`, `account_manager`, `onboarding_manager`
+- Onboarding instance operations: `admin`, `account_manager`, `onboarding_manager`
 - Onboarding/Phase/Step template read-write routes: `admin`, `onboarding_manager`
 - Runtime onboarding management routes (instances/phases/steps/blockers): `admin`, `account_manager`, `onboarding_manager`
+- Onboarding-manager scoped reads: users whose only management role is `onboarding_manager` can list/open clients and onboarding instances for unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor.
 - Client-linked read access: users with `app_user.client_id` can read onboarding dashboards for their own client (`GET /onboarding-instances`, `GET /onboarding-instances/:instance_id`)
 - Viewer role: not allowed to run management mutations, but can read own client onboarding dashboard when client-linked
 
@@ -50,11 +55,13 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /clients`
 - `GET /clients`
 - `GET /clients/:client_id`
+- `PATCH /clients/:client_id`
 - `GET /users`
 - `POST /users`
 - `POST /onboarding-templates`
 - `GET /onboarding-templates`
 - `GET /onboarding-templates/:template_id`
+- `PATCH /onboarding-templates/:template_id`
 - `PATCH /onboarding-templates/:template_id/publish`
 - `GET /phase-templates`
 - `GET /phase-templates/:phase_template_id`
@@ -73,6 +80,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /onboarding-instances`
 - `GET /onboarding-instances`
 - `GET /onboarding-instances/:instance_id`
+- `DELETE /onboarding-instances/:instance_id`
 - `POST /phase-instances`
 - `POST /onboarding-instances/:instance_id/phases`
 - `PATCH /phase-instances/:phase_instance_id/client`
@@ -81,7 +89,6 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /step-instances`
 - `POST /phase-instances/:phase_instance_id/steps`
 - `PATCH /step-instances/:step_instance_id/owner`
-- `PATCH /step-instances/:step_instance_id/status`
 - `PATCH /step-instances/:step_instance_id/status`
 - `POST /step-instances/:step_instance_id/blockers`
 - `PATCH /step-blockers/:blocker_id/status`
@@ -130,6 +137,12 @@ Possible responses:
 
 Creates an application user independently of client creation.
 
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
+- Only `admin` may assign privileged roles (`admin`, `account_manager`, `onboarding_manager`)
+- Non-admin actors may create users only with no roles or `viewer`
+
 Required JSON fields:
 
 - `name`
@@ -158,6 +171,10 @@ Success response (`201`) example:
 
 Lists application users for owner-assignment pickers.
 This includes users across roles, including `viewer`.
+
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
 
 Optional query params:
 
@@ -188,6 +205,11 @@ Success response (`200`) example:
 
 Lists clients with optional search and pagination.
 
+Access:
+
+- `admin`, `account_manager`: can list all clients.
+- `onboarding_manager`: can list unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+
 Query params:
 
 - `search` (optional): filters by client `name` (case-insensitive contains)
@@ -206,6 +228,7 @@ Success response (`200`) example:
     "client_id": "uuid",
     "name": "Acme",
     "status": "draft",
+    "onboarding_manager_user_id": "uuid",
     "created_at": "2026-03-04T12:34:56Z"
   }
 ]
@@ -214,6 +237,11 @@ Success response (`200`) example:
 ### `GET /clients/:client_id`
 
 Returns full client details.
+
+Access:
+
+- `admin`, `account_manager`: can open any client.
+- `onboarding_manager`: can open unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
 
 Success response (`200`) example:
 
@@ -232,6 +260,7 @@ Success response (`200`) example:
   "billing_address": null,
   "notes": null,
   "status": "draft",
+  "onboarding_manager_user_id": "uuid",
   "created_by_user_id": "uuid",
   "onboarding_instance_id": "uuid",
   "onboarding_template_id": "uuid",
@@ -299,6 +328,19 @@ Duplicate confirmation response (`409`):
 }
 ```
 
+### `PATCH /clients/:client_id`
+
+Updates editable client fields.
+
+Behavior:
+
+- Applies the same actor scoping as `GET /clients/:client_id`.
+- Supports updating core contact fields and `status`.
+- `status` must remain either `draft` or `active`.
+- This endpoint updates the client record only; it does not create, replace, or delete onboarding instances.
+
+Success response (`200`) returns the updated client record.
+
 ---
 
 ## Onboarding Templates
@@ -346,6 +388,62 @@ Success response (`200`) example:
   "version": 1,
   "status": "draft",
   "category": "general",
+  "created_at": "2026-03-04T12:34:56Z",
+  "phases": [
+    {
+      "phase_template_id": "uuid",
+      "phase_order": 1,
+      "name": "Kickoff",
+      "tasks": [
+        {
+          "step_template_id": "uuid",
+          "step_order": 1,
+          "name": "Schedule kickoff",
+          "is_mandatory": true,
+          "requires_approval": false,
+          "requires_attachment": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### `PATCH /onboarding-templates/:template_id`
+
+Updates editable top-level template metadata.
+
+Editable JSON fields:
+
+- `name`
+- `category`
+
+Rules:
+
+- Draft templates are updated in place.
+- Published templates are not mutated directly.
+- When a published template is edited, the backend clones it into a new draft version and applies the metadata update there.
+- Template names must remain non-empty and case-insensitively unique across templates.
+- `category` defaults back to `general` if an empty string is submitted.
+
+Example request:
+
+```json
+{
+  "name": "Enterprise Onboarding v2",
+  "category": "enterprise"
+}
+```
+
+Success response (`200`) example:
+
+```json
+{
+  "template_id": "uuid",
+  "name": "Enterprise Onboarding v2",
+  "version": 2,
+  "status": "draft",
+  "category": "enterprise",
   "created_at": "2026-03-04T12:34:56Z",
   "phases": [
     {
@@ -823,7 +921,8 @@ Success response: `204 No Content`
 
 Lists onboarding instances with onboarding template name and computed progress.
 Access:
-- `admin`, `account_manager`, `onboarding_manager`: can list all clients.
+- `admin`, `account_manager`: can list all onboarding instances.
+- `onboarding_manager`: can list instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
 - Client-linked users (including `viewer`): can list only onboarding instances where `onboarding_instance.client_id = app_user.client_id`.
 
 Optional query params:
@@ -858,6 +957,13 @@ Success response (`200`) example:
 
 Creates a client onboarding instance from a published onboarding template.
 
+Behavior:
+
+- The template must already be `published`.
+- The client only needs to exist; it does not need to be in `draft` status.
+- A client cannot receive a new onboarding instance while it already has a current live instance in `active` or `not_started` status.
+- `admin_override` is still supported for the legacy cancel-and-recreate path, but the preferred UI flow is now explicit deletion followed by reassignment.
+
 Required JSON fields:
 
 - `client_id`
@@ -875,7 +981,8 @@ Success response (`201`) returns the created onboarding instance with generated 
 
 Returns onboarding instance details plus calculated progress.
 Access:
-- `admin`, `account_manager`, `onboarding_manager`: can read any instance.
+- `admin`, `account_manager`: can read any instance.
+- `onboarding_manager`: can read instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
 - Client-linked users (including `viewer`): can read only instances for their own `app_user.client_id`.
 
 Success response (`200`) shape:
@@ -898,6 +1005,31 @@ Success response (`200`) shape:
     "task_completion_percent": 30.0,
     "is_complete": false
   }
+}
+```
+
+### `DELETE /onboarding-instances/:instance_id`
+
+Permanently deletes an onboarding instance.
+
+Allowed actors:
+
+- `admin`, `account_manager`, `onboarding_manager`
+
+Behavior:
+
+- Deleting the onboarding instance also deletes its nested phase instances, step instances, blockers, and related audit rows through cascading database constraints.
+- This is the supported replacement flow when a client already has a current onboarding instance and needs a new template assigned.
+
+Optional JSON field:
+
+- `reason`
+
+Success response (`200`) example:
+
+```json
+{
+  "status": "deleted"
 }
 ```
 
@@ -1085,8 +1217,31 @@ Validation/behavior notes:
 - Blocked steps cannot be manually progressed to other statuses.
 - Transition to `in_progress` or `completed` is rejected when dependencies are unmet.
 - Dependency checks include active blockers and incomplete prerequisite steps in the same phase.
+- Transitioning to `completed` sets `closed_at`.
+- Reverting from `completed` clears `closed_at`.
+- Completing all non-skipped steps auto-completes the phase.
+- Reverting a completed phase's step can reopen the phase and onboarding instance.
 
-Success response: `200` with updated `step_instance` and phase lifecycle flags.
+Success response (`200`) example:
+
+```json
+{
+  "step_instance": {
+    "step_instance_id": "uuid",
+    "step_template_id": "uuid",
+    "name": "Kickoff scheduled",
+    "step_order": 1,
+    "status": "completed",
+    "responsibility": "internal_team",
+    "owner_user_id": "uuid",
+    "opened_at": "2026-03-31T12:00:00Z",
+    "closed_at": "2026-03-31T14:05:00Z"
+  },
+  "phase_auto_completed": true,
+  "phase_reopened": false,
+  "next_phase_activated": true
+}
+```
 
 ### `POST /step-instances/:step_instance_id/blockers`
 
@@ -1183,46 +1338,6 @@ Blocker responses use this shape:
   "created_at": "2026-03-24T12:00:00Z",
   "resolved_at": null,
   "age_seconds": 3420
-}
-```
-
-### `PATCH /step-instances/:step_instance_id/status`
-
-Updates step status and triggers phase/onboarding progression checks.
-
-Required JSON fields:
-
-- `status`
-
-Optional JSON fields:
-
-- `completion_method` (`manual` by default; also supports `system`)
-
-Behavior:
-
-- Transitioning to `completed` sets `closed_at`.
-- Reverting from `completed` clears `closed_at`.
-- Completing all non-skipped steps auto-completes the phase.
-- Reverting a completed phase's step can reopen the phase and onboarding instance.
-
-Success response (`200`) example:
-
-```json
-{
-  "step_instance": {
-    "step_instance_id": "uuid",
-    "step_template_id": "uuid",
-    "name": "Kickoff scheduled",
-    "step_order": 1,
-    "status": "completed",
-    "responsibility": "internal_team",
-    "owner_user_id": "uuid",
-    "opened_at": "2026-03-31T12:00:00Z",
-    "closed_at": "2026-03-31T14:05:00Z"
-  },
-  "phase_auto_completed": true,
-  "phase_reopened": false,
-  "next_phase_activated": true
 }
 ```
 

@@ -34,8 +34,8 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 		templatePublished bool
 		templateErr       error
 
-		clientDraft bool
-		clientErr   error
+		clientExists bool
+		clientErr    error
 
 		hasActive bool
 		activeErr error
@@ -67,10 +67,10 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			wantErrIs: models.ErrValidation,
 		},
 		{
-			name:              "requires draft client",
+			name:              "requires existing client",
 			allow:             true,
 			templatePublished: true,
-			clientDraft:       false,
+			clientExists:      false,
 			in:                baseInput,
 			wantErrIs:         models.ErrValidation,
 		},
@@ -78,7 +78,7 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			name:              "blocks active onboarding without override",
 			allow:             true,
 			templatePublished: true,
-			clientDraft:       true,
+			clientExists:      true,
 			hasActive:         true,
 			in:                baseInput,
 			wantErrIs:         models.ErrConflict,
@@ -87,7 +87,7 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			name:              "override requires admin",
 			allow:             true,
 			templatePublished: true,
-			clientDraft:       true,
+			clientExists:      true,
 			hasActive:         true,
 			in: func() CreateOnboardingInstanceInput {
 				in := baseInput
@@ -101,7 +101,7 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			name:              "override cancels active then creates",
 			allow:             true,
 			templatePublished: true,
-			clientDraft:       true,
+			clientExists:      true,
 			hasActive:         true,
 			isAdmin:           true,
 			in: func() CreateOnboardingInstanceInput {
@@ -117,7 +117,7 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			name:               "creates with defaults",
 			allow:              true,
 			templatePublished:  true,
-			clientDraft:        true,
+			clientExists:       true,
 			hasActive:          false,
 			in:                 baseInput,
 			createResult:       models.OnboardingInstance{InstanceID: "inst-2", Status: "active", StartDate: time.Now()},
@@ -139,8 +139,8 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			if tc.allow {
 				repo.On("IsTemplatePublished", ctx, "template-1").Return(tc.templatePublished, tc.templateErr)
 				if tc.templatePublished {
-					repo.On("IsClientDraft", ctx, "client-1").Return(tc.clientDraft, tc.clientErr)
-					if tc.clientDraft {
+					repo.On("ClientExists", ctx, "client-1").Return(tc.clientExists, tc.clientErr)
+					if tc.clientExists {
 						repo.On("HasActiveOnboarding", ctx, "client-1").Return(tc.hasActive, tc.activeErr)
 						if tc.hasActive && tc.in.AdminOverride {
 							repo.On("IsAdmin", ctx, actor).Return(tc.isAdmin, tc.adminErr)
@@ -179,6 +179,68 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 
 			if tc.expectCancelCalled {
 				repo.AssertCalled(t, "CancelActiveOnboardingForClient", ctx, "client-1")
+			}
+		})
+	}
+}
+
+func TestOnboardingInstanceService_DeleteOnboardingInstance_TableDriven(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+
+	cases := []struct {
+		name      string
+		allow     bool
+		allowErr  error
+		instance  string
+		deleteErr error
+		wantErrIs error
+	}{
+		{
+			name:      "forbidden when actor lacks role",
+			allow:     false,
+			instance:  "inst-1",
+			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:      "rejects blank instance id",
+			allow:     true,
+			instance:  "   ",
+			wantErrIs: models.ErrValidation,
+		},
+		{
+			name:      "bubbles delete errors",
+			allow:     true,
+			instance:  "inst-1",
+			deleteErr: models.ErrNotFound,
+			wantErrIs: models.ErrNotFound,
+		},
+		{
+			name:     "deletes instance",
+			allow:    true,
+			instance: "inst-1",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(MockOnboardingInstanceRepository)
+			repo.On("CanManageOnboardingInstances", ctx, actor).Return(tc.allow, tc.allowErr)
+
+			if tc.allow && strings.TrimSpace(tc.instance) != "" {
+				repo.On("DeleteInstance", ctx, strings.TrimSpace(tc.instance)).Return(tc.deleteErr)
+			}
+
+			svc := NewOnboardingInstanceService(repo)
+			err := svc.DeleteOnboardingInstance(ctx, actor, tc.instance)
+
+			if tc.wantErrIs != nil {
+				require.Error(t, err)
+				require.ErrorIs(t, err, tc.wantErrIs)
+			} else {
+				require.NoError(t, err)
+				repo.AssertCalled(t, "DeleteInstance", ctx, "inst-1")
 			}
 		})
 	}
@@ -276,10 +338,10 @@ func TestOnboardingInstanceService_GetOnboardingInstance_TableDriven(t *testing.
 				repo.On("GetActorClientID", ctx, actor).Return(tc.actorClientID, tc.clientLookup)
 			}
 			if tc.allow && strings.TrimSpace(inputInstanceID) != "" {
-				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
+				repo.On("GetInstance", ctx, actor, instanceID).Return(tc.getResult, tc.getErr)
 			}
 			if !tc.allow && tc.allowErr == nil && tc.actorClientID != nil && strings.TrimSpace(inputInstanceID) != "" {
-				repo.On("GetInstance", ctx, instanceID).Return(tc.getResult, tc.getErr)
+				repo.On("GetInstance", ctx, actor, instanceID).Return(tc.getResult, tc.getErr)
 			}
 
 			svc := NewOnboardingInstanceService(repo)
@@ -309,7 +371,7 @@ func TestOnboardingInstanceService_ListOnboardingInstances(t *testing.T) {
 	repo := new(MockOnboardingInstanceRepository)
 
 	repo.On("CanManageOnboardingInstances", ctx, actor).Return(true, nil)
-	repo.On("ListInstances", ctx, 50, 0).Return([]data_access.OnboardingInstanceListItem{
+	repo.On("ListInstances", ctx, actor, 50, 0).Return([]data_access.OnboardingInstanceListItem{
 		{
 			InstanceID:      "inst-1",
 			ClientID:        "client-1",

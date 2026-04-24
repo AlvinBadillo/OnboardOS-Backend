@@ -1,0 +1,2713 @@
+basePath: /
+definitions:
+  data_access.ClientDetails:
+    properties:
+      billing_address:
+        type: string
+      business_email:
+        type: string
+      client_id:
+        type: string
+      country_region:
+        type: string
+      created_at:
+        type: string
+      created_by_user_id:
+        type: string
+      name:
+        type: string
+      notes:
+        type: string
+      onboarding_instance_id:
+        type: string
+      onboarding_manager_user_id:
+        type: string
+      onboarding_status:
+        type: string
+      onboarding_template_id:
+        type: string
+      phone_number:
+        type: string
+      primary_contact_email:
+        type: string
+      primary_contact_name:
+        type: string
+      secondary_contact_email:
+        type: string
+      secondary_contact_name:
+        type: string
+      status:
+        type: string
+      time_zone:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  data_access.CreatedClient:
+    properties:
+      client_id:
+        type: string
+      created_at:
+        type: string
+      name:
+        type: string
+      onboarding_manager_user_id:
+        type: string
+      status:
+        type: string
+    type: object
+  data_access.DuplicateMatch:
+    properties:
+      business_email:
+        type: string
+      client_id:
+        type: string
+      created_at:
+        type: string
+      name:
+        type: string
+    type: object
+  data_access.IncompleteTask:
+    properties:
+      name:
+        type: string
+      status:
+        type: string
+      step_instance_id:
+        type: string
+    type: object
+  data_access.UserListItem:
+    properties:
+      client_id:
+        type: string
+      email:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      roles:
+        items:
+          type: string
+        type: array
+      user_id:
+        type: string
+    type: object
+  handlers.AddPhaseToOnboardingTemplateRequest:
+    properties:
+      name:
+        type: string
+      phase_order:
+        type: integer
+      tasks:
+        items:
+          $ref: '#/definitions/handlers.CreateOnboardingTemplateTaskRequest'
+        type: array
+    required:
+    - name
+    - tasks
+    type: object
+  handlers.AddStepToPhaseTemplateRequest:
+    properties:
+      is_mandatory:
+        type: boolean
+      name:
+        type: string
+      requires_approval:
+        type: boolean
+      requires_attachment:
+        type: boolean
+      step_order:
+        type: integer
+    required:
+    - name
+    type: object
+  handlers.AssignStepOwnerRequest:
+    properties:
+      owner_user_id:
+        type: string
+      reason:
+        type: string
+    required:
+    - owner_user_id
+    type: object
+  handlers.ClientCreateConflictResponse:
+    properties:
+      error:
+        example: potential duplicate detected
+        type: string
+      matches:
+        items:
+          $ref: '#/definitions/data_access.DuplicateMatch'
+        type: array
+      requires_confirmation:
+        example: true
+        type: boolean
+    type: object
+  handlers.CloseStepBlockerRequest:
+    properties:
+      reason:
+        type: string
+      resolution_notes:
+        type: string
+    required:
+    - resolution_notes
+    type: object
+  handlers.CompletePhaseRequest:
+    properties:
+      override:
+        type: boolean
+      reason:
+        type: string
+    type: object
+  handlers.CreateClientPhaseRequest:
+    properties:
+      description:
+        type: string
+      internal_notes:
+        type: string
+      name:
+        type: string
+      sequence_position:
+        type: integer
+      target_duration_days:
+        type: integer
+    required:
+    - name
+    type: object
+  handlers.CreateClientRequest:
+    properties:
+      billing_address:
+        type: string
+      business_email:
+        type: string
+      confirm_duplicate:
+        type: boolean
+      country_region:
+        type: string
+      name:
+        type: string
+      notes:
+        type: string
+      phone_number:
+        type: string
+      primary_contact_email:
+        type: string
+      primary_contact_name:
+        type: string
+      secondary_contact_email:
+        type: string
+      secondary_contact_name:
+        type: string
+      status:
+        type: string
+      time_zone:
+        type: string
+    required:
+    - business_email
+    - country_region
+    - name
+    - phone_number
+    - primary_contact_email
+    - primary_contact_name
+    type: object
+  handlers.CreateClientStepRequest:
+    properties:
+      name:
+        type: string
+      owner_user_id:
+        type: string
+      responsibility:
+        type: string
+      status:
+        type: string
+      step_order:
+        type: integer
+    required:
+    - name
+    type: object
+  handlers.CreateOnboardingInstanceRequest:
+    properties:
+      admin_override:
+        type: boolean
+      client_id:
+        type: string
+      responsibility:
+        type: string
+      status:
+        type: string
+      template_id:
+        type: string
+    required:
+    - client_id
+    - template_id
+    type: object
+  handlers.CreateOnboardingTemplatePhaseRequest:
+    properties:
+      name:
+        type: string
+      tasks:
+        items:
+          $ref: '#/definitions/handlers.CreateOnboardingTemplateTaskRequest'
+        type: array
+    required:
+    - name
+    - tasks
+    type: object
+  handlers.CreateOnboardingTemplateRequest:
+    properties:
+      category:
+        type: string
+      name:
+        type: string
+      phases:
+        items:
+          $ref: '#/definitions/handlers.CreateOnboardingTemplatePhaseRequest'
+        type: array
+      status:
+        type: string
+    required:
+    - name
+    - phases
+    type: object
+  handlers.CreateOnboardingTemplateTaskRequest:
+    properties:
+      is_mandatory:
+        type: boolean
+      name:
+        type: string
+      requires_approval:
+        type: boolean
+      requires_attachment:
+        type: boolean
+    required:
+    - name
+    type: object
+  handlers.CreatePhaseInstanceRequest:
+    properties:
+      instance_id:
+        type: string
+      phase_template_id:
+        type: string
+      status:
+        type: string
+    required:
+    - instance_id
+    - phase_template_id
+    type: object
+  handlers.CreateStepBlockerRequest:
+    properties:
+      description:
+        type: string
+      title:
+        type: string
+    required:
+    - title
+    type: object
+  handlers.CreateStepInstanceRequest:
+    properties:
+      owner_user_id:
+        type: string
+      phase_instance_id:
+        type: string
+      responsibility:
+        type: string
+      status:
+        type: string
+      step_template_id:
+        type: string
+    required:
+    - phase_instance_id
+    - step_template_id
+    type: object
+  handlers.CreateUserRequest:
+    properties:
+      client_id:
+        type: string
+      email:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      roles:
+        items:
+          type: string
+        type: array
+    required:
+    - email
+    - name
+    type: object
+  handlers.DBStatusResponse:
+    properties:
+      db:
+        example: up
+        type: string
+      error:
+        example: database ping timeout
+        type: string
+    type: object
+  handlers.DeleteClientPhaseRequest:
+    properties:
+      reason:
+        type: string
+    type: object
+  handlers.DeleteOnboardingInstanceRequest:
+    properties:
+      reason:
+        type: string
+    type: object
+  handlers.ErrorResponse:
+    properties:
+      error:
+        example: unauthorized
+        type: string
+    type: object
+  handlers.HealthResponse:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  handlers.ReorderPhasesInTemplateRequest:
+    properties:
+      phase_template_ids:
+        items:
+          type: string
+        type: array
+    required:
+    - phase_template_ids
+    type: object
+  handlers.ReorderStepsInPhaseRequest:
+    properties:
+      step_template_ids:
+        items:
+          type: string
+        type: array
+    required:
+    - step_template_ids
+    type: object
+  handlers.ReusePhaseToOnboardingTemplateRequest:
+    properties:
+      phase_order:
+        type: integer
+      source_phase_template_id:
+        type: string
+    required:
+    - source_phase_template_id
+    type: object
+  handlers.ReuseStepToPhaseTemplateRequest:
+    properties:
+      source_step_template_id:
+        type: string
+      step_order:
+        type: integer
+    required:
+    - source_step_template_id
+    type: object
+  handlers.StatusResponse:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  handlers.UpdateClientPhaseRequest:
+    properties:
+      description:
+        type: string
+      internal_notes:
+        type: string
+      name:
+        type: string
+      target_duration_days:
+        type: integer
+    required:
+    - name
+    type: object
+  handlers.UpdateClientRequest:
+    properties:
+      billing_address:
+        type: string
+      business_email:
+        type: string
+      country_region:
+        type: string
+      name:
+        type: string
+      notes:
+        type: string
+      phone_number:
+        type: string
+      primary_contact_email:
+        type: string
+      primary_contact_name:
+        type: string
+      secondary_contact_email:
+        type: string
+      secondary_contact_name:
+        type: string
+      status:
+        type: string
+      time_zone:
+        type: string
+    type: object
+  handlers.UpdateOnboardingTemplateRequest:
+    properties:
+      category:
+        type: string
+      name:
+        type: string
+    type: object
+  handlers.UpdatePhaseTemplateRequest:
+    properties:
+      name:
+        type: string
+      phase_order:
+        type: integer
+    type: object
+  handlers.UpdateStepBlockerStatusRequest:
+    properties:
+      reason:
+        type: string
+      resolution_notes:
+        type: string
+      status:
+        type: string
+    required:
+    - status
+    type: object
+  handlers.UpdateStepStatusRequest:
+    properties:
+      completion_method:
+        type: string
+      status:
+        type: string
+    required:
+    - status
+    type: object
+  handlers.UpdateStepTemplateRequest:
+    properties:
+      is_mandatory:
+        type: boolean
+      name:
+        type: string
+      requires_approval:
+        type: boolean
+      requires_attachment:
+        type: boolean
+    type: object
+  models.OnboardingInstance:
+    properties:
+      client_id:
+        type: string
+      instance_id:
+        type: string
+      phases:
+        items:
+          $ref: '#/definitions/models.PhaseInstance'
+        type: array
+      start_date:
+        type: string
+      status:
+        type: string
+      template_id:
+        type: string
+    type: object
+  models.OnboardingTemplate:
+    properties:
+      category:
+        type: string
+      created_at:
+        type: string
+      name:
+        type: string
+      phases:
+        items:
+          $ref: '#/definitions/models.OnboardingTemplatePhase'
+        type: array
+      status:
+        type: string
+      template_id:
+        type: string
+      version:
+        type: integer
+    type: object
+  models.OnboardingTemplatePhase:
+    properties:
+      name:
+        type: string
+      phase_order:
+        type: integer
+      phase_template_id:
+        type: string
+      tasks:
+        items:
+          $ref: '#/definitions/models.OnboardingTemplateStep'
+        type: array
+    type: object
+  models.OnboardingTemplateStep:
+    properties:
+      is_mandatory:
+        type: boolean
+      name:
+        type: string
+      requires_approval:
+        type: boolean
+      requires_attachment:
+        type: boolean
+      step_order:
+        type: integer
+      step_template_id:
+        type: string
+    type: object
+  models.PhaseInstance:
+    properties:
+      completed_at:
+        type: string
+      completed_by_user_id:
+        type: string
+      description:
+        type: string
+      internal_notes:
+        type: string
+      is_client_specific:
+        type: boolean
+      name:
+        type: string
+      phase_instance_id:
+        type: string
+      phase_order:
+        type: integer
+      phase_template_id:
+        type: string
+      status:
+        type: string
+      steps:
+        items:
+          $ref: '#/definitions/models.StepInstance'
+        type: array
+      target_duration_days:
+        type: integer
+    type: object
+  models.PhaseTemplateCatalogItem:
+    properties:
+      name:
+        type: string
+      phase_order:
+        type: integer
+      phase_template_id:
+        type: string
+      step_count:
+        type: integer
+      template_id:
+        type: string
+      template_name:
+        type: string
+      template_version:
+        type: integer
+    type: object
+  models.StepBlocker:
+    properties:
+      age_seconds:
+        type: integer
+      blocker_id:
+        type: string
+      created_at:
+        type: string
+      created_by_user_id:
+        type: string
+      description:
+        type: string
+      resolution_notes:
+        type: string
+      resolved_at:
+        type: string
+      status:
+        type: string
+      step_instance_id:
+        type: string
+      title:
+        type: string
+    type: object
+  models.StepInstance:
+    properties:
+      blockers:
+        items:
+          $ref: '#/definitions/models.StepBlocker'
+        type: array
+      closed_at:
+        type: string
+      name:
+        type: string
+      opened_at:
+        type: string
+      owner_user_id:
+        type: string
+      responsibility:
+        type: string
+      status:
+        type: string
+      step_instance_id:
+        type: string
+      step_order:
+        type: integer
+      step_template_id:
+        type: string
+    type: object
+  models.StepTemplateCatalogItem:
+    properties:
+      is_mandatory:
+        type: boolean
+      name:
+        type: string
+      phase_name:
+        type: string
+      phase_template_id:
+        type: string
+      requires_approval:
+        type: boolean
+      requires_attachment:
+        type: boolean
+      step_order:
+        type: integer
+      step_template_id:
+        type: string
+      template_id:
+        type: string
+      template_name:
+        type: string
+      template_version:
+        type: integer
+    type: object
+  services.CompletePhaseResult:
+    properties:
+      incomplete_tasks:
+        items:
+          $ref: '#/definitions/data_access.IncompleteTask'
+        type: array
+      next_phase_activated:
+        type: boolean
+      onboarding_completed:
+        type: boolean
+      phase_instance:
+        $ref: '#/definitions/models.PhaseInstance'
+    type: object
+  services.GetOnboardingInstanceResult:
+    properties:
+      onboarding_instance:
+        $ref: '#/definitions/models.OnboardingInstance'
+      progress:
+        $ref: '#/definitions/services.OnboardingInstanceProgress'
+    type: object
+  services.OnboardingInstanceListItem:
+    properties:
+      client_id:
+        type: string
+      instance_id:
+        type: string
+      onboarding_name:
+        type: string
+      progress:
+        $ref: '#/definitions/services.OnboardingInstanceProgress'
+      start_date:
+        type: string
+      status:
+        type: string
+      template_id:
+        type: string
+    type: object
+  services.OnboardingInstanceProgress:
+    properties:
+      completed_phases:
+        type: integer
+      completed_tasks:
+        type: integer
+      is_complete:
+        type: boolean
+      task_completion_percent:
+        type: number
+      total_phases:
+        type: integer
+      total_tasks:
+        type: integer
+    type: object
+  services.UpdateStepStatusResult:
+    properties:
+      next_phase_activated:
+        type: boolean
+      phase_auto_completed:
+        type: boolean
+      phase_reopened:
+        type: boolean
+      step_instance:
+        $ref: '#/definitions/models.StepInstance'
+    type: object
+info:
+  contact: {}
+  description: |-
+    Gin API for clients, onboarding templates, onboarding instances, phases, steps, and blockers.
+    Protected routes use the development-only X-User-Id header. The middleware copies that header into Gin context as user_id.
+  title: Onboarding Backend API
+  version: "1.0"
+paths:
+  /clients:
+    get:
+      description: Returns clients with optional search and pagination. Admin and
+        account_manager actors can list all clients; onboarding_manager actors can
+        list unassigned clients and clients assigned to them.
+      parameters:
+      - description: Filter by client name
+        in: query
+        name: search
+        type: string
+      - description: Maximum number of records to return
+        in: query
+        name: limit
+        type: integer
+      - description: Number of records to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/data_access.CreatedClient'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: List clients
+      tags:
+      - Clients
+    post:
+      consumes:
+      - application/json
+      description: Creates a client. Potential duplicate matches return a 409 response
+        unless confirm_duplicate is true.
+      parameters:
+      - description: Client payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateClientRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/data_access.CreatedClient'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ClientCreateConflictResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create client
+      tags:
+      - Clients
+  /clients/{client_id}:
+    get:
+      description: Returns full client details for a single client, including latest
+        onboarding metadata when available. Admin and account_manager actors can open
+        any client; onboarding_manager actors can open unassigned clients and clients
+        assigned to them.
+      parameters:
+      - description: Client ID
+        in: path
+        name: client_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/data_access.ClientDetails'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Get client by ID
+      tags:
+      - Clients
+    patch:
+      consumes:
+      - application/json
+      description: Updates editable client fields including contact information and
+        status. Uses the same client visibility scoping as GET /clients/{client_id}.
+      parameters:
+      - description: Client ID
+        in: path
+        name: client_id
+        required: true
+        type: string
+      - description: Client patch payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateClientRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/data_access.ClientDetails'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update client
+      tags:
+      - Clients
+  /db-check:
+    get:
+      description: Pings the configured database connection pool and reports whether
+        the database is reachable.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.DBStatusResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handlers.DBStatusResponse'
+      summary: Database connectivity check
+      tags:
+      - Health
+  /health:
+    get:
+      description: Returns API liveness.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.HealthResponse'
+      summary: Health check
+      tags:
+      - Health
+  /onboarding-instances:
+    get:
+      description: Returns onboarding instances with computed progress and pagination.
+        Admin and account_manager actors can list all instances; onboarding_manager
+        actors are scoped to unassigned clients and clients assigned to them; client-linked
+        users can list only their own client's instances.
+      parameters:
+      - description: Maximum number of records to return
+        in: query
+        name: limit
+        type: integer
+      - description: Number of records to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/services.OnboardingInstanceListItem'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: List onboarding instances
+      tags:
+      - Onboarding Instances
+    post:
+      consumes:
+      - application/json
+      description: Creates a live onboarding instance from a published onboarding
+        template for an existing client.
+      parameters:
+      - description: Onboarding instance payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateOnboardingInstanceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.OnboardingInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create onboarding instance
+      tags:
+      - Onboarding Instances
+  /onboarding-instances/{instance_id}:
+    delete:
+      consumes:
+      - application/json
+      description: 'Permanently deletes an onboarding instance and all nested phase,
+        step, blocker, and audit rows via cascading deletes. Allowed management actors:
+        admin, account_manager, onboarding_manager.'
+      parameters:
+      - description: Onboarding instance ID
+        in: path
+        name: instance_id
+        required: true
+        type: string
+      - description: Optional deletion reason placeholder
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/handlers.DeleteOnboardingInstanceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Delete onboarding instance
+      tags:
+      - Onboarding Instances
+    get:
+      description: Returns an onboarding instance with nested phases, steps, blockers,
+        and progress. Admin and account_manager actors can read any instance; onboarding_manager
+        actors are scoped to unassigned clients and clients assigned to them; client-linked
+        users can read only their own client's instances.
+      parameters:
+      - description: Onboarding instance ID
+        in: path
+        name: instance_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/services.GetOnboardingInstanceResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Get onboarding instance by ID
+      tags:
+      - Onboarding Instances
+  /onboarding-instances/{instance_id}/phases:
+    post:
+      consumes:
+      - application/json
+      description: Adds a client-specific phase to an onboarding instance.
+      parameters:
+      - description: Onboarding instance ID
+        in: path
+        name: instance_id
+        required: true
+        type: string
+      - description: Client phase payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateClientPhaseRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.PhaseInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create client-specific phase
+      tags:
+      - Phase Instances
+  /onboarding-templates:
+    get:
+      description: Returns onboarding templates with optional search and pagination.
+      parameters:
+      - description: Filter by template name
+        in: query
+        name: search
+        type: string
+      - description: Maximum number of records to return
+        in: query
+        name: limit
+        type: integer
+      - description: Number of records to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.OnboardingTemplate'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: List onboarding templates
+      tags:
+      - Onboarding Templates
+    post:
+      consumes:
+      - application/json
+      description: Creates an onboarding template with nested phases and tasks.
+      parameters:
+      - description: Onboarding template payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateOnboardingTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create onboarding template
+      tags:
+      - Onboarding Templates
+  /onboarding-templates/{template_id}:
+    get:
+      description: Returns a single onboarding template with its phases and tasks.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Get onboarding template by ID
+      tags:
+      - Onboarding Templates
+    patch:
+      consumes:
+      - application/json
+      description: Updates editable template metadata. Published templates are cloned
+        into a new draft version before mutation.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      - description: Template metadata update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateOnboardingTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update onboarding template metadata
+      tags:
+      - Onboarding Templates
+  /onboarding-templates/{template_id}/phases:
+    post:
+      consumes:
+      - application/json
+      description: Creates a new phase template under an onboarding template.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      - description: Phase template payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.AddPhaseToOnboardingTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplatePhase'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Add phase template to onboarding template
+      tags:
+      - Phase Templates
+  /onboarding-templates/{template_id}/phases/reorder:
+    post:
+      consumes:
+      - application/json
+      description: Reorders all phase templates inside an onboarding template.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      - description: Phase reorder payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.ReorderPhasesInTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Reorder phase templates
+      tags:
+      - Phase Templates
+  /onboarding-templates/{template_id}/phases/reuse:
+    post:
+      consumes:
+      - application/json
+      description: Reuses an existing phase template inside another onboarding template.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      - description: Phase template reuse payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.ReusePhaseToOnboardingTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplatePhase'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Reuse phase template
+      tags:
+      - Phase Templates
+  /onboarding-templates/{template_id}/publish:
+    patch:
+      description: Publishes an onboarding template so it can be used to create onboarding
+        instances.
+      parameters:
+      - description: Template ID
+        in: path
+        name: template_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Publish onboarding template
+      tags:
+      - Onboarding Templates
+  /phase-instances:
+    post:
+      consumes:
+      - application/json
+      description: Adds a template-backed phase instance to an onboarding instance.
+      parameters:
+      - description: Phase instance payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreatePhaseInstanceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.PhaseInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create phase instance
+      tags:
+      - Phase Instances
+  /phase-instances/{phase_instance_id}/client:
+    delete:
+      consumes:
+      - application/json
+      description: Deletes a client-specific phase instance when business rules allow
+        it.
+      parameters:
+      - description: Phase instance ID
+        in: path
+        name: phase_instance_id
+        required: true
+        type: string
+      - description: Optional deletion reason
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/handlers.DeleteClientPhaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Delete client-specific phase
+      tags:
+      - Phase Instances
+    patch:
+      consumes:
+      - application/json
+      description: Updates a client-specific phase instance.
+      parameters:
+      - description: Phase instance ID
+        in: path
+        name: phase_instance_id
+        required: true
+        type: string
+      - description: Client phase update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateClientPhaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.PhaseInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update client-specific phase
+      tags:
+      - Phase Instances
+  /phase-instances/{phase_instance_id}/complete:
+    patch:
+      consumes:
+      - application/json
+      description: Marks a phase instance as completed and reports whether downstream
+        phase activation or onboarding completion occurred.
+      parameters:
+      - description: Phase instance ID
+        in: path
+        name: phase_instance_id
+        required: true
+        type: string
+      - description: Phase completion payload
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/handlers.CompletePhaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/services.CompletePhaseResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Complete phase
+      tags:
+      - Phase Instances
+  /phase-instances/{phase_instance_id}/steps:
+    post:
+      consumes:
+      - application/json
+      description: Adds a client-specific step to a phase instance.
+      parameters:
+      - description: Phase instance ID
+        in: path
+        name: phase_instance_id
+        required: true
+        type: string
+      - description: Client step payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateClientStepRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.StepInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create client-specific step
+      tags:
+      - Step Instances
+  /phase-templates:
+    get:
+      description: Returns the phase template catalog across onboarding templates.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.PhaseTemplateCatalogItem'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: List phase templates
+      tags:
+      - Phase Templates
+  /phase-templates/{phase_template_id}:
+    delete:
+      description: Deletes a phase template by ID.
+      parameters:
+      - description: Phase template ID
+        in: path
+        name: phase_template_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Delete phase template
+      tags:
+      - Phase Templates
+    get:
+      description: Returns a single phase template catalog entry.
+      parameters:
+      - description: Phase template ID
+        in: path
+        name: phase_template_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.PhaseTemplateCatalogItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Get phase template by ID
+      tags:
+      - Phase Templates
+    patch:
+      consumes:
+      - application/json
+      description: Updates the name or order of a phase template.
+      parameters:
+      - description: Phase template ID
+        in: path
+        name: phase_template_id
+        required: true
+        type: string
+      - description: Phase template update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdatePhaseTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplatePhase'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update phase template
+      tags:
+      - Phase Templates
+  /phase-templates/{phase_template_id}/steps:
+    post:
+      consumes:
+      - application/json
+      description: Creates a new step template under a phase template.
+      parameters:
+      - description: Phase template ID
+        in: path
+        name: phase_template_id
+        required: true
+        type: string
+      - description: Step template payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.AddStepToPhaseTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplateStep'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Add step template to phase template
+      tags:
+      - Step Templates
+  /phase-templates/{phase_template_id}/steps/reorder:
+    post:
+      consumes:
+      - application/json
+      description: Reorders all step templates inside a phase template.
+      parameters:
+      - description: Phase template ID
+        in: path
+        name: phase_template_id
+        required: true
+        type: string
+      - description: Step reorder payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.ReorderStepsInPhaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Reorder step templates
+      tags:
+      - Step Templates
+  /phase-templates/{phase_template_id}/steps/reuse:
+    post:
+      consumes:
+      - application/json
+      description: Reuses an existing step template inside another phase template.
+      parameters:
+      - description: Phase template ID
+        in: path
+        name: phase_template_id
+        required: true
+        type: string
+      - description: Step template reuse payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.ReuseStepToPhaseTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplateStep'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Reuse step template
+      tags:
+      - Step Templates
+  /step-blockers/{blocker_id}/close:
+    post:
+      consumes:
+      - application/json
+      description: Resolves a step blocker with required resolution notes.
+      parameters:
+      - description: Blocker ID
+        in: path
+        name: blocker_id
+        required: true
+        type: string
+      - description: Step blocker close payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CloseStepBlockerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.StepBlocker'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Close step blocker
+      tags:
+      - Step Blockers
+  /step-blockers/{blocker_id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Updates the status of an existing step blocker.
+      parameters:
+      - description: Blocker ID
+        in: path
+        name: blocker_id
+        required: true
+        type: string
+      - description: Step blocker status payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateStepBlockerStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.StepBlocker'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update step blocker status
+      tags:
+      - Step Blockers
+  /step-instances:
+    post:
+      consumes:
+      - application/json
+      description: Adds a template-backed step instance to a phase instance.
+      parameters:
+      - description: Step instance payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateStepInstanceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.StepInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create step instance
+      tags:
+      - Step Instances
+  /step-instances/{step_instance_id}/blockers:
+    post:
+      consumes:
+      - application/json
+      description: Creates a blocker for a step instance.
+      parameters:
+      - description: Step instance ID
+        in: path
+        name: step_instance_id
+        required: true
+        type: string
+      - description: Step blocker payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateStepBlockerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.StepBlocker'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create step blocker
+      tags:
+      - Step Blockers
+  /step-instances/{step_instance_id}/owner:
+    patch:
+      consumes:
+      - application/json
+      description: Assigns or reassigns the owner of a step instance.
+      parameters:
+      - description: Step instance ID
+        in: path
+        name: step_instance_id
+        required: true
+        type: string
+      - description: Owner assignment payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.AssignStepOwnerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.StepInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Assign step owner
+      tags:
+      - Step Instances
+  /step-instances/{step_instance_id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Updates the status of a step instance and reports automatic phase
+        transitions.
+      parameters:
+      - description: Step instance ID
+        in: path
+        name: step_instance_id
+        required: true
+        type: string
+      - description: Step status payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateStepStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/services.UpdateStepStatusResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update step status
+      tags:
+      - Step Instances
+  /step-templates:
+    get:
+      description: Returns the step template catalog across phase templates.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.StepTemplateCatalogItem'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: List step templates
+      tags:
+      - Step Templates
+  /step-templates/{step_template_id}:
+    delete:
+      description: Deletes a step template by ID.
+      parameters:
+      - description: Step template ID
+        in: path
+        name: step_template_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Delete step template
+      tags:
+      - Step Templates
+    get:
+      description: Returns a single step template catalog entry.
+      parameters:
+      - description: Step template ID
+        in: path
+        name: step_template_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.StepTemplateCatalogItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Get step template by ID
+      tags:
+      - Step Templates
+    patch:
+      consumes:
+      - application/json
+      description: Updates the editable fields of a step template.
+      parameters:
+      - description: Step template ID
+        in: path
+        name: step_template_id
+        required: true
+        type: string
+      - description: Step template update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateStepTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OnboardingTemplateStep'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Update step template
+      tags:
+      - Step Templates
+  /users:
+    get:
+      description: Returns application users for assignment and admin workflows.
+      parameters:
+      - description: Filter by user name or email
+        in: query
+        name: search
+        type: string
+      - description: Maximum number of records to return
+        in: query
+        name: limit
+        type: integer
+      - description: Number of records to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/data_access.UserListItem'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: List users
+      tags:
+      - Users
+    post:
+      consumes:
+      - application/json
+      description: Creates an application user and optionally assigns client membership
+        and roles.
+      parameters:
+      - description: User payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/data_access.UserListItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Create user
+      tags:
+      - Users
+securityDefinitions:
+  DevUserIDAuth:
+    description: Development-only auth header. Supply an existing app user UUID. Missing
+      headers return 401 on protected routes.
+    in: header
+    name: X-User-Id
+    type: apiKey
+swagger: "2.0"

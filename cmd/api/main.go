@@ -3,18 +3,49 @@ package main
 import (
 	"context"
 	"log"
-	"net/http"
 	"path/filepath"
 	"time"
 
+	_ "onboarding-backend/docs"
 	"onboarding-backend/internal/config"
 	"onboarding-backend/internal/data_access"
 	"onboarding-backend/internal/handlers"
 	"onboarding-backend/internal/services"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
+// @title Onboarding Backend API
+// @version 1.0
+// @description Gin API for clients, onboarding templates, onboarding instances, phases, steps, and blockers.
+// @description Protected routes use the development-only X-User-Id header. The middleware copies that header into Gin context as user_id.
+// @BasePath /
+// @securityDefinitions.apikey DevUserIDAuth
+// @in header
+// @name X-User-Id
+// @description Development-only auth header. Supply an existing app user UUID. Missing headers return 401 on protected routes.
+// @tag.name Health
+// @tag.description Service liveness and database connectivity checks.
+// @tag.name Users
+// @tag.description App users and owner-assignment lookup data.
+// @tag.name Clients
+// @tag.description Client records and client detail retrieval.
+// @tag.name Onboarding Templates
+// @tag.description Template definitions used to build onboarding pipelines.
+// @tag.name Onboarding Instances
+// @tag.description Live onboarding pipelines created from templates.
+// @tag.name Phase Templates
+// @tag.description Reusable phase definitions within onboarding templates.
+// @tag.name Phase Instances
+// @tag.description Runtime onboarding phases, including client-specific phases.
+// @tag.name Step Templates
+// @tag.description Reusable step definitions within phase templates.
+// @tag.name Step Instances
+// @tag.description Runtime onboarding steps, including owner and status updates.
+// @tag.name Step Blockers
+// @tag.description Blockers attached to step instances.
 func main() {
 	// Load env config (PORT, DATABASE_URL)
 	cfg := config.Load()
@@ -79,6 +110,7 @@ func main() {
 	stepBlockerHTTP := &handlers.StepBlockerHTTP{Svc: stepBlockerSvc}
 	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
 	stepTemplateHTTP := &handlers.StepTemplateHTTP{Svc: stepTemplateSvc}
+	healthHTTP := &handlers.HealthHTTP{DB: dbPool}
 
 	// Gin
 	r := gin.Default()
@@ -91,29 +123,20 @@ func main() {
 		}
 		c.Next()
 	})
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
-
-	r.GET("/db-check", func(c *gin.Context) {
-		pingCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-		defer cancel()
-
-		if err := dbPool.Ping(pingCtx); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"db": "down", "error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"db": "up"})
-	})
+	r.GET("/health", healthHTTP.Health)
+	r.GET("/db-check", healthHTTP.DBCheck)
+	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	r.POST("/clients", clientHTTP.CreateClient)
 	r.GET("/clients", clientHTTP.ListClients)
 	r.GET("/clients/:client_id", clientHTTP.GetClientByID)
+	r.PATCH("/clients/:client_id", clientHTTP.UpdateClient)
 	r.POST("/users", userHTTP.CreateUser)
 	r.GET("/users", userHTTP.ListUsers)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
 	r.POST("/onboarding-instances", instanceHTTP.CreateOnboardingInstance)
 	r.GET("/onboarding-instances", instanceHTTP.ListOnboardingInstances)
 	r.GET("/onboarding-instances/:instance_id", instanceHTTP.GetOnboardingInstance)
+	r.DELETE("/onboarding-instances/:instance_id", instanceHTTP.DeleteOnboardingInstance)
 	r.POST("/phase-instances", phaseInstanceHTTP.CreatePhaseInstance)
 	r.POST("/onboarding-instances/:instance_id/phases", phaseInstanceHTTP.CreateClientPhase)
 	r.PATCH("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.UpdateClientPhase)
@@ -129,6 +152,7 @@ func main() {
 
 	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
 	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
+	r.PATCH("/onboarding-templates/:template_id", onboardingTemplateHTTP.UpdateOnboardingTemplate)
 	r.PATCH("/onboarding-templates/:template_id/publish", onboardingTemplateHTTP.PublishOnboardingTemplate)
 	r.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)
 	r.GET("/phase-templates/:phase_template_id", phaseTemplateHTTP.GetPhaseTemplateByID)

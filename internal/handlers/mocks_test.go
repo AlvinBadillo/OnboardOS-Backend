@@ -80,6 +80,11 @@ func (m *MockClientCreator) GetClientByID(ctx context.Context, actorUserID strin
 	return args.Get(0).(services.GetClientByIDResult), args.Error(1)
 }
 
+func (m *MockClientCreator) UpdateClient(ctx context.Context, actorUserID string, in services.UpdateClientInput) (services.UpdateClientResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateClientResult), args.Error(1)
+}
+
 type MockOnboardingTemplateCreator struct {
 	mock.Mock
 }
@@ -97,6 +102,11 @@ func (m *MockOnboardingTemplateCreator) ListOnboardingTemplates(ctx context.Cont
 func (m *MockOnboardingTemplateCreator) GetOnboardingTemplateByID(ctx context.Context, actorUserID string, templateID string) (services.GetOnboardingTemplateByIDResult, error) {
 	args := m.Called(ctx, actorUserID, templateID)
 	return args.Get(0).(services.GetOnboardingTemplateByIDResult), args.Error(1)
+}
+
+func (m *MockOnboardingTemplateCreator) UpdateOnboardingTemplate(ctx context.Context, actorUserID string, in services.UpdateOnboardingTemplateInput) (services.UpdateOnboardingTemplateResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateOnboardingTemplateResult), args.Error(1)
 }
 
 func (m *MockOnboardingTemplateCreator) PublishOnboardingTemplate(ctx context.Context, actorUserID string, templateID string) (services.PublishOnboardingTemplateResult, error) {

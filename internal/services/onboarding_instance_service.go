@@ -13,14 +13,15 @@ type OnboardingInstanceRepository interface {
 	CanManageOnboardingInstances(ctx context.Context, userID string) (bool, error)
 	GetActorClientID(ctx context.Context, userID string) (*string, error)
 	IsTemplatePublished(ctx context.Context, templateID string) (bool, error)
-	IsClientDraft(ctx context.Context, clientID string) (bool, error)
+	ClientExists(ctx context.Context, clientID string) (bool, error)
 	HasActiveOnboarding(ctx context.Context, clientID string) (bool, error)
 	IsAdmin(ctx context.Context, userID string) (bool, error)
 	CancelActiveOnboardingForClient(ctx context.Context, clientID string) error
 	CreateFromTemplate(ctx context.Context, p data_access.CreateOnboardingInstanceParams) (models.OnboardingInstance, error)
-	GetInstance(ctx context.Context, instanceID string) (models.OnboardingInstance, error)
-	ListInstances(ctx context.Context, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
+	GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error)
+	ListInstances(ctx context.Context, actorUserID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
 	ListInstancesByClient(ctx context.Context, clientID string, limit, offset int) ([]data_access.OnboardingInstanceListItem, error)
+	DeleteInstance(ctx context.Context, instanceID string) error
 }
 
 type OnboardingInstanceService struct {
@@ -99,11 +100,11 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 		return CreateOnboardingInstanceResult{}, models.ErrValidation
 	}
 
-	clientDraft, err := s.Instances.IsClientDraft(ctx, clientID)
+	clientExists, err := s.Instances.ClientExists(ctx, clientID)
 	if err != nil {
 		return CreateOnboardingInstanceResult{}, err
 	}
-	if !clientDraft {
+	if !clientExists {
 		return CreateOnboardingInstanceResult{}, models.ErrValidation
 	}
 
@@ -158,6 +159,27 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 	return CreateOnboardingInstanceResult{OnboardingInstance: created}, nil
 }
 
+func (s *OnboardingInstanceService) DeleteOnboardingInstance(ctx context.Context, actorUserID string, instanceID string) error {
+	allowed, err := s.Instances.CanManageOnboardingInstances(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return models.ErrForbidden
+	}
+
+	instanceID = strings.TrimSpace(instanceID)
+	if instanceID == "" {
+		return models.ErrValidation
+	}
+
+	if err := s.Instances.DeleteInstance(ctx, instanceID); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func (s *OnboardingInstanceService) GetOnboardingInstance(ctx context.Context, actorUserID string, instanceID string) (GetOnboardingInstanceResult, error) {
 	instanceID = strings.TrimSpace(instanceID)
 	if instanceID == "" {
@@ -180,7 +202,7 @@ func (s *OnboardingInstanceService) GetOnboardingInstance(ctx context.Context, a
 		}
 	}
 
-	inst, err := s.Instances.GetInstance(ctx, instanceID)
+	inst, err := s.Instances.GetInstance(ctx, actorUserID, instanceID)
 	if err != nil {
 		return GetOnboardingInstanceResult{}, err
 	}
@@ -216,7 +238,7 @@ func (s *OnboardingInstanceService) ListOnboardingInstances(ctx context.Context,
 
 	var rows []data_access.OnboardingInstanceListItem
 	if allowed {
-		rows, err = s.Instances.ListInstances(ctx, limit, offset)
+		rows, err = s.Instances.ListInstances(ctx, actorUserID, limit, offset)
 	} else {
 		actorClientID, lookupErr := s.Instances.GetActorClientID(ctx, actorUserID)
 		if lookupErr != nil {

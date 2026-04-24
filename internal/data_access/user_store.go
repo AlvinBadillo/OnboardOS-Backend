@@ -59,6 +59,27 @@ func (s *UserStore) CanListUsers(ctx context.Context, userID string) (bool, erro
 	return s.CanCreateClient(ctx, userID)
 }
 
+func (s *UserStore) CanCreateUsers(ctx context.Context, userID string) (bool, error) {
+	return s.CanCreateClient(ctx, userID)
+}
+
+func (s *UserStore) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = $1
+    AND r.name = 'admin'
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, userID).Scan(&ok); err != nil {
+		return false, fmt.Errorf("admin role check: %w", err)
+	}
+	return ok, nil
+}
+
 func (s *UserStore) ListUsers(ctx context.Context, search string, limit int, offset int) ([]UserListItem, error) {
 	const q = `
 SELECT

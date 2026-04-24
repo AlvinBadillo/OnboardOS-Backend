@@ -54,6 +54,22 @@ type CompletePhaseRequest struct {
 	Override bool   `json:"override"`
 }
 
+// CreatePhaseInstance godoc
+// @Summary Create phase instance
+// @Description Adds a template-backed phase instance to an onboarding instance.
+// @Tags Phase Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param request body CreatePhaseInstanceRequest true "Phase instance payload"
+// @Success 201 {object} models.PhaseInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-instances [post]
 func (h *PhaseInstanceHTTP) CreatePhaseInstance(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -97,6 +113,22 @@ func (h *PhaseInstanceHTTP) CreatePhaseInstance(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.PhaseInstance)
 }
 
+// CreateClientPhase godoc
+// @Summary Create client-specific phase
+// @Description Adds a client-specific phase to an onboarding instance.
+// @Tags Phase Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param instance_id path string true "Onboarding instance ID"
+// @Param request body CreateClientPhaseRequest true "Client phase payload"
+// @Success 201 {object} models.PhaseInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /onboarding-instances/{instance_id}/phases [post]
 func (h *PhaseInstanceHTTP) CreateClientPhase(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -142,6 +174,23 @@ func (h *PhaseInstanceHTTP) CreateClientPhase(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.PhaseInstance)
 }
 
+// UpdateClientPhase godoc
+// @Summary Update client-specific phase
+// @Description Updates a client-specific phase instance.
+// @Tags Phase Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_instance_id path string true "Phase instance ID"
+// @Param request body UpdateClientPhaseRequest true "Client phase update payload"
+// @Success 200 {object} models.PhaseInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-instances/{phase_instance_id}/client [patch]
 func (h *PhaseInstanceHTTP) UpdateClientPhase(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -188,6 +237,23 @@ func (h *PhaseInstanceHTTP) UpdateClientPhase(c *gin.Context) {
 	c.JSON(http.StatusOK, out.PhaseInstance)
 }
 
+// DeleteClientPhase godoc
+// @Summary Delete client-specific phase
+// @Description Deletes a client-specific phase instance when business rules allow it.
+// @Tags Phase Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_instance_id path string true "Phase instance ID"
+// @Param request body DeleteClientPhaseRequest false "Optional deletion reason"
+// @Success 200 {object} StatusResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-instances/{phase_instance_id}/client [delete]
 func (h *PhaseInstanceHTTP) DeleteClientPhase(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -227,6 +293,23 @@ func (h *PhaseInstanceHTTP) DeleteClientPhase(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
+// CompletePhase godoc
+// @Summary Complete phase
+// @Description Marks a phase instance as completed and reports whether downstream phase activation or onboarding completion occurred.
+// @Tags Phase Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_instance_id path string true "Phase instance ID"
+// @Param request body CompletePhaseRequest false "Phase completion payload"
+// @Success 200 {object} services.CompletePhaseResult
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-instances/{phase_instance_id}/complete [patch]
 func (h *PhaseInstanceHTTP) CompletePhase(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

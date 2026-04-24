@@ -49,6 +49,22 @@ type UpdateStepStatusRequest struct {
 	CompletionMethod *string `json:"completion_method"`
 }
 
+// CreateStepInstance godoc
+// @Summary Create step instance
+// @Description Adds a template-backed step instance to a phase instance.
+// @Tags Step Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param request body CreateStepInstanceRequest true "Step instance payload"
+// @Success 201 {object} models.StepInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-instances [post]
 func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -105,6 +121,22 @@ func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.StepInstance)
 }
 
+// AssignStepOwner godoc
+// @Summary Assign step owner
+// @Description Assigns or reassigns the owner of a step instance.
+// @Tags Step Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param step_instance_id path string true "Step instance ID"
+// @Param request body AssignStepOwnerRequest true "Owner assignment payload"
+// @Success 200 {object} models.StepInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-instances/{step_instance_id}/owner [patch]
 func (h *StepInstanceHTTP) AssignStepOwner(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -154,6 +186,22 @@ func (h *StepInstanceHTTP) AssignStepOwner(c *gin.Context) {
 	c.JSON(http.StatusOK, out.StepInstance)
 }
 
+// CreateClientStep godoc
+// @Summary Create client-specific step
+// @Description Adds a client-specific step to a phase instance.
+// @Tags Step Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param phase_instance_id path string true "Phase instance ID"
+// @Param request body CreateClientStepRequest true "Client step payload"
+// @Success 201 {object} models.StepInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /phase-instances/{phase_instance_id}/steps [post]
 func (h *StepInstanceHTTP) CreateClientStep(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -215,6 +263,23 @@ func (h *StepInstanceHTTP) CreateClientStep(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.StepInstance)
 }
 
+// UpdateStepStatus godoc
+// @Summary Update step status
+// @Description Updates the status of a step instance and reports automatic phase transitions.
+// @Tags Step Instances
+// @Accept json
+// @Produce json
+// @Security DevUserIDAuth
+// @Param step_instance_id path string true "Step instance ID"
+// @Param request body UpdateStepStatusRequest true "Step status payload"
+// @Success 200 {object} services.UpdateStepStatusResult
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-instances/{step_instance_id}/status [patch]
 func (h *StepInstanceHTTP) UpdateStepStatus(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {

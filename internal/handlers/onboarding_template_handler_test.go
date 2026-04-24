@@ -23,6 +23,7 @@ func setupOnboardingTemplateRouter(h *OnboardingTemplateHTTP, withUser bool) *gi
 	group.POST("/onboarding-templates", h.CreateOnboardingTemplate)
 	group.GET("/onboarding-templates", h.ListOnboardingTemplates)
 	group.GET("/onboarding-templates/:template_id", h.GetOnboardingTemplateByID)
+	group.PATCH("/onboarding-templates/:template_id", h.UpdateOnboardingTemplate)
 	group.PATCH("/onboarding-templates/:template_id/publish", h.PublishOnboardingTemplate)
 
 	return r
@@ -39,7 +40,7 @@ func TestCreateOnboardingTemplate_Unauthorized_NoUserID(t *testing.T) {
 		"status": "draft",
 		"phases": []any{
 			map[string]any{
-				"name": "Phase 1",
+				"name":  "Phase 1",
 				"tasks": []any{map[string]any{"name": "Task 1"}},
 			},
 		},
@@ -76,7 +77,7 @@ func TestCreateOnboardingTemplate_BadRequest_ServiceValidation(t *testing.T) {
 		"status": "draft",
 		"phases": []any{
 			map[string]any{
-				"name": "Phase 1",
+				"name":  "Phase 1",
 				"tasks": []any{map[string]any{"name": "Task 1"}},
 			},
 		},
@@ -103,7 +104,7 @@ func TestCreateOnboardingTemplate_Conflict_NameExists(t *testing.T) {
 		"status": "draft",
 		"phases": []any{
 			map[string]any{
-				"name": "Phase 1",
+				"name":  "Phase 1",
 				"tasks": []any{map[string]any{"name": "Task 1"}},
 			},
 		},
@@ -143,7 +144,7 @@ func TestCreateOnboardingTemplate_Created_201(t *testing.T) {
 		"status": "draft",
 		"phases": []any{
 			map[string]any{
-				"name": "Phase 1",
+				"name":  "Phase 1",
 				"tasks": []any{map[string]any{"name": "Task 1"}},
 			},
 		},
@@ -188,6 +189,105 @@ func TestGetOnboardingTemplateByID_NotFound(t *testing.T) {
 
 	w := testkit.DoJSON(t, r, http.MethodGet, "/onboarding-templates/missing-tmpl", nil)
 	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestUpdateOnboardingTemplate_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, false)
+
+	body := testkit.MustJSON(t, map[string]any{"name": "Updated Template"})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001", body)
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+
+	mockSvc.AssertNotCalled(t, "UpdateOnboardingTemplate")
+}
+
+func TestUpdateOnboardingTemplate_BadRequest_NoEditableFields(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	body := testkit.MustJSON(t, map[string]any{})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "provide at least one editable template field", resp["error"])
+	mockSvc.AssertNotCalled(t, "UpdateOnboardingTemplate")
+}
+
+func TestUpdateOnboardingTemplate_BadRequest_BlankName(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	body := testkit.MustJSON(t, map[string]any{"name": "   "})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "template name is required", resp["error"])
+	mockSvc.AssertNotCalled(t, "UpdateOnboardingTemplate")
+}
+
+func TestUpdateOnboardingTemplate_Conflict_NameExists(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	mockSvc.
+		On("UpdateOnboardingTemplate", mock.Anything, "user-123", mock.AnythingOfType("services.UpdateOnboardingTemplateInput")).
+		Return(services.UpdateOnboardingTemplateResult{}, models.ErrConflict)
+
+	body := testkit.MustJSON(t, map[string]any{"name": "Updated Template"})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001", body)
+	require.Equal(t, http.StatusConflict, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "onboarding_template name already exists", resp["error"])
+}
+
+func TestUpdateOnboardingTemplate_OK(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	updatedName := "Updated Template"
+	blankCategory := "   "
+
+	mockSvc.
+		On(
+			"UpdateOnboardingTemplate",
+			mock.Anything,
+			"user-123",
+			mock.MatchedBy(func(in services.UpdateOnboardingTemplateInput) bool {
+				return in.TemplateID == "tmpl-001" &&
+					in.Name != nil && *in.Name == updatedName &&
+					in.Category != nil && *in.Category == blankCategory
+			}),
+		).
+		Return(services.UpdateOnboardingTemplateResult{
+			OnboardingTemplate: models.OnboardingTemplate{
+				TemplateID: "tmpl-002",
+				Name:       updatedName,
+				Version:    2,
+				Status:     "draft",
+				Category:   "general",
+			},
+		}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"name":     updatedName,
+		"category": blankCategory,
+	})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001", body)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "tmpl-002", resp["template_id"])
+	require.Equal(t, "Updated Template", resp["name"])
+	require.Equal(t, "general", resp["category"])
 }
 
 func TestPublishOnboardingTemplate_Unauthorized_NoUserID(t *testing.T) {

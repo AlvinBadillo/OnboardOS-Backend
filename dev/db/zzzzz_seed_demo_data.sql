@@ -15,6 +15,7 @@ INSERT INTO client (
   billing_address,
   notes,
   status,
+  onboarding_manager_user_id,
   created_by_user_id,
   created_at,
   updated_at
@@ -34,6 +35,7 @@ VALUES
     '100 Logistics Park, San Juan, PR',
     'Draft client with no onboarding assigned yet.',
     'draft',
+    NULL,
     (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'),
     '2026-03-01T09:00:00Z',
     '2026-03-01T09:00:00Z'
@@ -52,6 +54,7 @@ VALUES
     '22 Health District, Ponce, PR',
     'Draft client with a cancelled historical onboarding and a current active onboarding.',
     'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'),
     (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'),
     '2026-03-02T10:15:00Z',
     '2026-03-20T12:00:00Z'
@@ -70,6 +73,7 @@ VALUES
     '450 Commerce Ave, Miami, FL',
     'Draft client with a completed onboarding instance.',
     'draft',
+    NULL,
     (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'),
     '2026-02-05T13:00:00Z',
     '2026-03-15T16:30:00Z'
@@ -88,6 +92,7 @@ VALUES
     '17 Distribution Rd, Santo Domingo, DO',
     'Draft client with a not-started onboarding instance.',
     'draft',
+    NULL,
     (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'),
     '2026-03-10T08:45:00Z',
     '2026-03-21T09:30:00Z'
@@ -106,6 +111,7 @@ VALUES
     '77 Market St, New York, NY',
     'Active client to exercise the service rule that onboarding assignment requires a draft client.',
     'active',
+    NULL,
     (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'),
     '2026-03-12T11:20:00Z',
     '2026-03-12T11:20:00Z'
@@ -124,6 +130,7 @@ SET
   billing_address = EXCLUDED.billing_address,
   notes = EXCLUDED.notes,
   status = EXCLUDED.status,
+  onboarding_manager_user_id = EXCLUDED.onboarding_manager_user_id,
   created_by_user_id = EXCLUDED.created_by_user_id,
   created_at = EXCLUDED.created_at,
   updated_at = EXCLUDED.updated_at;
