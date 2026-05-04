@@ -13,6 +13,7 @@ type UserRepository interface {
 	CanCreateUsers(ctx context.Context, userID string) (bool, error)
 	IsAdmin(ctx context.Context, userID string) (bool, error)
 	ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error)
+	GetUserByID(ctx context.Context, userID string) (data_access.UserListItem, error)
 	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
 }
 
@@ -32,6 +33,10 @@ type ListUsersInput struct {
 
 type ListUsersResult struct {
 	Users []data_access.UserListItem
+}
+
+type GetUserByIDResult struct {
+	User data_access.UserListItem
 }
 
 type CreateUserInput struct {
@@ -72,6 +77,25 @@ func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in List
 		return ListUsersResult{}, err
 	}
 	return ListUsersResult{Users: users}, nil
+}
+
+func (s *UserService) GetUserByID(ctx context.Context, actorUserID string, userID string) (GetUserByIDResult, error) {
+	allowed, err := s.Users.CanListUsers(ctx, actorUserID)
+	if err != nil {
+		return GetUserByIDResult{}, err
+	}
+	if !allowed {
+		return GetUserByIDResult{}, models.ErrForbidden
+	}
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return GetUserByIDResult{}, models.ErrValidation
+	}
+	user, err := s.Users.GetUserByID(ctx, userID)
+	if err != nil {
+		return GetUserByIDResult{}, err
+	}
+	return GetUserByIDResult{User: user}, nil
 }
 
 func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in CreateUserInput) (CreateUserResult, error) {

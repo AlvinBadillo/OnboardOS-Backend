@@ -152,6 +152,183 @@ func TestOnboardingInstanceStore_CreateFromTemplate_ValidationRollback_Integrati
 	})
 }
 
+func TestOnboardingInstanceStore_CreateFromTemplate_ActiveStartsFirstPhaseInProgress_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Active First Phase Integration",
+		Version: 1,
+		Status:  "published",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Step One", IsMandatory: true}}},
+			{Name: "Phase Two", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Step Two", IsMandatory: true}}},
+		},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	created, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "active",
+		StartDate:      time.Now(),
+		Responsibility: "client",
+	})
+	require.NoError(t, err)
+	require.Len(t, created.Phases, 2)
+	require.Equal(t, "in_progress", created.Phases[0].Status)
+	require.Equal(t, "not_started", created.Phases[1].Status)
+}
+
+func TestOnboardingInstanceStore_CreateFromTemplate_NotStartedKeepsAllPhasesNotStarted_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Not Started Phase Integration",
+		Version: 1,
+		Status:  "published",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Step One", IsMandatory: true}}},
+			{Name: "Phase Two", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Step Two", IsMandatory: true}}},
+		},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	created, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "not_started",
+		StartDate:      time.Now(),
+		Responsibility: "client",
+	})
+	require.NoError(t, err)
+	require.Len(t, created.Phases, 2)
+	require.Equal(t, "not_started", created.Phases[0].Status)
+	require.Equal(t, "not_started", created.Phases[1].Status)
+}
+
+func TestOnboardingInstanceStore_CreateFromTemplate_WritesCreationAudit_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Creation Audit Integration",
+		Version: 1,
+		Status:  "published",
+		Phases: []CreateOnboardingTemplatePhaseParams{{
+			Name: "Phase One",
+			Tasks: []CreateOnboardingTemplateTaskParams{{
+				Name:        "Step One",
+				IsMandatory: true,
+			}},
+		}},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	actorUserID := insertIntegrationUser(t, ctx, pool, "assignment-audit")
+	assignRoleToUser(t, ctx, pool, actorUserID, "admin")
+
+	created, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:         clientID,
+		TemplateID:       tpl.TemplateID,
+		Status:           "active",
+		StartDate:        time.Now(),
+		Responsibility:   "client",
+		AssignedByUserID: actorUserID,
+		OverrideUsed:     false,
+	})
+	require.NoError(t, err)
+
+	audits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, created.InstanceID)
+	require.Len(t, audits, 1)
+	require.Equal(t, "onboarding_created", audits[0].Action)
+	require.False(t, audits[0].OverrideUsed)
+	require.Equal(t, "", audits[0].OverrideReason)
+	require.Nil(t, audits[0].ReplacedInstanceID)
+}
+
+func TestOnboardingInstanceStore_CreateFromTemplate_OverrideAuditIncludesReasonAndOldHandling_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Override Audit Integration",
+		Version: 1,
+		Status:  "published",
+		Phases: []CreateOnboardingTemplatePhaseParams{{
+			Name: "Phase One",
+			Tasks: []CreateOnboardingTemplateTaskParams{{
+				Name:        "Step One",
+				IsMandatory: true,
+			}},
+		}},
+	})
+	require.NoError(t, err)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	actorUserID := insertIntegrationUser(t, ctx, pool, "override-audit")
+	assignRoleToUser(t, ctx, pool, actorUserID, "admin")
+
+	original, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:         clientID,
+		TemplateID:       tpl.TemplateID,
+		Status:           "active",
+		StartDate:        time.Now(),
+		Responsibility:   "client",
+		AssignedByUserID: actorUserID,
+	})
+	require.NoError(t, err)
+
+	reason := "customer contract reset"
+	replacement, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:         clientID,
+		TemplateID:       tpl.TemplateID,
+		Status:           "active",
+		StartDate:        time.Now(),
+		Responsibility:   "client",
+		AssignedByUserID: actorUserID,
+		OverrideUsed:     true,
+		OverrideReason:   reason,
+	})
+	require.NoError(t, err)
+	require.NotEqual(t, original.InstanceID, replacement.InstanceID)
+
+	var originalStatus string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT status::text FROM onboarding_instance WHERE instance_id = $1::uuid`, original.InstanceID).Scan(&originalStatus))
+	require.Equal(t, "cancelled", originalStatus)
+
+	createdAudits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, replacement.InstanceID)
+	require.Len(t, createdAudits, 1)
+	require.Equal(t, "onboarding_created", createdAudits[0].Action)
+	require.True(t, createdAudits[0].OverrideUsed)
+	require.Equal(t, reason, createdAudits[0].OverrideReason)
+
+	originalAudits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, original.InstanceID)
+	require.Len(t, originalAudits, 2)
+	latest := originalAudits[1]
+	require.Equal(t, "onboarding_override_cancelled", latest.Action)
+	require.True(t, latest.OverrideUsed)
+	require.Equal(t, reason, latest.OverrideReason)
+	require.NotNil(t, latest.ReplacedInstanceID)
+	require.Equal(t, replacement.InstanceID, *latest.ReplacedInstanceID)
+}
+
 func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool
@@ -390,6 +567,36 @@ type stepOwnerAudit struct {
 	PreviousOwner *string
 	NewOwner      string
 	Reason        string
+}
+
+type onboardingAssignmentAudit struct {
+	Action             string
+	OverrideUsed       bool
+	OverrideReason     string
+	ReplacedInstanceID *string
+}
+
+func listOnboardingAssignmentAuditsForInstance(t *testing.T, ctx context.Context, pool *pgxpool.Pool, instanceID string) []onboardingAssignmentAudit {
+	t.Helper()
+	const q = `
+SELECT action, override_used, coalesce(override_reason, ''), replaced_instance_id::text
+FROM onboarding_template_assignment_audit
+WHERE instance_id = $1::uuid
+ORDER BY assigned_at ASC, assignment_audit_id ASC;
+`
+
+	rows, err := pool.Query(ctx, q, instanceID)
+	require.NoError(t, err)
+	defer rows.Close()
+
+	out := []onboardingAssignmentAudit{}
+	for rows.Next() {
+		var item onboardingAssignmentAudit
+		require.NoError(t, rows.Scan(&item.Action, &item.OverrideUsed, &item.OverrideReason, &item.ReplacedInstanceID))
+		out = append(out, item)
+	}
+	require.NoError(t, rows.Err())
+	return out
 }
 
 func listStepOwnerAudits(t *testing.T, ctx context.Context, pool *pgxpool.Pool, stepInstanceID string) []stepOwnerAudit {

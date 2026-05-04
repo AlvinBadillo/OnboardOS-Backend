@@ -23,6 +23,7 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 		Status:         "",
 		Responsibility: "",
 		AdminOverride:  false,
+		OverrideReason: "",
 	}
 
 	cases := []struct {
@@ -43,15 +44,12 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 		isAdmin  bool
 		adminErr error
 
-		cancelErr error
-
 		in CreateOnboardingInstanceInput
 
 		createResult models.OnboardingInstance
 		createErr    error
 
 		wantErrIs          error
-		expectCancelCalled bool
 		expectCreateCalled bool
 	}{
 		{
@@ -92,10 +90,24 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			in: func() CreateOnboardingInstanceInput {
 				in := baseInput
 				in.AdminOverride = true
+				in.OverrideReason = "executive exception"
 				return in
 			}(),
 			isAdmin:   false,
 			wantErrIs: models.ErrForbidden,
+		},
+		{
+			name:              "override requires reason",
+			allow:             true,
+			templatePublished: true,
+			clientExists:      true,
+			hasActive:         true,
+			in: func() CreateOnboardingInstanceInput {
+				in := baseInput
+				in.AdminOverride = true
+				return in
+			}(),
+			wantErrIs: models.ErrValidation,
 		},
 		{
 			name:              "override cancels active then creates",
@@ -107,10 +119,10 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			in: func() CreateOnboardingInstanceInput {
 				in := baseInput
 				in.AdminOverride = true
+				in.OverrideReason = "client requested replacement"
 				return in
 			}(),
 			createResult:       models.OnboardingInstance{InstanceID: "inst-1", Status: "active", StartDate: time.Now()},
-			expectCancelCalled: true,
 			expectCreateCalled: true,
 		},
 		{
@@ -144,9 +156,6 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 						repo.On("HasActiveOnboarding", ctx, "client-1").Return(tc.hasActive, tc.activeErr)
 						if tc.hasActive && tc.in.AdminOverride {
 							repo.On("IsAdmin", ctx, actor).Return(tc.isAdmin, tc.adminErr)
-							if tc.isAdmin {
-								repo.On("CancelActiveOnboardingForClient", ctx, "client-1").Return(tc.cancelErr)
-							}
 						}
 					}
 				}
@@ -159,7 +168,8 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 						p.Status == "active" &&
 						p.Responsibility == "client" &&
 						p.AssignedByUserID == actor &&
-						p.OverrideUsed == tc.in.AdminOverride
+						p.OverrideUsed == tc.in.AdminOverride &&
+						p.OverrideReason == strings.TrimSpace(tc.in.OverrideReason)
 				})).Return(tc.createResult, tc.createErr)
 			}
 
@@ -177,9 +187,6 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 				require.NotEmpty(t, out.OnboardingInstance.InstanceID)
 			}
 
-			if tc.expectCancelCalled {
-				repo.AssertCalled(t, "CancelActiveOnboardingForClient", ctx, "client-1")
-			}
 		})
 	}
 }

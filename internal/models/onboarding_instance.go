@@ -27,16 +27,19 @@ type PhaseInstance struct {
 }
 
 type StepInstance struct {
-	StepInstanceID string        `json:"step_instance_id"`
-	StepTemplateID string        `json:"step_template_id"`
-	Name           string        `json:"name"`
-	StepOrder      int           `json:"step_order"`
-	Status         string        `json:"status"`
-	Responsibility string        `json:"responsibility"`
-	OwnerUserID    *string       `json:"owner_user_id,omitempty"`
-	OpenedAt       time.Time     `json:"opened_at"`
-	ClosedAt       *time.Time    `json:"closed_at,omitempty"`
-	Blockers       []StepBlocker `json:"blockers,omitempty"`
+	StepInstanceID     string        `json:"step_instance_id"`
+	StepTemplateID     string        `json:"step_template_id"`
+	Name               string        `json:"name"`
+	StepOrder          int           `json:"step_order"`
+	Status             string        `json:"status"`
+	RequiresApproval   bool          `json:"requires_approval"`
+	RequiresAttachment bool          `json:"requires_attachment"`
+	Responsibility     string        `json:"responsibility"`
+	OwnerUserID        *string       `json:"owner_user_id,omitempty"`
+	ApproverUserID     *string       `json:"approver_user_id,omitempty"`
+	OpenedAt           time.Time     `json:"opened_at"`
+	ClosedAt           *time.Time    `json:"closed_at,omitempty"`
+	Blockers           []StepBlocker `json:"blockers,omitempty"`
 }
 
 type StepBlocker struct {

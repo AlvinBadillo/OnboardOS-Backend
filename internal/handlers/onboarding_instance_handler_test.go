@@ -22,6 +22,7 @@ func setupOnboardingInstanceRouter(h *OnboardingInstanceHTTP, withUser bool) *gi
 	if withUser {
 		group.Use(testkit.AttachUser("user-123"))
 	}
+	group.POST("/onboarding-instances", h.CreateOnboardingInstance)
 	group.GET("/onboarding-instances", h.ListOnboardingInstances)
 	group.GET("/onboarding-instances/:instance_id", h.GetOnboardingInstance)
 	group.DELETE("/onboarding-instances/:instance_id", h.DeleteOnboardingInstance)
@@ -149,6 +150,28 @@ func TestDeleteOnboardingInstance_NotFound(t *testing.T) {
 
 	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
 	require.Equal(t, "onboarding_instance not found", resp["error"])
+}
+
+func TestCreateOnboardingInstance_OverrideWithoutReasonRejected(t *testing.T) {
+	repo := new(mockOnboardingInstanceRepo)
+	h := &OnboardingInstanceHTTP{Svc: services.NewOnboardingInstanceService(repo)}
+	r := setupOnboardingInstanceRouter(h, true)
+
+	repo.On("CanManageOnboardingInstances", mock.Anything, "user-123").Return(true, nil)
+	repo.On("IsTemplatePublished", mock.Anything, "template-1").Return(true, nil)
+	repo.On("ClientExists", mock.Anything, "client-1").Return(true, nil)
+	repo.On("HasActiveOnboarding", mock.Anything, "client-1").Return(true, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"client_id":      "client-1",
+		"template_id":    "template-1",
+		"admin_override": true,
+	})
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/onboarding-instances", body)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "invalid onboarding_instance payload", resp["error"])
 }
 
 type mockOnboardingInstanceRepo struct {

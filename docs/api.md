@@ -962,7 +962,8 @@ Behavior:
 - The template must already be `published`.
 - The client only needs to exist; it does not need to be in `draft` status.
 - A client cannot receive a new onboarding instance while it already has a current live instance in `active` or `not_started` status.
-- `admin_override` is still supported for the legacy cancel-and-recreate path, but the preferred UI flow is now explicit deletion followed by reassignment.
+- If `admin_override` is `true`, the actor must be an `admin` and must provide a non-empty `override_reason`.
+- When override is used, the current live onboarding instance is cancelled and the override cancellation plus new onboarding creation are both written to assignment audit rows.
 
 Required JSON fields:
 
@@ -974,6 +975,7 @@ Optional JSON fields:
 - `status` (defaults to `active`)
 - `responsibility` (defaults to `client`)
 - `admin_override` (default `false`)
+- `override_reason` (required when `admin_override=true`)
 
 Success response (`201`) returns the created onboarding instance with generated phases and steps.
 

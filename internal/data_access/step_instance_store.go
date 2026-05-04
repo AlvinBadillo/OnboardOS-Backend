@@ -90,6 +90,34 @@ type UpdateStepStatusStoreResult struct {
 	NextPhaseActivated bool
 }
 
+type AssignStepApproverParams struct {
+	StepInstanceID  string
+	ApproverUserID  string
+	ChangedByUserID string
+	Reason          *string
+}
+
+type SubmitStepForApprovalParams struct {
+	StepInstanceID    string
+	SubmittedByUserID string
+}
+
+type DecideStepApprovalParams struct {
+	StepInstanceID  string
+	ChangedByUserID string
+	Approve         bool
+	Reason          *string
+}
+
+type CreateStepAttachmentParams struct {
+	StepInstanceID string
+	UploaderUserID string
+	FileName       string
+	ContentType    string
+	FileSizeBytes  int64
+	StoragePath    string
+}
+
 func (s *StepInstanceStore) CanAssignStepOwners(ctx context.Context, userID string) (bool, error) {
 	return s.CanManageStepInstances(ctx, userID)
 }
@@ -146,7 +174,10 @@ INSERT INTO step_instance (
   step_order,
   status,
   responsibility,
+  requires_approval,
+  requires_attachment,
   owner_user_id,
+  approver_user_id,
   opened_at,
   closed_at
 )
@@ -157,15 +188,20 @@ SELECT
   st.step_order,
   $3,
   $4,
+  st.requires_approval,
+  st.requires_attachment,
   NULLIF($5, '')::uuid,
+  CASE WHEN st.requires_approval THEN c.onboarding_manager_user_id ELSE NULL END,
   now(),
   NULL
 FROM phase_instance pi
 JOIN step_template st
   ON st.step_template_id = $2::uuid
  AND st.phase_template_id = pi.phase_template_id
+JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+JOIN client c ON c.client_id = oi.client_id
 WHERE pi.phase_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
@@ -175,8 +211,11 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Name,
 		&out.StepOrder,
 		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
 		&out.Responsibility,
 		&out.OwnerUserID,
+		&out.ApproverUserID,
 		&out.OpenedAt,
 		&out.ClosedAt,
 	); err != nil {
@@ -264,7 +303,10 @@ INSERT INTO step_instance (
   step_order,
   status,
   responsibility,
+  requires_approval,
+  requires_attachment,
   owner_user_id,
+  approver_user_id,
   opened_at,
   closed_at
 )
@@ -275,11 +317,14 @@ VALUES (
   $3,
   $4,
   $5,
+  false,
+  false,
   NULLIF($6, '')::uuid,
+  NULL,
   now(),
   NULL
 )
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
@@ -289,8 +334,11 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Name,
 		&out.StepOrder,
 		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
 		&out.Responsibility,
 		&out.OwnerUserID,
+		&out.ApproverUserID,
 		&out.OpenedAt,
 		&out.ClosedAt,
 	); err != nil {
@@ -771,7 +819,7 @@ WHERE step_instance_id = $1::uuid;
 UPDATE step_instance
 SET owner_user_id = $2::uuid
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
@@ -781,8 +829,11 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Name,
 		&out.StepOrder,
 		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
 		&out.Responsibility,
 		&out.OwnerUserID,
+		&out.ApproverUserID,
 		&out.OpenedAt,
 		&out.ClosedAt,
 	); err != nil {
@@ -836,14 +887,15 @@ func (s *StepInstanceStore) UpdateStepStatus(ctx context.Context, p UpdateStepSt
 	defer tx.Rollback(ctx)
 
 	const fetchQ = `
-SELECT status::text, phase_instance_id::text, step_order
+SELECT status::text, phase_instance_id::text, step_order, requires_approval, requires_attachment
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;
 `
 	var currentStatus, phaseInstanceID string
 	var currentStepOrder int
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID, &currentStepOrder); err != nil {
+	var requiresApproval, requiresAttachment bool
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID, &currentStepOrder, &requiresApproval, &requiresAttachment); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return UpdateStepStatusStoreResult{}, models.ErrNotFound
 		}
@@ -855,6 +907,18 @@ FOR UPDATE;
 	}
 	if currentStatus == p.NewStatus {
 		return UpdateStepStatusStoreResult{}, models.ErrValidation
+	}
+	if requiresApproval && p.NewStatus == "completed" {
+		return UpdateStepStatusStoreResult{}, models.ErrValidation
+	}
+	if requiresAttachment && (p.NewStatus == "completed" || p.NewStatus == "submitted") {
+		var attachmentCount int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM step_attachment WHERE step_instance_id = $1::uuid`, p.StepInstanceID).Scan(&attachmentCount); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("count step attachments: %w", err)
+		}
+		if attachmentCount == 0 {
+			return UpdateStepStatusStoreResult{}, models.ErrAttachmentRequired
+		}
 	}
 
 	if p.NewStatus == "in_progress" || p.NewStatus == "completed" {
@@ -891,7 +955,7 @@ SET status = $2,
     END
 WHERE step_instance_id = $1::uuid
 RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order,
-          status::text, responsibility, owner_user_id::text, opened_at, closed_at;
+          status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
 	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, p.NewStatus, currentStatus).Scan(
@@ -900,8 +964,11 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.Name,
 		&out.StepOrder,
 		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
 		&out.Responsibility,
 		&out.OwnerUserID,
+		&out.ApproverUserID,
 		&out.OpenedAt,
 		&out.ClosedAt,
 	); err != nil {
@@ -1041,4 +1108,394 @@ UPDATE onboarding_instance SET status = 'active' WHERE instance_id = $1::uuid AN
 		return UpdateStepStatusStoreResult{}, fmt.Errorf("commit tx: %w", err)
 	}
 	return result, nil
+}
+
+func (s *StepInstanceStore) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = $1::uuid
+    AND r.name = 'admin'
+);`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID)).Scan(&ok); err != nil {
+		return false, fmt.Errorf("admin role check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *StepInstanceStore) IsAssignedApprover(ctx context.Context, stepInstanceID string, userID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM step_instance
+  WHERE step_instance_id = $1::uuid
+    AND approver_user_id = $2::uuid
+);`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(stepInstanceID), strings.TrimSpace(userID)).Scan(&ok); err != nil {
+		return false, fmt.Errorf("assigned approver check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *StepInstanceStore) AssignStepApprover(ctx context.Context, p AssignStepApproverParams) (models.StepInstance, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.ApproverUserID = strings.TrimSpace(p.ApproverUserID)
+	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)
+	reason := ""
+	if p.Reason != nil {
+		reason = strings.TrimSpace(*p.Reason)
+	}
+
+	const managerQ = `
+SELECT c.onboarding_manager_user_id::text
+FROM step_instance si
+JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
+JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+JOIN client c ON c.client_id = oi.client_id
+WHERE si.step_instance_id = $1::uuid;
+`
+	var assignedManager *string
+	if err := s.DB.QueryRow(ctx, managerQ, p.StepInstanceID).Scan(&assignedManager); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrNotFound
+		}
+		return models.StepInstance{}, fmt.Errorf("lookup assigned onboarding manager: %w", err)
+	}
+	if assignedManager == nil || strings.TrimSpace(*assignedManager) == "" {
+		return models.StepInstance{}, models.ErrValidation
+	}
+	if strings.TrimSpace(*assignedManager) != p.ApproverUserID {
+		return models.StepInstance{}, models.ErrValidation
+	}
+
+	const q = `
+UPDATE step_instance
+SET approver_user_id = $2::uuid
+WHERE step_instance_id = $1::uuid
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+`
+	var out models.StepInstance
+	if err := s.DB.QueryRow(ctx, q, p.StepInstanceID, p.ApproverUserID).Scan(
+		&out.StepInstanceID,
+		&out.StepTemplateID,
+		&out.Name,
+		&out.StepOrder,
+		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
+		&out.Responsibility,
+		&out.OwnerUserID,
+		&out.ApproverUserID,
+		&out.OpenedAt,
+		&out.ClosedAt,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrNotFound
+		}
+		return models.StepInstance{}, fmt.Errorf("assign step approver: %w", err)
+	}
+
+	const auditQ = `
+INSERT INTO step_approval_audit (step_instance_id, action, changed_by_user_id, approver_user_id, reason)
+VALUES ($1::uuid, 'approver_changed', NULLIF($2,'')::uuid, $3::uuid, NULLIF($4,''));
+`
+	if _, err := s.DB.Exec(ctx, auditQ, p.StepInstanceID, p.ChangedByUserID, p.ApproverUserID, reason); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert approver audit: %w", err)
+	}
+
+	return out, nil
+}
+
+func (s *StepInstanceStore) SubmitStepForApproval(ctx context.Context, p SubmitStepForApprovalParams) (models.StepInstance, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.SubmittedByUserID = strings.TrimSpace(p.SubmittedByUserID)
+
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return models.StepInstance{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const fetchQ = `
+SELECT
+  si.status::text,
+  si.requires_approval,
+  si.requires_attachment,
+  c.onboarding_manager_user_id::text,
+  si.phase_instance_id::text,
+  si.step_order
+FROM step_instance si
+JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
+JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+JOIN client c ON c.client_id = oi.client_id
+WHERE si.step_instance_id = $1::uuid
+FOR UPDATE;
+`
+	var currentStatus, approverUserID, phaseInstanceID string
+	var requiresApproval, requiresAttachment bool
+	var stepOrder int
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &requiresAttachment, &approverUserID, &phaseInstanceID, &stepOrder); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrNotFound
+		}
+		return models.StepInstance{}, fmt.Errorf("select step for submit: %w", err)
+	}
+	if !requiresApproval || strings.TrimSpace(approverUserID) == "" {
+		return models.StepInstance{}, models.ErrValidation
+	}
+	if requiresAttachment {
+		var attachmentCount int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM step_attachment WHERE step_instance_id = $1::uuid`, p.StepInstanceID).Scan(&attachmentCount); err != nil {
+			return models.StepInstance{}, fmt.Errorf("count step attachments for submit: %w", err)
+		}
+		if attachmentCount == 0 {
+			return models.StepInstance{}, models.ErrAttachmentRequired
+		}
+	}
+	if currentStatus != "in_progress" && currentStatus != "not_started" {
+		return models.StepInstance{}, models.ErrValidation
+	}
+
+	const depsQ = `
+SELECT EXISTS (
+  SELECT 1
+  FROM step_blocker sb
+  WHERE sb.step_instance_id = $1::uuid
+    AND sb.status IN ('open','in_progress')
+) OR EXISTS (
+  SELECT 1
+  FROM step_instance prereq
+  WHERE prereq.phase_instance_id = $2::uuid
+    AND prereq.step_order < $3
+    AND prereq.status NOT IN ('completed','skipped')
+);`
+	var blocked bool
+	if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID, phaseInstanceID, stepOrder).Scan(&blocked); err != nil {
+		return models.StepInstance{}, fmt.Errorf("evaluate submit dependencies: %w", err)
+	}
+	if blocked {
+		return models.StepInstance{}, models.ErrValidation
+	}
+
+	const syncApproverQ = `
+UPDATE step_instance
+SET approver_user_id = $2::uuid
+WHERE step_instance_id = $1::uuid;
+`
+	if _, err := tx.Exec(ctx, syncApproverQ, p.StepInstanceID, approverUserID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("sync step approver from client manager: %w", err)
+	}
+
+	const reqQ = `
+INSERT INTO step_approval_request (step_instance_id, approver_user_id, submitted_by_user_id, status)
+VALUES ($1::uuid, $2::uuid, NULLIF($3,'')::uuid, 'pending')
+RETURNING request_id::text;
+`
+	var requestID string
+	if err := tx.QueryRow(ctx, reqQ, p.StepInstanceID, approverUserID, p.SubmittedByUserID).Scan(&requestID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert approval request: %w", err)
+	}
+
+	const updateQ = `
+UPDATE step_instance
+SET status = 'submitted',
+    closed_at = NULL
+WHERE step_instance_id = $1::uuid
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+`
+	var out models.StepInstance
+	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID).Scan(
+		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
+	); err != nil {
+		return models.StepInstance{}, fmt.Errorf("update submitted status: %w", err)
+	}
+
+	const statusAuditQ = `
+INSERT INTO step_status_change_audit (step_instance_id, previous_status, new_status, changed_by_user_id, completion_method)
+VALUES ($1::uuid, $2, 'submitted', NULLIF($3,'')::uuid, 'manual');
+`
+	if _, err := tx.Exec(ctx, statusAuditQ, p.StepInstanceID, currentStatus, p.SubmittedByUserID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert submitted status audit: %w", err)
+	}
+
+	const auditQ = `
+INSERT INTO step_approval_audit (step_instance_id, request_id, action, changed_by_user_id, approver_user_id)
+VALUES ($1::uuid, $2::uuid, 'step_submitted', NULLIF($3,'')::uuid, $4::uuid);
+`
+	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, requestID, p.SubmittedByUserID, approverUserID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert submit approval audit: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.StepInstance{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
+}
+
+func (s *StepInstanceStore) DecideStepApproval(ctx context.Context, p DecideStepApprovalParams) (models.StepInstance, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)
+	reason := ""
+	if p.Reason != nil {
+		reason = strings.TrimSpace(*p.Reason)
+	}
+
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return models.StepInstance{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const fetchQ = `
+SELECT status::text, requires_approval, approver_user_id::text
+FROM step_instance
+WHERE step_instance_id = $1::uuid
+FOR UPDATE;`
+	var currentStatus, approverUserID string
+	var requiresApproval bool
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &approverUserID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrNotFound
+		}
+		return models.StepInstance{}, fmt.Errorf("select step for decision: %w", err)
+	}
+	if !requiresApproval || currentStatus != "submitted" {
+		return models.StepInstance{}, models.ErrValidation
+	}
+
+	const pendingQ = `
+SELECT request_id::text
+FROM step_approval_request
+WHERE step_instance_id = $1::uuid
+  AND status = 'pending'
+ORDER BY submitted_at DESC
+LIMIT 1
+FOR UPDATE;`
+	var requestID string
+	if err := tx.QueryRow(ctx, pendingQ, p.StepInstanceID).Scan(&requestID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrValidation
+		}
+		return models.StepInstance{}, fmt.Errorf("select pending approval request: %w", err)
+	}
+
+	newReqStatus := "rejected"
+	newStepStatus := "in_progress"
+	auditAction := "step_rejected"
+	if p.Approve {
+		newReqStatus = "approved"
+		newStepStatus = "completed"
+		auditAction = "step_approved"
+	}
+
+	const reqUpdateQ = `
+UPDATE step_approval_request
+SET status = $2,
+    decided_by_user_id = NULLIF($3,'')::uuid,
+    decided_at = now(),
+    rejection_reason = CASE WHEN $2 = 'rejected' THEN NULLIF($4,'') ELSE NULL END
+WHERE request_id = $1::uuid;`
+	if _, err := tx.Exec(ctx, reqUpdateQ, requestID, newReqStatus, p.ChangedByUserID, reason); err != nil {
+		return models.StepInstance{}, fmt.Errorf("update approval request: %w", err)
+	}
+
+	const updateQ = `
+UPDATE step_instance
+SET status = $2,
+    closed_at = CASE WHEN $2 = 'completed' THEN now() ELSE NULL END
+WHERE step_instance_id = $1::uuid
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;`
+	var out models.StepInstance
+	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, newStepStatus).Scan(
+		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
+	); err != nil {
+		return models.StepInstance{}, fmt.Errorf("update step decision status: %w", err)
+	}
+
+	const statusAuditQ = `
+INSERT INTO step_status_change_audit (step_instance_id, previous_status, new_status, changed_by_user_id, completion_method)
+VALUES ($1::uuid, 'submitted', $2, NULLIF($3,'')::uuid, 'manual');`
+	if _, err := tx.Exec(ctx, statusAuditQ, p.StepInstanceID, newStepStatus, p.ChangedByUserID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert decision status audit: %w", err)
+	}
+
+	const auditQ = `
+INSERT INTO step_approval_audit (step_instance_id, request_id, action, changed_by_user_id, approver_user_id, reason)
+VALUES ($1::uuid, $2::uuid, $3, NULLIF($4,'')::uuid, NULLIF($5,'')::uuid, NULLIF($6,''));`
+	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, requestID, auditAction, p.ChangedByUserID, approverUserID, reason); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert decision audit: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.StepInstance{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
+}
+
+func (s *StepInstanceStore) CreateStepAttachment(ctx context.Context, p CreateStepAttachmentParams) (models.StepAttachment, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.UploaderUserID = strings.TrimSpace(p.UploaderUserID)
+	p.FileName = strings.TrimSpace(p.FileName)
+	p.ContentType = strings.TrimSpace(p.ContentType)
+	p.StoragePath = strings.TrimSpace(p.StoragePath)
+	const q = `
+INSERT INTO step_attachment (step_instance_id, uploader_user_id, file_name, content_type, file_size_bytes, storage_path)
+VALUES ($1::uuid, NULLIF($2,'')::uuid, $3, $4, $5, $6)
+RETURNING attachment_id::text, step_instance_id::text, uploader_user_id::text, file_name, content_type, file_size_bytes, created_at, storage_path;`
+	var out models.StepAttachment
+	if err := s.DB.QueryRow(ctx, q, p.StepInstanceID, p.UploaderUserID, p.FileName, p.ContentType, p.FileSizeBytes, p.StoragePath).Scan(
+		&out.AttachmentID, &out.StepInstanceID, &out.UploaderUserID, &out.FileName, &out.ContentType, &out.FileSizeBytes, &out.CreatedAt, &out.StoragePath,
+	); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23503" {
+			return models.StepAttachment{}, models.ErrNotFound
+		}
+		return models.StepAttachment{}, fmt.Errorf("insert step attachment: %w", err)
+	}
+	return out, nil
+}
+
+func (s *StepInstanceStore) ListStepAttachments(ctx context.Context, stepInstanceID string) ([]models.StepAttachment, error) {
+	stepInstanceID = strings.TrimSpace(stepInstanceID)
+	const q = `
+SELECT attachment_id::text, step_instance_id::text, uploader_user_id::text, file_name, content_type, file_size_bytes, created_at, storage_path
+FROM step_attachment
+WHERE step_instance_id = $1::uuid
+ORDER BY created_at ASC;`
+	rows, err := s.DB.Query(ctx, q, stepInstanceID)
+	if err != nil {
+		return nil, fmt.Errorf("list step attachments: %w", err)
+	}
+	defer rows.Close()
+	out := []models.StepAttachment{}
+	for rows.Next() {
+		var a models.StepAttachment
+		if err := rows.Scan(&a.AttachmentID, &a.StepInstanceID, &a.UploaderUserID, &a.FileName, &a.ContentType, &a.FileSizeBytes, &a.CreatedAt, &a.StoragePath); err != nil {
+			return nil, fmt.Errorf("scan step attachment: %w", err)
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("step attachment rows: %w", err)
+	}
+	return out, nil
+}
+
+func (s *StepInstanceStore) GetStepAttachment(ctx context.Context, attachmentID string) (models.StepAttachment, error) {
+	attachmentID = strings.TrimSpace(attachmentID)
+	const q = `
+SELECT attachment_id::text, step_instance_id::text, uploader_user_id::text, file_name, content_type, file_size_bytes, created_at, storage_path
+FROM step_attachment
+WHERE attachment_id = $1::uuid;`
+	var out models.StepAttachment
+	if err := s.DB.QueryRow(ctx, q, attachmentID).Scan(&out.AttachmentID, &out.StepInstanceID, &out.UploaderUserID, &out.FileName, &out.ContentType, &out.FileSizeBytes, &out.CreatedAt, &out.StoragePath); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepAttachment{}, models.ErrNotFound
+		}
+		return models.StepAttachment{}, fmt.Errorf("get step attachment: %w", err)
+	}
+	return out, nil
 }

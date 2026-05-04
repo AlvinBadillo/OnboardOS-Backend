@@ -70,6 +70,26 @@ func (m *MockStepInstanceCreator) UpdateStepStatus(ctx context.Context, actorUse
 	return args.Get(0).(services.UpdateStepStatusResult), args.Error(1)
 }
 
+func (m *MockStepInstanceCreator) AssignStepApprover(ctx context.Context, actorUserID string, in services.AssignStepApproverInput) (services.AssignStepApproverResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.AssignStepApproverResult), args.Error(1)
+}
+
+func (m *MockStepInstanceCreator) SubmitStepForApproval(ctx context.Context, actorUserID string, in services.SubmitStepForApprovalInput) (services.SubmitStepForApprovalResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.SubmitStepForApprovalResult), args.Error(1)
+}
+
+func (m *MockStepInstanceCreator) ApproveSubmittedStep(ctx context.Context, actorUserID string, in services.DecideStepApprovalInput) (services.DecideStepApprovalResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.DecideStepApprovalResult), args.Error(1)
+}
+
+func (m *MockStepInstanceCreator) RejectSubmittedStep(ctx context.Context, actorUserID string, in services.DecideStepApprovalInput) (services.DecideStepApprovalResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.DecideStepApprovalResult), args.Error(1)
+}
+
 func (m *MockClientCreator) ListClients(ctx context.Context, actorUserID string, in services.ListClientsInput) (services.ListClientsResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.ListClientsResult), args.Error(1)

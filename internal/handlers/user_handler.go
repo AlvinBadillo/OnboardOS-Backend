@@ -14,6 +14,7 @@ import (
 
 type UserReader interface {
 	ListUsers(ctx context.Context, actorUserID string, in services.ListUsersInput) (services.ListUsersResult, error)
+	GetUserByID(ctx context.Context, actorUserID string, userID string) (services.GetUserByIDResult, error)
 	CreateUser(ctx context.Context, actorUserID string, in services.CreateUserInput) (services.CreateUserResult, error)
 }
 
@@ -87,6 +88,44 @@ func (h *UserHTTP) ListUsers(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, out.Users)
+}
+
+// GetUserByID godoc
+// @Summary Get user by ID
+// @Description Returns a single user by user_id.
+// @Tags Users
+// @Produce json
+// @Security DevUserIDAuth
+// @Param user_id path string true "User ID"
+// @Success 200 {object} data_access.UserListItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /users/{user_id} [get]
+func (h *UserHTTP) GetUserByID(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	userID := strings.TrimSpace(c.Param("user_id"))
+	out, err := h.Svc.GetUserByID(c.Request.Context(), actorUserID, userID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get user"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.User)
 }
 
 // CreateUser godoc

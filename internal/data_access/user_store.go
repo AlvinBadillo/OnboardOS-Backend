@@ -119,6 +119,41 @@ LIMIT $2 OFFSET $3;
 	return out, rows.Err()
 }
 
+func (s *UserStore) GetUserByID(ctx context.Context, userID string) (UserListItem, error) {
+	const q = `
+SELECT
+  u.user_id::text,
+  u.name,
+  u.email,
+  u.is_active,
+  u.client_id::text,
+  COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+FROM app_user u
+LEFT JOIN user_role ur ON ur.user_id = u.user_id
+LEFT JOIN role r ON r.role_id = ur.role_id
+WHERE u.user_id = $1::uuid
+GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
+`
+	var out UserListItem
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID)).Scan(
+		&out.UserID,
+		&out.Name,
+		&out.Email,
+		&out.IsActive,
+		&out.ClientID,
+		&out.Roles,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return UserListItem{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return UserListItem{}, models.ErrValidation
+		}
+		return UserListItem{}, fmt.Errorf("get user by id: %w", err)
+	}
+	return out, nil
+}
+
 func (s *UserStore) CreateUser(ctx context.Context, p CreateUserParams) (UserListItem, error) {
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {

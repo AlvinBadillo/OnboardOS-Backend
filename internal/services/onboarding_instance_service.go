@@ -38,6 +38,7 @@ type CreateOnboardingInstanceInput struct {
 	Status         string // optional; default to active
 	Responsibility string // required by schema; default to "client"
 	AdminOverride  bool
+	OverrideReason string
 }
 
 type CreateOnboardingInstanceResult struct {
@@ -116,6 +117,10 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 		if !in.AdminOverride {
 			return CreateOnboardingInstanceResult{}, models.ErrConflict
 		}
+		overrideReason := strings.TrimSpace(in.OverrideReason)
+		if overrideReason == "" {
+			return CreateOnboardingInstanceResult{}, models.ErrValidation
+		}
 		isAdmin, err := s.Instances.IsAdmin(ctx, actorUserID)
 		if err != nil {
 			return CreateOnboardingInstanceResult{}, err
@@ -123,9 +128,11 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 		if !isAdmin {
 			return CreateOnboardingInstanceResult{}, models.ErrForbidden
 		}
-		if err := s.Instances.CancelActiveOnboardingForClient(ctx, clientID); err != nil {
-			return CreateOnboardingInstanceResult{}, err
-		}
+		in.OverrideReason = overrideReason
+	}
+
+	if in.AdminOverride && strings.TrimSpace(in.OverrideReason) == "" {
+		return CreateOnboardingInstanceResult{}, models.ErrValidation
 	}
 
 	status := strings.TrimSpace(in.Status)
@@ -151,6 +158,7 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 		Responsibility:   resp,
 		AssignedByUserID: actorUserID,
 		OverrideUsed:     in.AdminOverride,
+		OverrideReason:   strings.TrimSpace(in.OverrideReason),
 	})
 	if err != nil {
 		return CreateOnboardingInstanceResult{}, err

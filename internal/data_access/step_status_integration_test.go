@@ -346,3 +346,213 @@ func TestStepInstanceStore_UpdateStepStatus_AutoCompletesOnboarding_Integration(
 	require.Equal(t, "completed", getPhaseStatus(t, ctx, pool, phase2ID))
 	require.Equal(t, "completed", getInstanceStatus(t, ctx, pool, instanceID))
 }
+
+func TestStepApprovalWorkflow_SubmitApproveReject_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	store := NewStepInstanceStore(pool)
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	actor := insertIntegrationUser(t, ctx, pool, "submitter")
+	approver := insertIntegrationUser(t, ctx, pool, "approver")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "admin")
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Approval Template",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Approval Task", IsMandatory: true, RequiresApproval: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	_, err = pool.Exec(ctx, `UPDATE client SET onboarding_manager_user_id = $2::uuid WHERE client_id = $1::uuid`, clientID, approver)
+	require.NoError(t, err)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client",
+	})
+	require.NoError(t, err)
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	_, err = store.UpdateStepStatus(ctx, UpdateStepStatusParams{StepInstanceID: stepID, NewStatus: "completed", ChangedByUserID: actor, CompletionMethod: "manual"})
+	require.ErrorIs(t, err, models.ErrValidation)
+
+	submitted, err := store.SubmitStepForApproval(ctx, SubmitStepForApprovalParams{StepInstanceID: stepID, SubmittedByUserID: actor})
+	require.NoError(t, err)
+	require.Equal(t, "submitted", submitted.Status)
+
+	rejected, err := store.DecideStepApproval(ctx, DecideStepApprovalParams{StepInstanceID: stepID, ChangedByUserID: approver, Approve: false, Reason: ptrString("needs edits")})
+	require.NoError(t, err)
+	require.Equal(t, "in_progress", rejected.Status)
+
+	submittedAgain, err := store.SubmitStepForApproval(ctx, SubmitStepForApprovalParams{StepInstanceID: stepID, SubmittedByUserID: actor})
+	require.NoError(t, err)
+	require.Equal(t, "submitted", submittedAgain.Status)
+
+	approved, err := store.DecideStepApproval(ctx, DecideStepApprovalParams{StepInstanceID: stepID, ChangedByUserID: approver, Approve: true})
+	require.NoError(t, err)
+	require.Equal(t, "completed", approved.Status)
+}
+
+func TestPhaseComplete_BlockedBySubmittedStep_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	stepStore := NewStepInstanceStore(pool)
+	phaseStore := NewPhaseInstanceStore(pool)
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	actor := insertIntegrationUser(t, ctx, pool, "phase-submit")
+	approver := insertIntegrationUser(t, ctx, pool, "phase-approver")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "admin")
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Phase Submit Guard",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Approval Task", IsMandatory: true, RequiresApproval: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	_, err = pool.Exec(ctx, `UPDATE client SET onboarding_manager_user_id = $2::uuid WHERE client_id = $1::uuid`, clientID, approver)
+	require.NoError(t, err)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client",
+	})
+	require.NoError(t, err)
+	phaseID := inst.Phases[0].PhaseInstanceID
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	_, err = pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phaseID)
+	require.NoError(t, err)
+
+	_, err = stepStore.SubmitStepForApproval(ctx, SubmitStepForApprovalParams{StepInstanceID: stepID, SubmittedByUserID: actor})
+	require.NoError(t, err)
+
+	_, err = phaseStore.CompletePhase(ctx, CompletePhaseParams{PhaseInstanceID: phaseID, ChangedByUserID: actor, Override: false})
+	require.ErrorIs(t, err, models.ErrValidation)
+}
+
+func TestAssignStepApprover_RequiresAssignedOnboardingManager_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	stepStore := NewStepInstanceStore(pool)
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	manager := insertIntegrationUser(t, ctx, pool, "mgr")
+	other := insertIntegrationUser(t, ctx, pool, "other")
+	actor := insertIntegrationUser(t, ctx, pool, "actor")
+	assignRoleToUser(t, ctx, pool, manager, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, other, "admin")
+	assignRoleToUser(t, ctx, pool, actor, "admin")
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Approver Assignment Guard",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Approval Task", IsMandatory: true, RequiresApproval: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	_, err = pool.Exec(ctx, `UPDATE client SET onboarding_manager_user_id = $2::uuid WHERE client_id = $1::uuid`, clientID, manager)
+	require.NoError(t, err)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client",
+	})
+	require.NoError(t, err)
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	_, err = stepStore.AssignStepApprover(ctx, AssignStepApproverParams{StepInstanceID: stepID, ApproverUserID: other, ChangedByUserID: actor})
+	require.ErrorIs(t, err, models.ErrValidation)
+
+	updated, err := stepStore.AssignStepApprover(ctx, AssignStepApproverParams{StepInstanceID: stepID, ApproverUserID: manager, ChangedByUserID: actor})
+	require.NoError(t, err)
+	require.NotNil(t, updated.ApproverUserID)
+	require.Equal(t, manager, *updated.ApproverUserID)
+}
+
+func ptrString(v string) *string { return &v }
+
+func TestStepAttachmentRequired_MissingBlocksProgression_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+	stepStore := NewStepInstanceStore(pool)
+	actor := insertIntegrationUser(t, ctx, pool, "attach-block")
+	approver := insertIntegrationUser(t, ctx, pool, "attach-approver")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "admin")
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Attachment Required Progression",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Provide file", IsMandatory: true, RequiresApproval: true, RequiresAttachment: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	_, err = pool.Exec(ctx, `UPDATE client SET onboarding_manager_user_id = $2::uuid WHERE client_id = $1::uuid`, clientID, approver)
+	require.NoError(t, err)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client"})
+	require.NoError(t, err)
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	_, err = stepStore.SubmitStepForApproval(ctx, SubmitStepForApprovalParams{StepInstanceID: stepID, SubmittedByUserID: actor})
+	require.ErrorIs(t, err, models.ErrAttachmentRequired)
+}
+
+func TestStepAttachmentRequired_PresentAllowsProgression_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+	stepStore := NewStepInstanceStore(pool)
+	actor := insertIntegrationUser(t, ctx, pool, "attach-pass")
+	approver := insertIntegrationUser(t, ctx, pool, "attach-pass-approver")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "admin")
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Attachment Present Progression",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Provide file", IsMandatory: true, RequiresApproval: true, RequiresAttachment: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	_, err = pool.Exec(ctx, `UPDATE client SET onboarding_manager_user_id = $2::uuid WHERE client_id = $1::uuid`, clientID, approver)
+	require.NoError(t, err)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client"})
+	require.NoError(t, err)
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	_, err = stepStore.CreateStepAttachment(ctx, CreateStepAttachmentParams{StepInstanceID: stepID, UploaderUserID: actor, FileName: "doc.txt", ContentType: "text/plain", FileSizeBytes: 5, StoragePath: "step_attachments/test/doc.txt"})
+	require.NoError(t, err)
+
+	submitted, err := stepStore.SubmitStepForApproval(ctx, SubmitStepForApprovalParams{StepInstanceID: stepID, SubmittedByUserID: actor})
+	require.NoError(t, err)
+	require.Equal(t, "submitted", submitted.Status)
+}
+
+func TestStepAttachmentRequired_MissingBlocksCompletionForNonApprovalStep_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+	stepStore := NewStepInstanceStore(pool)
+	actor := insertIntegrationUser(t, ctx, pool, "attach-complete-block")
+	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Attachment Completion Block",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Provide file", IsMandatory: true, RequiresApproval: false, RequiresAttachment: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client"})
+	require.NoError(t, err)
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	_, err = stepStore.UpdateStepStatus(ctx, UpdateStepStatusParams{StepInstanceID: stepID, NewStatus: "completed", ChangedByUserID: actor, CompletionMethod: "manual"})
+	require.ErrorIs(t, err, models.ErrAttachmentRequired)
+}

@@ -11,6 +11,7 @@ import (
 	"onboarding-backend/internal/data_access"
 	"onboarding-backend/internal/handlers"
 	"onboarding-backend/internal/services"
+	"onboarding-backend/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -108,6 +109,9 @@ func main() {
 	stepInstanceHTTP := &handlers.StepInstanceHTTP{Svc: stepInstanceSvc}
 	stepBlockerSvc := services.NewStepBlockerService(stepInstanceStore)
 	stepBlockerHTTP := &handlers.StepBlockerHTTP{Svc: stepBlockerSvc}
+	attachmentStorage := storage.NewLocalAttachmentStorage(filepath.Join("tmp", "attachments"))
+	stepAttachmentSvc := services.NewStepAttachmentService(stepInstanceStore, attachmentStorage)
+	stepAttachmentHTTP := &handlers.StepAttachmentHTTP{Svc: stepAttachmentSvc}
 	phaseTemplateHTTP := &handlers.PhaseTemplateHTTP{Svc: phaseTemplateSvc}
 	stepTemplateHTTP := &handlers.StepTemplateHTTP{Svc: stepTemplateSvc}
 	healthHTTP := &handlers.HealthHTTP{DB: dbPool}
@@ -132,6 +136,7 @@ func main() {
 	r.PATCH("/clients/:client_id", clientHTTP.UpdateClient)
 	r.POST("/users", userHTTP.CreateUser)
 	r.GET("/users", userHTTP.ListUsers)
+	r.GET("/users/:user_id", userHTTP.GetUserByID)
 	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
 	r.POST("/onboarding-instances", instanceHTTP.CreateOnboardingInstance)
 	r.GET("/onboarding-instances", instanceHTTP.ListOnboardingInstances)
@@ -145,8 +150,15 @@ func main() {
 	r.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
 	r.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 	r.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
+	r.PATCH("/step-instances/:step_instance_id/approver", stepInstanceHTTP.AssignStepApprover)
 	r.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
+	r.POST("/step-instances/:step_instance_id/submit", stepInstanceHTTP.SubmitStepForApproval)
+	r.POST("/step-instances/:step_instance_id/approve", stepInstanceHTTP.ApproveSubmittedStep)
+	r.POST("/step-instances/:step_instance_id/reject", stepInstanceHTTP.RejectSubmittedStep)
 	r.POST("/step-instances/:step_instance_id/blockers", stepBlockerHTTP.CreateStepBlocker)
+	r.POST("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.UploadStepAttachment)
+	r.GET("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.ListStepAttachments)
+	r.GET("/step-attachments/:attachment_id", stepAttachmentHTTP.GetStepAttachment)
 	r.PATCH("/step-blockers/:blocker_id/status", stepBlockerHTTP.UpdateStepBlockerStatus)
 	r.POST("/step-blockers/:blocker_id/close", stepBlockerHTTP.CloseStepBlocker)
 

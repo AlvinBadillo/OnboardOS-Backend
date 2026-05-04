@@ -68,6 +68,7 @@ type CreateOnboardingInstanceParams struct {
 	Responsibility   string // required by step_instance
 	AssignedByUserID string
 	OverrideUsed     bool
+	OverrideReason   string
 }
 
 type OnboardingInstanceListItem struct {
@@ -166,6 +167,7 @@ func (s *OnboardingInstanceStore) CreateFromTemplate(ctx context.Context, p Crea
 	p.Status = strings.TrimSpace(p.Status)
 	p.Responsibility = strings.TrimSpace(p.Responsibility)
 	p.AssignedByUserID = strings.TrimSpace(p.AssignedByUserID)
+	p.OverrideReason = strings.TrimSpace(p.OverrideReason)
 
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -232,6 +234,35 @@ RETURNING instance_id::text, client_id::text, template_id::text, status::text, s
 		return models.OnboardingInstance{}, fmt.Errorf("insert onboarding_instance: %w", err)
 	}
 
+	cancelledInstanceIDs := []string{}
+	if p.OverrideUsed {
+		const cancelExistingQ = `
+UPDATE onboarding_instance
+SET status = 'cancelled'
+WHERE client_id = $1::uuid
+  AND instance_id <> $2::uuid
+  AND status IN ('active', 'not_started')
+RETURNING instance_id::text;
+`
+		rows, err := tx.Query(ctx, cancelExistingQ, p.ClientID, inst.InstanceID)
+		if err != nil {
+			return models.OnboardingInstance{}, fmt.Errorf("cancel overridden onboarding instances: %w", err)
+		}
+		for rows.Next() {
+			var instanceID string
+			if err := rows.Scan(&instanceID); err != nil {
+				rows.Close()
+				return models.OnboardingInstance{}, fmt.Errorf("scan cancelled onboarding instance id: %w", err)
+			}
+			cancelledInstanceIDs = append(cancelledInstanceIDs, instanceID)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return models.OnboardingInstance{}, fmt.Errorf("cancel overridden onboarding instance rows: %w", err)
+		}
+		rows.Close()
+	}
+
 	// 2) fetch phase_templates + step_templates for template
 	const phaseQ = `
 SELECT phase_template_id::text, phase_order, name
@@ -272,20 +303,46 @@ VALUES ($1::uuid, $2::uuid, $3, $4, $5, false)
 RETURNING phase_instance_id::text, phase_order, name, status::text, phase_template_id::text;
 `
 	const stepQ = `
-SELECT step_template_id::text, step_order, name
+SELECT step_template_id::text, step_order, name, requires_approval, requires_attachment
 FROM step_template
 WHERE phase_template_id = $1::uuid
 ORDER BY step_order ASC;
 `
 	const insertStepInstanceQ = `
 INSERT INTO step_instance (
-  phase_instance_id, step_template_id, name, step_order, status, responsibility, owner_user_id, opened_at, closed_at
+  phase_instance_id, step_template_id, name, step_order, status, responsibility, requires_approval, requires_attachment, approver_user_id, owner_user_id, opened_at, closed_at
 )
-VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, NULL, now(), NULL)
+VALUES (
+  $1::uuid,
+  $2::uuid,
+  $3,
+  $4,
+  $5,
+  $6,
+  $7,
+  $8,
+  CASE
+    WHEN $8 THEN (
+      SELECT c.onboarding_manager_user_id
+      FROM phase_instance pi
+      JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+      JOIN client c ON c.client_id = oi.client_id
+      WHERE pi.phase_instance_id = $1::uuid
+    )
+    ELSE NULL
+  END,
+  NULL,
+  now(),
+  NULL
+)
 RETURNING step_instance_id::text, opened_at;
 `
 
 	inst.Phases = make([]models.PhaseInstance, 0, len(phases))
+	firstPhaseStatus := "not_started"
+	if p.Status == "active" {
+		firstPhaseStatus = "in_progress"
+	}
 
 	for _, ph := range phases {
 		var phaseInstanceID string
@@ -293,7 +350,11 @@ RETURNING step_instance_id::text, opened_at;
 		var phaseName string
 		var phaseStatus string
 		var phaseTemplateID *string
-		if err := tx.QueryRow(ctx, insertPhaseInstanceQ, inst.InstanceID, ph.id, ph.order, ph.name, "not_started").Scan(&phaseInstanceID, &phaseOrder, &phaseName, &phaseStatus, &phaseTemplateID); err != nil {
+		phaseInitialStatus := "not_started"
+		if ph.order == 1 {
+			phaseInitialStatus = firstPhaseStatus
+		}
+		if err := tx.QueryRow(ctx, insertPhaseInstanceQ, inst.InstanceID, ph.id, ph.order, ph.name, phaseInitialStatus).Scan(&phaseInstanceID, &phaseOrder, &phaseName, &phaseStatus, &phaseTemplateID); err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("insert phase_instance: %w", err)
 		}
 
@@ -308,9 +369,11 @@ RETURNING step_instance_id::text, opened_at;
 		}
 
 		type stepT struct {
-			id    string
-			order int
-			name  string
+			id                 string
+			order              int
+			name               string
+			requiresApproval   bool
+			requiresAttachment bool
 		}
 
 		steps := []stepT{}
@@ -322,7 +385,7 @@ RETURNING step_instance_id::text, opened_at;
 
 		for stepRows.Next() {
 			var st stepT
-			if err := stepRows.Scan(&st.id, &st.order, &st.name); err != nil {
+			if err := stepRows.Scan(&st.id, &st.order, &st.name, &st.requiresApproval, &st.requiresAttachment); err != nil {
 				stepRows.Close()
 				return models.OnboardingInstance{}, fmt.Errorf("scan step_template: %w", err)
 			}
@@ -354,21 +417,25 @@ RETURNING step_instance_id::text, opened_at;
 				st.order,
 				"not_started",
 				p.Responsibility,
+				st.requiresApproval,
+				st.requiresAttachment,
 			).Scan(&stepInstanceID, &openedAt); err != nil {
 
 				return models.OnboardingInstance{}, fmt.Errorf("insert step_instance: %w", err)
 			}
 
 			phaseOut.Steps = append(phaseOut.Steps, models.StepInstance{
-				StepInstanceID: stepInstanceID,
-				StepTemplateID: st.id,
-				Name:           st.name,
-				StepOrder:      st.order,
-				Status:         "not_started",
-				Responsibility: p.Responsibility,
-				OwnerUserID:    nil,
-				OpenedAt:       openedAt,
-				ClosedAt:       nil,
+				StepInstanceID:     stepInstanceID,
+				StepTemplateID:     st.id,
+				Name:               st.name,
+				StepOrder:          st.order,
+				Status:             "not_started",
+				RequiresApproval:   st.requiresApproval,
+				RequiresAttachment: st.requiresAttachment,
+				Responsibility:     p.Responsibility,
+				OwnerUserID:        nil,
+				OpenedAt:           openedAt,
+				ClosedAt:           nil,
 			})
 		}
 		if err := stepRows.Err(); err != nil {
@@ -390,12 +457,42 @@ INSERT INTO onboarding_template_assignment_audit (
   template_id,
   instance_id,
   assigned_by_user_id,
-  override_used
+  override_used,
+  action,
+  override_reason,
+  replaced_instance_id
 )
-VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4,'')::uuid, $5);
+VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4,'')::uuid, $5, $6, NULLIF($7,''), $8::uuid);
 `
-	if _, err := tx.Exec(ctx, assignmentAuditQ, p.ClientID, p.TemplateID, inst.InstanceID, p.AssignedByUserID, p.OverrideUsed); err != nil {
+	if _, err := tx.Exec(
+		ctx,
+		assignmentAuditQ,
+		p.ClientID,
+		p.TemplateID,
+		inst.InstanceID,
+		p.AssignedByUserID,
+		p.OverrideUsed,
+		"onboarding_created",
+		p.OverrideReason,
+		nil,
+	); err != nil {
 		return models.OnboardingInstance{}, fmt.Errorf("insert assignment audit: %w", err)
+	}
+	for _, cancelledInstanceID := range cancelledInstanceIDs {
+		if _, err := tx.Exec(
+			ctx,
+			assignmentAuditQ,
+			p.ClientID,
+			p.TemplateID,
+			cancelledInstanceID,
+			p.AssignedByUserID,
+			true,
+			"onboarding_override_cancelled",
+			p.OverrideReason,
+			inst.InstanceID,
+		); err != nil {
+			return models.OnboardingInstance{}, fmt.Errorf("insert override cancellation audit: %w", err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -406,7 +503,7 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4,'')::uuid, $5);
 }
 
 func (s *OnboardingInstanceStore) GetInstance(ctx context.Context, actorUserID string, instanceID string) (models.OnboardingInstance, error) {
-const instanceQ = `
+	const instanceQ = `
 SELECT oi.instance_id::text, oi.client_id::text, oi.template_id::text, oi.status::text, oi.start_date
 FROM onboarding_instance oi
 JOIN client c ON c.client_id = oi.client_id
@@ -498,8 +595,11 @@ SELECT
   si.name,
   si.step_order,
   si.status::text,
+  si.requires_approval,
+  si.requires_attachment,
   si.responsibility,
   si.owner_user_id::text,
+  si.approver_user_id::text,
   si.opened_at,
   si.closed_at
 FROM step_instance si
@@ -520,8 +620,11 @@ ORDER BY si.step_order ASC;
 				&st.Name,
 				&st.StepOrder,
 				&st.Status,
+				&st.RequiresApproval,
+				&st.RequiresAttachment,
 				&st.Responsibility,
 				&st.OwnerUserID,
+				&st.ApproverUserID,
 				&st.OpenedAt,
 				&st.ClosedAt,
 			); err != nil {

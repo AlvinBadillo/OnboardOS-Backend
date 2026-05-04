@@ -21,6 +21,7 @@ type CreateOnboardingInstanceRequest struct {
 	Status         *string `json:"status"`
 	Responsibility *string `json:"responsibility"`
 	AdminOverride  bool    `json:"admin_override"`
+	OverrideReason *string `json:"override_reason"`
 }
 
 type DeleteOnboardingInstanceRequest struct {
@@ -70,6 +71,7 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 		Status:         status,
 		Responsibility: resp,
 		AdminOverride:  req.AdminOverride,
+		OverrideReason: strings.TrimSpace(derefString(req.OverrideReason)),
 	})
 	if err != nil {
 		log.Printf("CreateOnboardingInstance error: %v", err)
@@ -87,6 +89,13 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, out.OnboardingInstance)
+}
+
+func derefString(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
 }
 
 // GetOnboardingInstance godoc

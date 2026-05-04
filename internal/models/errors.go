@@ -8,4 +8,5 @@ var (
 	ErrConflict              = errors.New("conflict")
 	ErrNotFound              = errors.New("not found")
 	ErrValidation            = errors.New("validation")
+	ErrAttachmentRequired    = errors.New("attachment required")
 )

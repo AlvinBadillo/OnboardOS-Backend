@@ -110,6 +110,31 @@ func (m *MockStepInstanceRepository) UpdateStepStatus(ctx context.Context, p dat
 	return args.Get(0).(data_access.UpdateStepStatusStoreResult), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(ctx, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) IsAssignedApprover(ctx context.Context, stepInstanceID string, userID string) (bool, error) {
+	args := m.Called(ctx, stepInstanceID, userID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) AssignStepApprover(ctx context.Context, p data_access.AssignStepApproverParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) SubmitStepForApproval(ctx context.Context, p data_access.SubmitStepForApprovalParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) DecideStepApproval(ctx context.Context, p data_access.DecideStepApprovalParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
 func (m *MockStepInstanceRepository) CanManageStepBlockers(ctx context.Context, userID string) (bool, error) {
 	args := m.Called(ctx, userID)
 	return args.Bool(0), args.Error(1)
