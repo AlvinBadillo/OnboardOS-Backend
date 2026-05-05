@@ -67,7 +67,7 @@ var phoneRe = regexp.MustCompile(`^\+?[0-9][0-9 \-\(\)]{6,}$`)
 // @Tags Clients
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateClientRequest true "Client payload"
 // @Success 201 {object} data_access.CreatedClient
 // @Failure 400 {object} ErrorResponse
@@ -157,7 +157,7 @@ func (h *ClientHTTP) CreateClient(c *gin.Context) {
 // @Description Returns clients with optional search and pagination. Admin and account_manager actors can list all clients; onboarding_manager actors can list unassigned clients and clients assigned to them.
 // @Tags Clients
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param search query string false "Filter by client name"
 // @Param limit query int false "Maximum number of records to return"
 // @Param offset query int false "Number of records to skip"
@@ -216,7 +216,7 @@ func (h *ClientHTTP) ListClients(c *gin.Context) {
 // @Description Returns full client details for a single client, including latest onboarding metadata when available. Admin and account_manager actors can open any client; onboarding_manager actors can open unassigned clients and clients assigned to them.
 // @Tags Clients
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param client_id path string true "Client ID"
 // @Success 200 {object} data_access.ClientDetails
 // @Failure 400 {object} ErrorResponse
@@ -262,7 +262,7 @@ func (h *ClientHTTP) GetClientByID(c *gin.Context) {
 // @Tags Clients
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param client_id path string true "Client ID"
 // @Param request body UpdateClientRequest true "Client patch payload"
 // @Success 200 {object} data_access.ClientDetails

@@ -7,17 +7,19 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - Generate the OpenAPI files with `make swagger`
 - Start the API locally
 - Open `http://localhost:8080/swagger/index.html`
-- Protected routes require the development header `X-User-Id`
+- Protected routes require a JWT session cookie from `POST /auth/login` or an `Authorization: Bearer <token>` header.
 
 ## Base URL
 
 - `http://localhost:8080`
 
-## Authentication (Current Dev Mode)
+## Authentication
 
-- Header: `X-User-Id: <uuid>`
-- Middleware sets `user_id` from this header.
-- Missing header returns `401` on protected routes.
+- `POST /auth/login` authenticates local email/password credentials and sets an HttpOnly session cookie.
+- API clients can also send `Authorization: Bearer <token>` using the JWT returned by login.
+- `GET /auth/me` returns the authenticated user.
+- `POST /auth/logout` clears the session cookie.
+- Local-only dev auth can be enabled with `DEV_AUTH_ENABLED=true`, which allows `X-User-Id` only after the backend verifies the user exists and is active.
 
 ## Roles
 
@@ -42,7 +44,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 ## Error Conventions
 
 - `400` invalid payload / validation failure
-- `401` unauthorized (missing `X-User-Id`)
+- `401` unauthorized (missing, invalid, or expired session token)
 - `403` insufficient permissions
 - `404` referenced resource not found
 - `409` conflict (duplicate/order placement)
@@ -52,6 +54,9 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 - `GET /health`
 - `GET /db-check`
+- `POST /auth/login`
+- `POST /auth/logout`
+- `GET /auth/me`
 - `POST /clients`
 - `GET /clients`
 - `GET /clients/:client_id`
@@ -1371,7 +1376,7 @@ Create onboarding template:
 ```bash
 curl -X POST http://localhost:8080/onboarding-templates \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{
     "name":"Enterprise Onboarding",
     "status":"draft",
@@ -1385,7 +1390,7 @@ List phase templates:
 
 ```bash
 curl -X GET http://localhost:8080/phase-templates \
-  -H "X-User-Id: <uuid>"
+  -H "Authorization: Bearer <token>"
 ```
 
 Reuse phase:
@@ -1393,7 +1398,7 @@ Reuse phase:
 ```bash
 curl -X POST http://localhost:8080/onboarding-templates/<template_id>/phases/reuse \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{"source_phase_template_id":"<phase_id>","phase_order":2}'
 ```
 
@@ -1402,7 +1407,7 @@ Create step:
 ```bash
 curl -X POST http://localhost:8080/phase-templates/<phase_template_id>/steps \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{"name":"Validate docs","requires_approval":true}'
 ```
 
@@ -1410,7 +1415,7 @@ List step templates:
 
 ```bash
 curl -X GET http://localhost:8080/step-templates \
-  -H "X-User-Id: <uuid>"
+  -H "Authorization: Bearer <token>"
 ```
 
 Update phase template:
@@ -1418,7 +1423,7 @@ Update phase template:
 ```bash
 curl -X PATCH http://localhost:8080/phase-templates/<phase_template_id> \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{"name":"Security & Compliance","phase_order":2}'
 ```
 
@@ -1427,7 +1432,7 @@ Reorder phases:
 ```bash
 curl -X POST http://localhost:8080/onboarding-templates/<template_id>/phases/reorder \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{"phase_template_ids":["<phase_id_2>","<phase_id_1>"]}'
 ```
 
@@ -1436,7 +1441,7 @@ Update step template:
 ```bash
 curl -X PATCH http://localhost:8080/step-templates/<step_template_id> \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{"name":"Validate docs","requires_approval":true}'
 ```
 
@@ -1445,6 +1450,6 @@ Reorder steps:
 ```bash
 curl -X POST http://localhost:8080/phase-templates/<phase_template_id>/steps/reorder \
   -H "Content-Type: application/json" \
-  -H "X-User-Id: <uuid>" \
+  -H "Authorization: Bearer <token>" \
   -d '{"step_template_ids":["<step_id_2>","<step_id_1>"]}'
 ```

@@ -60,7 +60,7 @@ type CompletePhaseRequest struct {
 // @Tags Phase Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreatePhaseInstanceRequest true "Phase instance payload"
 // @Success 201 {object} models.PhaseInstance
 // @Failure 400 {object} ErrorResponse
@@ -119,7 +119,7 @@ func (h *PhaseInstanceHTTP) CreatePhaseInstance(c *gin.Context) {
 // @Tags Phase Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param instance_id path string true "Onboarding instance ID"
 // @Param request body CreateClientPhaseRequest true "Client phase payload"
 // @Success 201 {object} models.PhaseInstance
@@ -180,7 +180,7 @@ func (h *PhaseInstanceHTTP) CreateClientPhase(c *gin.Context) {
 // @Tags Phase Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_instance_id path string true "Phase instance ID"
 // @Param request body UpdateClientPhaseRequest true "Client phase update payload"
 // @Success 200 {object} models.PhaseInstance
@@ -243,7 +243,7 @@ func (h *PhaseInstanceHTTP) UpdateClientPhase(c *gin.Context) {
 // @Tags Phase Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_instance_id path string true "Phase instance ID"
 // @Param request body DeleteClientPhaseRequest false "Optional deletion reason"
 // @Success 200 {object} StatusResponse
@@ -299,7 +299,7 @@ func (h *PhaseInstanceHTTP) DeleteClientPhase(c *gin.Context) {
 // @Tags Phase Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_instance_id path string true "Phase instance ID"
 // @Param request body CompletePhaseRequest false "Phase completion payload"
 // @Success 200 {object} services.CompletePhaseResult

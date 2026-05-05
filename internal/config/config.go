@@ -2,27 +2,64 @@ package config
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Config struct {
-	Port        string
-	DatabaseURL string
+	Port             string
+	DatabaseURL      string
+	AppEnv           string
+	AuthSecret       string
+	AuthTokenTTL     time.Duration
+	AuthCookieName   string
+	AuthCookieSecure bool
+	DevAuthEnabled   bool
 }
 
 func Load() Config {
 	cfg := Config{
-		Port:        getenv("PORT", "8080"),
-		DatabaseURL: getenv("DATABASE_URL", ""),
+		Port:             getenv("PORT", "8080"),
+		DatabaseURL:      getenv("DATABASE_URL", ""),
+		AppEnv:           getenv("APP_ENV", "development"),
+		AuthSecret:       getenv("AUTH_SECRET", ""),
+		AuthCookieName:   getenv("AUTH_COOKIE_NAME", "onboardos_session"),
+		AuthCookieSecure: false,
+		DevAuthEnabled:   parseBoolEnv("DEV_AUTH_ENABLED", false),
 	}
 
 	if cfg.DatabaseURL == "" {
 		log.Fatal("DATABASE_URL is required")
+	}
+	if raw := getenv("AUTH_TOKEN_TTL", "12h"); raw != "" {
+		ttl, err := time.ParseDuration(raw)
+		if err != nil || ttl <= 0 {
+			log.Fatal("AUTH_TOKEN_TTL must be a positive Go duration such as 12h")
+		}
+		cfg.AuthTokenTTL = ttl
+	}
+	if _, ok := os.LookupEnv("AUTH_COOKIE_SECURE"); ok {
+		cfg.AuthCookieSecure = parseBoolEnv("AUTH_COOKIE_SECURE", false)
+	} else {
+		cfg.AuthCookieSecure = cfg.AppEnv == "production"
+	}
+	if cfg.AppEnv == "production" && cfg.AuthSecret == "" {
+		log.Fatal("AUTH_SECRET is required when APP_ENV=production")
+	}
+	if cfg.AuthSecret == "" {
+		secret, err := randomDevSecret()
+		if err != nil {
+			log.Fatalf("generate development auth secret: %v", err)
+		}
+		cfg.AuthSecret = secret
+		log.Println("AUTH_SECRET is not set; generated an ephemeral development secret")
 	}
 
 	return cfg
@@ -33,6 +70,26 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func parseBoolEnv(key string, fallback bool) bool {
+	raw, ok := os.LookupEnv(key)
+	if !ok || raw == "" {
+		return fallback
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		log.Fatalf("%s must be a boolean value", key)
+	}
+	return value
+}
+
+func randomDevSecret() (string, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
 
 func NewDBPool(ctx context.Context) (*pgxpool.Pool, error) {

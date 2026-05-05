@@ -5,7 +5,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 ## Integrated Functionality
 
 - Platform endpoints: `GET /health`, `GET /db-check`
-- Dev-only request auth via `X-User-Id`
+- Local email/password auth with bcrypt password hashes and JWT session cookies
 - Role model with `admin`, `account_manager`, `onboarding_manager`, `viewer`
 - User directory and user creation with role assignment
 - Client creation, duplicate detection, list/search, update, and detailed lookup
@@ -27,7 +27,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 
 ## Important Business Rules
 
-- Protected routes require `X-User-Id`; there is no real auth provider yet.
+- Protected routes require a verified JWT session cookie or `Authorization: Bearer <token>`. Local-only `X-User-Id` auth is available only when `DEV_AUTH_ENABLED=true`.
 - `admin`, `account_manager`, and `onboarding_manager` can manage clients and onboarding runtime data.
 - Users whose only management role is `onboarding_manager` are scoped to unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor for client and onboarding-instance list/detail reads.
 - `admin`, `account_manager`, and `onboarding_manager` can list users; only `admin` can assign management roles when creating users.
@@ -48,7 +48,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 
 1. Check API liveness.
 2. Check database connectivity from the API.
-3. Authenticate requests in dev mode by sending `X-User-Id`.
+3. Authenticate with `POST /auth/login`, restore identity with `GET /auth/me`, and clear the browser session with `POST /auth/logout`.
 
 ### Users
 

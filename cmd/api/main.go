@@ -7,6 +7,7 @@ import (
 	"time"
 
 	_ "onboarding-backend/docs"
+	appauth "onboarding-backend/internal/auth"
 	"onboarding-backend/internal/config"
 	"onboarding-backend/internal/data_access"
 	"onboarding-backend/internal/handlers"
@@ -21,12 +22,12 @@ import (
 // @title Onboarding Backend API
 // @version 1.0
 // @description Gin API for clients, onboarding templates, onboarding instances, phases, steps, and blockers.
-// @description Protected routes use the development-only X-User-Id header. The middleware copies that header into Gin context as user_id.
+// @description Protected routes require a verified JWT session cookie or Authorization Bearer token. X-User-Id is accepted only when DEV_AUTH_ENABLED=true.
 // @BasePath /
-// @securityDefinitions.apikey DevUserIDAuth
+// @securityDefinitions.apikey BearerAuth
 // @in header
-// @name X-User-Id
-// @description Development-only auth header. Supply an existing app user UUID. Missing headers return 401 on protected routes.
+// @name Authorization
+// @description Bearer JWT returned by /auth/login. Browser clients can use the HttpOnly session cookie set by /auth/login instead.
 // @tag.name Health
 // @tag.description Service liveness and database connectivity checks.
 // @tag.name Users
@@ -86,17 +87,28 @@ func main() {
 
 	// Wire stores/services (even if you haven't hooked handlers/routes yet)
 	userStore := data_access.NewUserStore(dbPool)
+	tokenManager, err := appauth.NewTokenManager(cfg.AuthSecret, "onboarding-backend", cfg.AuthTokenTTL)
+	if err != nil {
+		log.Fatalf("configure auth tokens: %v", err)
+	}
 	clientStore := data_access.NewClientStore(dbPool)
 	onboardingTemplateStore := data_access.NewOnboardingTemplateStore(dbPool)
 	phaseTemplateStore := data_access.NewPhaseTemplateStore(dbPool)
 	stepTemplateStore := data_access.NewStepTemplateStore(dbPool)
 	clientSvc := services.NewClientService(userStore, clientStore)
 	userSvc := services.NewUserService(userStore)
+	authSvc := services.NewAuthService(userStore, tokenManager)
 	onboardingTemplateSvc := services.NewOnboardingTemplateService(onboardingTemplateStore, onboardingTemplateStore)
 	phaseTemplateSvc := services.NewPhaseTemplateService(phaseTemplateStore, phaseTemplateStore)
 	stepTemplateSvc := services.NewStepTemplateService(stepTemplateStore, stepTemplateStore)
 	clientHTTP := &handlers.ClientHTTP{Svc: clientSvc}
 	userHTTP := &handlers.UserHTTP{Svc: userSvc}
+	authHTTP := &handlers.AuthHTTP{
+		Svc:          authSvc,
+		CookieName:   cfg.AuthCookieName,
+		CookieSecure: cfg.AuthCookieSecure,
+		TokenTTL:     cfg.AuthTokenTTL,
+	}
 	onboardingTemplateHTTP := &handlers.OnboardingTemplateHTTP{Svc: onboardingTemplateSvc}
 	instanceStore := data_access.NewOnboardingInstanceStore(dbPool)
 	instanceSvc := services.NewOnboardingInstanceService(instanceStore)
@@ -119,67 +131,63 @@ func main() {
 	// Gin
 	r := gin.Default()
 
-	// TEMP DEV AUTH (until real auth exists)
-	r.Use(func(c *gin.Context) {
-		userID := c.GetHeader("X-User-Id")
-		if userID != "" {
-			c.Set("user_id", userID)
-		}
-		c.Next()
-	})
 	r.GET("/health", healthHTTP.Health)
 	r.GET("/db-check", healthHTTP.DBCheck)
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
-	r.POST("/clients", clientHTTP.CreateClient)
-	r.GET("/clients", clientHTTP.ListClients)
-	r.GET("/clients/:client_id", clientHTTP.GetClientByID)
-	r.PATCH("/clients/:client_id", clientHTTP.UpdateClient)
-	r.POST("/users", userHTTP.CreateUser)
-	r.GET("/users", userHTTP.ListUsers)
-	r.GET("/users/:user_id", userHTTP.GetUserByID)
-	r.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
-	r.POST("/onboarding-instances", instanceHTTP.CreateOnboardingInstance)
-	r.GET("/onboarding-instances", instanceHTTP.ListOnboardingInstances)
-	r.GET("/onboarding-instances/:instance_id", instanceHTTP.GetOnboardingInstance)
-	r.DELETE("/onboarding-instances/:instance_id", instanceHTTP.DeleteOnboardingInstance)
-	r.POST("/phase-instances", phaseInstanceHTTP.CreatePhaseInstance)
-	r.POST("/onboarding-instances/:instance_id/phases", phaseInstanceHTTP.CreateClientPhase)
-	r.PATCH("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.UpdateClientPhase)
-	r.DELETE("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.DeleteClientPhase)
-	r.PATCH("/phase-instances/:phase_instance_id/complete", phaseInstanceHTTP.CompletePhase)
-	r.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
-	r.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
-	r.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
-	r.PATCH("/step-instances/:step_instance_id/approver", stepInstanceHTTP.AssignStepApprover)
-	r.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
-	r.POST("/step-instances/:step_instance_id/submit", stepInstanceHTTP.SubmitStepForApproval)
-	r.POST("/step-instances/:step_instance_id/approve", stepInstanceHTTP.ApproveSubmittedStep)
-	r.POST("/step-instances/:step_instance_id/reject", stepInstanceHTTP.RejectSubmittedStep)
-	r.POST("/step-instances/:step_instance_id/blockers", stepBlockerHTTP.CreateStepBlocker)
-	r.POST("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.UploadStepAttachment)
-	r.GET("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.ListStepAttachments)
-	r.GET("/step-attachments/:attachment_id", stepAttachmentHTTP.GetStepAttachment)
-	r.PATCH("/step-blockers/:blocker_id/status", stepBlockerHTTP.UpdateStepBlockerStatus)
-	r.POST("/step-blockers/:blocker_id/close", stepBlockerHTTP.CloseStepBlocker)
+	r.POST("/auth/login", authHTTP.Login)
+	r.POST("/auth/logout", authHTTP.Logout)
 
-	r.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
-	r.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
-	r.PATCH("/onboarding-templates/:template_id", onboardingTemplateHTTP.UpdateOnboardingTemplate)
-	r.PATCH("/onboarding-templates/:template_id/publish", onboardingTemplateHTTP.PublishOnboardingTemplate)
-	r.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)
-	r.GET("/phase-templates/:phase_template_id", phaseTemplateHTTP.GetPhaseTemplateByID)
-	r.PATCH("/phase-templates/:phase_template_id", phaseTemplateHTTP.UpdatePhaseTemplate)
-	r.DELETE("/phase-templates/:phase_template_id", phaseTemplateHTTP.DeletePhaseTemplate)
-	r.POST("/onboarding-templates/:template_id/phases", phaseTemplateHTTP.AddPhaseToOnboardingTemplate)
-	r.POST("/onboarding-templates/:template_id/phases/reuse", phaseTemplateHTTP.ReusePhaseToOnboardingTemplate)
-	r.POST("/onboarding-templates/:template_id/phases/reorder", phaseTemplateHTTP.ReorderPhasesInTemplate)
-	r.GET("/step-templates", stepTemplateHTTP.ListStepTemplates)
-	r.GET("/step-templates/:step_template_id", stepTemplateHTTP.GetStepTemplateByID)
-	r.PATCH("/step-templates/:step_template_id", stepTemplateHTTP.UpdateStepTemplate)
-	r.DELETE("/step-templates/:step_template_id", stepTemplateHTTP.DeleteStepTemplate)
-	r.POST("/phase-templates/:phase_template_id/steps", stepTemplateHTTP.AddStepToPhaseTemplate)
-	r.POST("/phase-templates/:phase_template_id/steps/reuse", stepTemplateHTTP.ReuseStepToPhaseTemplate)
-	r.POST("/phase-templates/:phase_template_id/steps/reorder", stepTemplateHTTP.ReorderStepsInPhase)
+	authMiddleware := appauth.Middleware{
+		Tokens:         tokenManager,
+		Users:          userStore,
+		CookieName:     cfg.AuthCookieName,
+		DevAuthEnabled: cfg.DevAuthEnabled,
+	}
+	protected := r.Group("/")
+	protected.Use(authMiddleware.Require())
+	protected.GET("/auth/me", authHTTP.Me)
+	protected.POST("/clients", clientHTTP.CreateClient)
+	protected.GET("/clients", clientHTTP.ListClients)
+	protected.GET("/clients/:client_id", clientHTTP.GetClientByID)
+	protected.PATCH("/clients/:client_id", clientHTTP.UpdateClient)
+	protected.POST("/users", userHTTP.CreateUser)
+	protected.GET("/users", userHTTP.ListUsers)
+	protected.POST("/onboarding-templates", onboardingTemplateHTTP.CreateOnboardingTemplate)
+	protected.POST("/onboarding-instances", instanceHTTP.CreateOnboardingInstance)
+	protected.GET("/onboarding-instances", instanceHTTP.ListOnboardingInstances)
+	protected.GET("/onboarding-instances/:instance_id", instanceHTTP.GetOnboardingInstance)
+	protected.DELETE("/onboarding-instances/:instance_id", instanceHTTP.DeleteOnboardingInstance)
+	protected.POST("/phase-instances", phaseInstanceHTTP.CreatePhaseInstance)
+	protected.POST("/onboarding-instances/:instance_id/phases", phaseInstanceHTTP.CreateClientPhase)
+	protected.PATCH("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.UpdateClientPhase)
+	protected.DELETE("/phase-instances/:phase_instance_id/client", phaseInstanceHTTP.DeleteClientPhase)
+	protected.PATCH("/phase-instances/:phase_instance_id/complete", phaseInstanceHTTP.CompletePhase)
+	protected.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
+	protected.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
+	protected.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
+	protected.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
+	protected.POST("/step-instances/:step_instance_id/blockers", stepBlockerHTTP.CreateStepBlocker)
+	protected.PATCH("/step-blockers/:blocker_id/status", stepBlockerHTTP.UpdateStepBlockerStatus)
+	protected.POST("/step-blockers/:blocker_id/close", stepBlockerHTTP.CloseStepBlocker)
+
+	protected.GET("/onboarding-templates", onboardingTemplateHTTP.ListOnboardingTemplates)
+	protected.GET("/onboarding-templates/:template_id", onboardingTemplateHTTP.GetOnboardingTemplateByID)
+	protected.PATCH("/onboarding-templates/:template_id", onboardingTemplateHTTP.UpdateOnboardingTemplate)
+	protected.PATCH("/onboarding-templates/:template_id/publish", onboardingTemplateHTTP.PublishOnboardingTemplate)
+	protected.GET("/phase-templates", phaseTemplateHTTP.ListPhaseTemplates)
+	protected.GET("/phase-templates/:phase_template_id", phaseTemplateHTTP.GetPhaseTemplateByID)
+	protected.PATCH("/phase-templates/:phase_template_id", phaseTemplateHTTP.UpdatePhaseTemplate)
+	protected.DELETE("/phase-templates/:phase_template_id", phaseTemplateHTTP.DeletePhaseTemplate)
+	protected.POST("/onboarding-templates/:template_id/phases", phaseTemplateHTTP.AddPhaseToOnboardingTemplate)
+	protected.POST("/onboarding-templates/:template_id/phases/reuse", phaseTemplateHTTP.ReusePhaseToOnboardingTemplate)
+	protected.POST("/onboarding-templates/:template_id/phases/reorder", phaseTemplateHTTP.ReorderPhasesInTemplate)
+	protected.GET("/step-templates", stepTemplateHTTP.ListStepTemplates)
+	protected.GET("/step-templates/:step_template_id", stepTemplateHTTP.GetStepTemplateByID)
+	protected.PATCH("/step-templates/:step_template_id", stepTemplateHTTP.UpdateStepTemplate)
+	protected.DELETE("/step-templates/:step_template_id", stepTemplateHTTP.DeleteStepTemplate)
+	protected.POST("/phase-templates/:phase_template_id/steps", stepTemplateHTTP.AddStepToPhaseTemplate)
+	protected.POST("/phase-templates/:phase_template_id/steps/reuse", stepTemplateHTTP.ReuseStepToPhaseTemplate)
+	protected.POST("/phase-templates/:phase_template_id/steps/reorder", stepTemplateHTTP.ReorderStepsInPhase)
 	log.Printf("listening on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)

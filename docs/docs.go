@@ -15,11 +15,106 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/auth/login": {
+            "post": {
+                "description": "Authenticates a local user with email and password and sets an HttpOnly session cookie.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Log in",
+                "parameters": [
+                    {
+                        "description": "Login payload",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/services.LoginResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "description": "Clears the session cookie. JWTs remain stateless until expiration.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Log out",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "description": "Returns the authenticated user from the verified session token.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Current user",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.User"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/clients": {
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns clients with optional search and pagination. Admin and account_manager actors can list all clients; onboarding_manager actors can list unassigned clients and clients assigned to them.",
@@ -89,7 +184,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates a client. Potential duplicate matches return a 409 response unless confirm_duplicate is true.",
@@ -158,7 +253,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns full client details for a single client, including latest onboarding metadata when available. Admin and account_manager actors can open any client; onboarding_manager actors can open unassigned clients and clients assigned to them.",
@@ -220,7 +315,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates editable client fields including contact information and status. Uses the same client visibility scoping as GET /clients/{client_id}.",
@@ -348,7 +443,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns onboarding instances with computed progress and pagination. Admin and account_manager actors can list all instances; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can list only their own client's instances.",
@@ -412,7 +507,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates a live onboarding instance from a published onboarding template for an existing client.",
@@ -481,7 +576,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns an onboarding instance with nested phases, steps, blockers, and progress. Admin and account_manager actors can read any instance; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can read only their own client's instances.",
@@ -543,7 +638,7 @@ const docTemplate = `{
             "delete": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes. Allowed management actors: admin, account_manager, onboarding_manager.",
@@ -618,7 +713,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Adds a client-specific phase to an onboarding instance.",
@@ -694,7 +789,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns onboarding templates with optional search and pagination.",
@@ -764,7 +859,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates an onboarding template with nested phases and tasks.",
@@ -833,7 +928,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns a single onboarding template with its phases and tasks.",
@@ -895,7 +990,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates editable template metadata. Published templates are cloned into a new draft version before mutation.",
@@ -977,7 +1072,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates a new phase template under an onboarding template.",
@@ -1059,7 +1154,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Reorders all phase templates inside an onboarding template.",
@@ -1141,7 +1236,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Reuses an existing phase template inside another onboarding template.",
@@ -1223,7 +1318,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Publishes an onboarding template so it can be used to create onboarding instances.",
@@ -1287,7 +1382,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Adds a template-backed phase instance to an onboarding instance.",
@@ -1362,7 +1457,7 @@ const docTemplate = `{
             "delete": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Deletes a client-specific phase instance when business rules allow it.",
@@ -1441,7 +1536,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates a client-specific phase instance.",
@@ -1523,7 +1618,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Marks a phase instance as completed and reports whether downstream phase activation or onboarding completion occurred.",
@@ -1604,7 +1699,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Adds a client-specific step to a phase instance.",
@@ -1680,7 +1775,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns the phase template catalog across onboarding templates.",
@@ -1726,7 +1821,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns a single phase template catalog entry.",
@@ -1788,7 +1883,7 @@ const docTemplate = `{
             "delete": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Deletes a phase template by ID.",
@@ -1850,7 +1945,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates the name or order of a phase template.",
@@ -1926,7 +2021,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates a new step template under a phase template.",
@@ -2008,7 +2103,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Reorders all step templates inside a phase template.",
@@ -2090,7 +2185,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Reuses an existing step template inside another phase template.",
@@ -2172,7 +2267,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Resolves a step blocker with required resolution notes.",
@@ -2248,7 +2343,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates the status of an existing step blocker.",
@@ -2324,7 +2419,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Adds a template-backed step instance to a phase instance.",
@@ -2399,7 +2494,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates a blocker for a step instance.",
@@ -2475,7 +2570,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Assigns or reassigns the owner of a step instance.",
@@ -2551,7 +2646,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates the status of a step instance and reports automatic phase transitions.",
@@ -2633,7 +2728,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns the step template catalog across phase templates.",
@@ -2679,7 +2774,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns a single step template catalog entry.",
@@ -2741,7 +2836,7 @@ const docTemplate = `{
             "delete": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Deletes a step template by ID.",
@@ -2803,7 +2898,7 @@ const docTemplate = `{
             "patch": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Updates the editable fields of a step template.",
@@ -2879,7 +2974,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Returns application users for assignment and admin workflows.",
@@ -2949,7 +3044,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "DevUserIDAuth": []
+                        "BearerAuth": []
                     }
                 ],
                 "description": "Creates an application user and optionally assigns client membership and roles.",
@@ -3016,6 +3111,32 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "auth.User": {
+            "type": "object",
+            "properties": {
+                "client_id": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
         "data_access.ClientDetails": {
             "type": "object",
             "properties": {
@@ -3519,6 +3640,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "password": {
+                    "type": "string"
+                },
                 "roles": {
                     "type": "array",
                     "items": {
@@ -3571,6 +3695,21 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "ok"
+                }
+            }
+        },
+        "handlers.LoginRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
                 }
             }
         },
@@ -4080,6 +4219,20 @@ const docTemplate = `{
                 }
             }
         },
+        "services.LoginResult": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/auth.User"
+                }
+            }
+        },
         "services.OnboardingInstanceListItem": {
             "type": "object",
             "properties": {
@@ -4148,10 +4301,10 @@ const docTemplate = `{
         }
     },
     "securityDefinitions": {
-        "DevUserIDAuth": {
-            "description": "Development-only auth header. Supply an existing app user UUID. Missing headers return 401 on protected routes.",
+        "BearerAuth": {
+            "description": "Bearer JWT returned by /auth/login. Browser clients can use the HttpOnly session cookie set by /auth/login instead.",
             "type": "apiKey",
-            "name": "X-User-Id",
+            "name": "Authorization",
             "in": "header"
         }
     }
@@ -4164,7 +4317,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Onboarding Backend API",
-	Description:      "Gin API for clients, onboarding templates, onboarding instances, phases, steps, and blockers.\nProtected routes use the development-only X-User-Id header. The middleware copies that header into Gin context as user_id.",
+	Description:      "Gin API for clients, onboarding templates, onboarding instances, phases, steps, and blockers.\nProtected routes require a verified JWT session cookie or Authorization Bearer token. X-User-Id is accepted only when DEV_AUTH_ENABLED=true.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

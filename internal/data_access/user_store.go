@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"onboarding-backend/internal/auth"
 	"onboarding-backend/internal/models"
 
 	"github.com/jackc/pgx/v5"
@@ -48,11 +49,12 @@ type UserListItem struct {
 }
 
 type CreateUserParams struct {
-	Name     string
-	Email    string
-	IsActive bool
-	ClientID *string
-	Roles    []string
+	Name         string
+	Email        string
+	PasswordHash *string
+	IsActive     bool
+	ClientID     *string
+	Roles        []string
 }
 
 func (s *UserStore) CanListUsers(ctx context.Context, userID string) (bool, error) {
@@ -162,12 +164,12 @@ func (s *UserStore) CreateUser(ctx context.Context, p CreateUserParams) (UserLis
 	defer tx.Rollback(ctx)
 
 	const insertUserQ = `
-INSERT INTO app_user (name, email, is_active, client_id)
-VALUES ($1, $2, $3, $4::uuid)
+INSERT INTO app_user (name, email, password_hash, is_active, client_id)
+VALUES ($1, $2, $3, $4, $5::uuid)
 RETURNING user_id::text, name, email, is_active, client_id::text;
 `
 	var out UserListItem
-	if err := tx.QueryRow(ctx, insertUserQ, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.IsActive, p.ClientID).Scan(
+	if err := tx.QueryRow(ctx, insertUserQ, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.PasswordHash, p.IsActive, p.ClientID).Scan(
 		&out.UserID,
 		&out.Name,
 		&out.Email,
@@ -204,6 +206,72 @@ RETURNING role_id::text;
 
 	if err := tx.Commit(ctx); err != nil {
 		return UserListItem{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
+}
+
+func (s *UserStore) FindAuthenticatedUserByID(ctx context.Context, userID string) (auth.User, error) {
+	const q = `
+SELECT
+  u.user_id::text,
+  u.name,
+  u.email,
+  u.is_active,
+  u.client_id::text,
+  COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+FROM app_user u
+LEFT JOIN user_role ur ON ur.user_id = u.user_id
+LEFT JOIN role r ON r.role_id = ur.role_id
+WHERE u.user_id = $1::uuid
+GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
+`
+	var out auth.User
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID)).Scan(
+		&out.UserID,
+		&out.Name,
+		&out.Email,
+		&out.IsActive,
+		&out.ClientID,
+		&out.Roles,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.User{}, auth.ErrUserNotFound
+		}
+		return auth.User{}, fmt.Errorf("find authenticated user by id: %w", err)
+	}
+	return out, nil
+}
+
+func (s *UserStore) FindUserByEmailForAuth(ctx context.Context, email string) (auth.UserWithPassword, error) {
+	const q = `
+SELECT
+  u.user_id::text,
+  u.name,
+  u.email,
+  u.password_hash,
+  u.is_active,
+  u.client_id::text,
+  COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+FROM app_user u
+LEFT JOIN user_role ur ON ur.user_id = u.user_id
+LEFT JOIN role r ON r.role_id = ur.role_id
+WHERE lower(u.email) = lower($1)
+GROUP BY u.user_id, u.name, u.email, u.password_hash, u.is_active, u.client_id;
+`
+	var out auth.UserWithPassword
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(email)).Scan(
+		&out.UserID,
+		&out.Name,
+		&out.Email,
+		&out.PasswordHash,
+		&out.IsActive,
+		&out.ClientID,
+		&out.Roles,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.UserWithPassword{}, models.ErrUnauthorized
+		}
+		return auth.UserWithPassword{}, fmt.Errorf("find user by email for auth: %w", err)
 	}
 	return out, nil
 }

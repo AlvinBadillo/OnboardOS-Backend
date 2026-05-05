@@ -42,6 +42,7 @@ type GetUserByIDResult struct {
 type CreateUserInput struct {
 	Name     string
 	Email    string
+	Password *string
 	IsActive *bool
 	ClientID *string
 	Roles    []string
@@ -113,6 +114,19 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 		return CreateUserResult{}, models.ErrValidation
 	}
 
+	var passwordHash *string
+	if in.Password != nil {
+		password := strings.TrimSpace(*in.Password)
+		if len(password) < 8 {
+			return CreateUserResult{}, models.ErrValidation
+		}
+		hash, err := HashPassword(password)
+		if err != nil {
+			return CreateUserResult{}, err
+		}
+		passwordHash = &hash
+	}
+
 	isActive := true
 	if in.IsActive != nil {
 		isActive = *in.IsActive
@@ -150,11 +164,12 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 	}
 
 	created, err := s.Users.CreateUser(ctx, data_access.CreateUserParams{
-		Name:     name,
-		Email:    email,
-		IsActive: isActive,
-		ClientID: clientID,
-		Roles:    roles,
+		Name:         name,
+		Email:        email,
+		PasswordHash: passwordHash,
+		IsActive:     isActive,
+		ClientID:     clientID,
+		Roles:        roles,
 	})
 	if err != nil {
 		return CreateUserResult{}, err

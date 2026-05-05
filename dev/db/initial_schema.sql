@@ -7,9 +7,12 @@ CREATE TABLE IF NOT EXISTS app_user (
     user_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
     email text NOT NULL UNIQUE,
+    password_hash text NULL,
     is_active boolean NOT NULL DEFAULT true,
     client_id uuid NULL
 );
+
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS password_hash text NULL;
 
 CREATE TABLE IF NOT EXISTS client (
     client_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
