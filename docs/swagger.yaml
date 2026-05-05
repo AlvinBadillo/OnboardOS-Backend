@@ -1,5 +1,22 @@
 basePath: /
 definitions:
+  auth.User:
+    properties:
+      client_id:
+        type: string
+      email:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      roles:
+        items:
+          type: string
+        type: array
+      user_id:
+        type: string
+    type: object
   data_access.ClientDetails:
     properties:
       billing_address:
@@ -330,6 +347,8 @@ definitions:
         type: boolean
       name:
         type: string
+      password:
+        type: string
       roles:
         items:
           type: string
@@ -368,6 +387,16 @@ definitions:
       status:
         example: ok
         type: string
+    type: object
+  handlers.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
     type: object
   handlers.ReorderPhasesInTemplateRequest:
     properties:
@@ -699,6 +728,15 @@ definitions:
       progress:
         $ref: '#/definitions/services.OnboardingInstanceProgress'
     type: object
+  services.LoginResult:
+    properties:
+      expires_at:
+        type: string
+      token:
+        type: string
+      user:
+        $ref: '#/definitions/auth.User'
+    type: object
   services.OnboardingInstanceListItem:
     properties:
       client_id:
@@ -746,10 +784,73 @@ info:
   contact: {}
   description: |-
     Gin API for clients, onboarding templates, onboarding instances, phases, steps, and blockers.
-    Protected routes use the development-only X-User-Id header. The middleware copies that header into Gin context as user_id.
+    Protected routes require a verified JWT session cookie or Authorization Bearer token. X-User-Id is accepted only when DEV_AUTH_ENABLED=true.
   title: Onboarding Backend API
   version: "1.0"
 paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticates a local user with email and password and sets an
+        HttpOnly session cookie.
+      parameters:
+      - description: Login payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/services.LoginResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Log in
+      tags:
+      - Auth
+  /auth/logout:
+    post:
+      description: Clears the session cookie. JWTs remain stateless until expiration.
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      summary: Log out
+      tags:
+      - Auth
+  /auth/me:
+    get:
+      description: Returns the authenticated user from the verified session token.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.User'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Current user
+      tags:
+      - Auth
   /clients:
     get:
       description: Returns clients with optional search and pagination. Admin and
@@ -794,7 +895,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: List clients
       tags:
       - Clients
@@ -838,7 +939,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create client
       tags:
       - Clients
@@ -882,7 +983,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Get client by ID
       tags:
       - Clients
@@ -935,7 +1036,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update client
       tags:
       - Clients
@@ -1011,7 +1112,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: List onboarding instances
       tags:
       - Onboarding Instances
@@ -1055,7 +1156,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create onboarding instance
       tags:
       - Onboarding Instances
@@ -1105,7 +1206,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Delete onboarding instance
       tags:
       - Onboarding Instances
@@ -1148,7 +1249,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Get onboarding instance by ID
       tags:
       - Onboarding Instances
@@ -1197,7 +1298,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create client-specific phase
       tags:
       - Phase Instances
@@ -1243,7 +1344,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: List onboarding templates
       tags:
       - Onboarding Templates
@@ -1286,7 +1387,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create onboarding template
       tags:
       - Onboarding Templates
@@ -1327,7 +1428,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Get onboarding template by ID
       tags:
       - Onboarding Templates
@@ -1380,7 +1481,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update onboarding template metadata
       tags:
       - Onboarding Templates
@@ -1433,7 +1534,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Add phase template to onboarding template
       tags:
       - Phase Templates
@@ -1486,7 +1587,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Reorder phase templates
       tags:
       - Phase Templates
@@ -1539,7 +1640,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Reuse phase template
       tags:
       - Phase Templates
@@ -1581,7 +1682,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Publish onboarding template
       tags:
       - Onboarding Templates
@@ -1629,7 +1730,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create phase instance
       tags:
       - Phase Instances
@@ -1682,7 +1783,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Delete client-specific phase
       tags:
       - Phase Instances
@@ -1734,7 +1835,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update client-specific phase
       tags:
       - Phase Instances
@@ -1787,7 +1888,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Complete phase
       tags:
       - Phase Instances
@@ -1836,7 +1937,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create client-specific step
       tags:
       - Step Instances
@@ -1865,7 +1966,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: List phase templates
       tags:
       - Phase Templates
@@ -1906,7 +2007,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Delete phase template
       tags:
       - Phase Templates
@@ -1946,7 +2047,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Get phase template by ID
       tags:
       - Phase Templates
@@ -1994,7 +2095,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update phase template
       tags:
       - Phase Templates
@@ -2047,7 +2148,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Add step template to phase template
       tags:
       - Step Templates
@@ -2100,7 +2201,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Reorder step templates
       tags:
       - Step Templates
@@ -2153,7 +2254,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Reuse step template
       tags:
       - Step Templates
@@ -2202,7 +2303,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Close step blocker
       tags:
       - Step Blockers
@@ -2251,7 +2352,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update step blocker status
       tags:
       - Step Blockers
@@ -2299,7 +2400,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create step instance
       tags:
       - Step Instances
@@ -2348,7 +2449,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create step blocker
       tags:
       - Step Blockers
@@ -2397,7 +2498,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Assign step owner
       tags:
       - Step Instances
@@ -2451,7 +2552,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update step status
       tags:
       - Step Instances
@@ -2480,7 +2581,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: List step templates
       tags:
       - Step Templates
@@ -2521,7 +2622,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Delete step template
       tags:
       - Step Templates
@@ -2561,7 +2662,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Get step template by ID
       tags:
       - Step Templates
@@ -2609,7 +2710,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Update step template
       tags:
       - Step Templates
@@ -2655,7 +2756,7 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: List users
       tags:
       - Users
@@ -2699,15 +2800,15 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
-      - DevUserIDAuth: []
+      - BearerAuth: []
       summary: Create user
       tags:
       - Users
 securityDefinitions:
-  DevUserIDAuth:
-    description: Development-only auth header. Supply an existing app user UUID. Missing
-      headers return 401 on protected routes.
+  BearerAuth:
+    description: Bearer JWT returned by /auth/login. Browser clients can use the HttpOnly
+      session cookie set by /auth/login instead.
     in: header
-    name: X-User-Id
+    name: Authorization
     type: apiKey
 swagger: "2.0"

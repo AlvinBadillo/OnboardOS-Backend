@@ -24,6 +24,7 @@ type UserHTTP struct {
 type CreateUserRequest struct {
 	Name     string   `json:"name" binding:"required"`
 	Email    string   `json:"email" binding:"required"`
+	Password *string  `json:"password"`
 	IsActive *bool    `json:"is_active"`
 	ClientID *string  `json:"client_id"`
 	Roles    []string `json:"roles"`
@@ -36,7 +37,7 @@ var userEmailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 // @Description Returns application users for assignment and admin workflows.
 // @Tags Users
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param search query string false "Filter by user name or email"
 // @Param limit query int false "Maximum number of records to return"
 // @Param offset query int false "Number of records to skip"
@@ -95,7 +96,7 @@ func (h *UserHTTP) ListUsers(c *gin.Context) {
 // @Tags Users
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateUserRequest true "User payload"
 // @Success 201 {object} data_access.UserListItem
 // @Failure 400 {object} ErrorResponse
@@ -125,6 +126,7 @@ func (h *UserHTTP) CreateUser(c *gin.Context) {
 	out, err := h.Svc.CreateUser(c.Request.Context(), actorUserID, services.CreateUserInput{
 		Name:     req.Name,
 		Email:    req.Email,
+		Password: req.Password,
 		IsActive: req.IsActive,
 		ClientID: req.ClientID,
 		Roles:    req.Roles,

@@ -55,7 +55,7 @@ type UpdateStepStatusRequest struct {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateStepInstanceRequest true "Step instance payload"
 // @Success 201 {object} models.StepInstance
 // @Failure 400 {object} ErrorResponse
@@ -127,7 +127,7 @@ func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_instance_id path string true "Step instance ID"
 // @Param request body AssignStepOwnerRequest true "Owner assignment payload"
 // @Success 200 {object} models.StepInstance
@@ -192,7 +192,7 @@ func (h *StepInstanceHTTP) AssignStepOwner(c *gin.Context) {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_instance_id path string true "Phase instance ID"
 // @Param request body CreateClientStepRequest true "Client step payload"
 // @Success 201 {object} models.StepInstance
@@ -269,7 +269,7 @@ func (h *StepInstanceHTTP) CreateClientStep(c *gin.Context) {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_instance_id path string true "Step instance ID"
 // @Param request body UpdateStepStatusRequest true "Step status payload"
 // @Success 200 {object} services.UpdateStepStatusResult

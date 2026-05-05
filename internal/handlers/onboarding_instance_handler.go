@@ -33,7 +33,7 @@ type DeleteOnboardingInstanceRequest struct {
 // @Tags Onboarding Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateOnboardingInstanceRequest true "Onboarding instance payload"
 // @Success 201 {object} models.OnboardingInstance
 // @Failure 400 {object} ErrorResponse
@@ -94,7 +94,7 @@ func (h *OnboardingInstanceHTTP) CreateOnboardingInstance(c *gin.Context) {
 // @Description Returns an onboarding instance with nested phases, steps, blockers, and progress. Admin and account_manager actors can read any instance; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can read only their own client's instances.
 // @Tags Onboarding Instances
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param instance_id path string true "Onboarding instance ID"
 // @Success 200 {object} services.GetOnboardingInstanceResult
 // @Failure 400 {object} ErrorResponse
@@ -141,7 +141,7 @@ func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 // @Tags Onboarding Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param instance_id path string true "Onboarding instance ID"
 // @Param request body DeleteOnboardingInstanceRequest false "Optional deletion reason placeholder"
 // @Success 200 {object} StatusResponse
@@ -190,7 +190,7 @@ func (h *OnboardingInstanceHTTP) DeleteOnboardingInstance(c *gin.Context) {
 // @Description Returns onboarding instances with computed progress and pagination. Admin and account_manager actors can list all instances; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can list only their own client's instances.
 // @Tags Onboarding Instances
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param limit query int false "Maximum number of records to return"
 // @Param offset query int false "Number of records to skip"
 // @Success 200 {array} services.OnboardingInstanceListItem
