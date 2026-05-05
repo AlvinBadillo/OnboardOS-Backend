@@ -155,8 +155,8 @@ func (m *MockStepInstanceRepository) UpdateStepBlockerStatus(ctx context.Context
 	return args.Get(0).(models.StepBlocker), args.Error(1)
 }
 
-func (m *MockClientRepository) ListClients(ctx context.Context, actorUserID string, search string, limit int, offset int) ([]data_access.CreatedClient, error) {
-	args := m.Called(ctx, actorUserID, search, limit, offset)
+func (m *MockClientRepository) ListClients(ctx context.Context, actorUserID string, search string, assignment string, limit int, offset int) ([]data_access.CreatedClient, error) {
+	args := m.Called(ctx, actorUserID, search, assignment, limit, offset)
 	return args.Get(0).([]data_access.CreatedClient), args.Error(1)
 }
 
@@ -277,6 +277,35 @@ type MockStepTemplateRepository struct {
 func (m *MockStepTemplateRepository) AddStepToPhaseTemplate(ctx context.Context, p data_access.AddStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.OnboardingTemplateStep), args.Error(1)
+}
+
+type MockRuntimeMutationAuthorizer struct {
+	mock.Mock
+}
+
+func (m *MockRuntimeMutationAuthorizer) CanMutateClientRuntime(ctx context.Context, actorUserID, clientID string) (bool, error) {
+	args := m.Called(ctx, actorUserID, clientID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockRuntimeMutationAuthorizer) CanMutateOnboardingInstanceRuntime(ctx context.Context, actorUserID, instanceID string) (bool, error) {
+	args := m.Called(ctx, actorUserID, instanceID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockRuntimeMutationAuthorizer) CanMutatePhaseInstanceRuntime(ctx context.Context, actorUserID, phaseInstanceID string) (bool, error) {
+	args := m.Called(ctx, actorUserID, phaseInstanceID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockRuntimeMutationAuthorizer) CanMutateStepInstanceRuntime(ctx context.Context, actorUserID, stepInstanceID string) (bool, error) {
+	args := m.Called(ctx, actorUserID, stepInstanceID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockRuntimeMutationAuthorizer) CanMutateStepBlockerRuntime(ctx context.Context, actorUserID, blockerID string) (bool, error) {
+	args := m.Called(ctx, actorUserID, blockerID)
+	return args.Bool(0), args.Error(1)
 }
 
 func (m *MockStepTemplateRepository) ReuseStepToPhaseTemplate(ctx context.Context, p data_access.ReuseStepToPhaseTemplateParams) (models.OnboardingTemplateStep, error) {

@@ -146,7 +146,7 @@ func TestListClients_OK(t *testing.T) {
 	r := setupClientRouter(h, true)
 
 	mockSvc.
-		On("ListClients", mock.Anything, "user-123", services.ListClientsInput{Search: "ac", Limit: 10, Offset: 0}).
+		On("ListClients", mock.Anything, "user-123", services.ListClientsInput{Search: "ac", Assignment: "", Limit: 10, Offset: 0}).
 		Return(services.ListClientsResult{
 			Clients: []data_access.CreatedClient{{ClientID: "client-001", Name: "Acme", Status: "draft"}},
 		}, nil)

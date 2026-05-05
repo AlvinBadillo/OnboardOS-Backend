@@ -26,10 +26,17 @@ type OnboardingInstanceRepository interface {
 
 type OnboardingInstanceService struct {
 	Instances OnboardingInstanceRepository
+	Authz     RuntimeMutationAuthorizer
 }
 
-func NewOnboardingInstanceService(instances OnboardingInstanceRepository) *OnboardingInstanceService {
-	return &OnboardingInstanceService{Instances: instances}
+func NewOnboardingInstanceService(instances OnboardingInstanceRepository, authz ...RuntimeMutationAuthorizer) *OnboardingInstanceService {
+	var runtimeAuth RuntimeMutationAuthorizer
+	if len(authz) > 0 {
+		runtimeAuth = authz[0]
+	} else if inferred, ok := instances.(RuntimeMutationAuthorizer); ok {
+		runtimeAuth = inferred
+	}
+	return &OnboardingInstanceService{Instances: instances, Authz: runtimeAuth}
 }
 
 type CreateOnboardingInstanceInput struct {
@@ -91,6 +98,11 @@ func (s *OnboardingInstanceService) CreateOnboardingInstance(ctx context.Context
 	templateID := strings.TrimSpace(in.TemplateID)
 	if clientID == "" || templateID == "" {
 		return CreateOnboardingInstanceResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateClientRuntime(ctx, actorUserID, clientID)
+	}); err != nil {
+		return CreateOnboardingInstanceResult{}, err
 	}
 
 	published, err := s.Instances.IsTemplatePublished(ctx, templateID)
@@ -179,6 +191,11 @@ func (s *OnboardingInstanceService) DeleteOnboardingInstance(ctx context.Context
 	instanceID = strings.TrimSpace(instanceID)
 	if instanceID == "" {
 		return models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateOnboardingInstanceRuntime(ctx, actorUserID, instanceID)
+	}); err != nil {
+		return err
 	}
 
 	if err := s.Instances.DeleteInstance(ctx, instanceID); err != nil {

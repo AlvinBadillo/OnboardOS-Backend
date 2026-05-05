@@ -59,6 +59,7 @@ type CreatedClient struct {
 	Name                    string    `json:"name"`
 	Status                  string    `json:"status"`
 	OnboardingManagerUserID *string   `json:"onboarding_manager_user_id,omitempty"`
+	AssignmentLabel         string    `json:"assignment_label"`
 	CreatedAt               time.Time `json:"created_at"`
 }
 
@@ -165,12 +166,27 @@ RETURNING client_id::text, name, status::text, onboarding_manager_user_id::text,
 	return out, nil
 }
 
-func (s *ClientStore) ListClients(ctx context.Context, actorUserID string, search string, limit int, offset int) ([]CreatedClient, error) {
+func (s *ClientStore) ListClients(ctx context.Context, actorUserID string, search string, assignment string, limit int, offset int) ([]CreatedClient, error) {
 	const q = `
-SELECT c.client_id::text, c.name, c.status::text, c.onboarding_manager_user_id::text, c.created_at
+SELECT
+  c.client_id::text,
+  c.name,
+  c.status::text,
+  c.onboarding_manager_user_id::text,
+  CASE
+    WHEN c.onboarding_manager_user_id IS NULL THEN 'unassigned'
+    WHEN c.onboarding_manager_user_id = NULLIF($1,'')::uuid THEN 'assigned_to_me'
+    ELSE 'assigned_to_other'
+  END AS assignment_label,
+  c.created_at
 FROM client c
 WHERE
   ($2 = '' OR lower(c.name) LIKE '%' || lower($2) || '%')
+  AND (
+    $3 = 'all'
+    OR ($3 = 'assigned' AND c.onboarding_manager_user_id IS NOT NULL)
+    OR ($3 = 'unassigned' AND c.onboarding_manager_user_id IS NULL)
+  )
   AND (
     EXISTS (
       SELECT 1
@@ -191,9 +207,9 @@ WHERE
     OR c.onboarding_manager_user_id = NULLIF($1,'')::uuid
   )
 ORDER BY created_at DESC
-LIMIT $3 OFFSET $4;
+LIMIT $4 OFFSET $5;
 `
-	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(actorUserID), search, limit, offset)
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(actorUserID), search, assignment, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list clients: %w", err)
 	}
@@ -202,7 +218,7 @@ LIMIT $3 OFFSET $4;
 	out := make([]CreatedClient, 0)
 	for rows.Next() {
 		var c CreatedClient
-		if err := rows.Scan(&c.ClientID, &c.Name, &c.Status, &c.OnboardingManagerUserID, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ClientID, &c.Name, &c.Status, &c.OnboardingManagerUserID, &c.AssignmentLabel, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan client list row: %w", err)
 		}
 		out = append(out, c)
