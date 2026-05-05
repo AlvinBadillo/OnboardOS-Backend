@@ -36,9 +36,12 @@ func (s benchmarkClientService) UpdateClient(context.Context, string, services.U
 }
 
 type benchmarkUserService struct {
-	listResult   services.ListUsersResult
-	getResult    services.GetUserByIDResult
-	createResult services.CreateUserResult
+	listResult        services.ListUsersResult
+	getResult         services.GetUserByIDResult
+	createResult      services.CreateUserResult
+	updateRolesResult services.UpdateUserRolesResult
+	lifecycleResult   services.SetUserActiveResult
+	transferResult    services.TransferUserWorkResult
 }
 
 func (s benchmarkUserService) ListUsers(context.Context, string, services.ListUsersInput) (services.ListUsersResult, error) {
@@ -51,6 +54,18 @@ func (s benchmarkUserService) GetUserByID(context.Context, string, string) (serv
 
 func (s benchmarkUserService) CreateUser(context.Context, string, services.CreateUserInput) (services.CreateUserResult, error) {
 	return s.createResult, nil
+}
+
+func (s benchmarkUserService) UpdateUserRoles(context.Context, string, services.UpdateUserRolesInput) (services.UpdateUserRolesResult, error) {
+	return s.updateRolesResult, nil
+}
+
+func (s benchmarkUserService) SetUserActive(context.Context, string, services.SetUserActiveInput) (services.SetUserActiveResult, error) {
+	return s.lifecycleResult, nil
+}
+
+func (s benchmarkUserService) TransferActiveWork(context.Context, string, services.TransferUserWorkInput) (services.TransferUserWorkResult, error) {
+	return s.transferResult, nil
 }
 
 type benchmarkOnboardingTemplateService struct {

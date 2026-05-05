@@ -233,161 +233,106 @@ Local development infrastructure orchestration
 
 ---
 
-## Running Tests 
+## Running Tests
 
-Start containers using:
+Start local infra first:
 
 ```
-docker compose up
+docker compose up -d
 ```
 
-If you want to run all tests:
+Execution model:
+- Unit tests and API-only benchmarks: run in `api` container or host.
+- Integration tests and DB-backed integration benchmarks (Testcontainers): run from host shell.
+- Why: `scripts/test-integration.sh` and `scripts/perf-integration.sh` explicitly exit when run inside a container.
+
+### Unit tests
+
+Container:
 
 ```
 docker compose exec api go test ./... -count=1 -v
-```
-
-If you want a more visual test output (emoji + summary) without changing test logic:
-
-```
 docker compose exec api ./scripts/test-pretty.sh ./... -count=1
-```
-
-If you want one organized entrypoint for unit, integration, and performance runs:
-
-```
 docker compose exec api ./scripts/test-suite.sh unit
-docker compose exec api ./scripts/test-suite.sh perf
 ```
 
-Host-side commands for Docker-backed integration checks:
+Host:
 
 ```
-./scripts/test-suite.sh integration
-./scripts/test-suite.sh perf-integration
+go test ./... -count=1 -v
+./scripts/test-pretty.sh ./... -count=1
+./scripts/test-suite.sh unit
 ```
 
-Integration tests should be run from your host shell because Testcontainers needs access to the host Docker daemon:
+Useful variants:
 
 ```
-./scripts/test-suite.sh integration
-./scripts/test-integration.sh
+go test <package-path> -v
+go test -run <TestName> <package-path> -v
+go test -race ./...
 ```
 
-./... runs all tests in every package
--v shows verbose output and
--count=1 disables caching
-
-If you want to run tests for a specific package:
-
-```
-docker compose exec api go test <package path> -v
-```
-
-If you want to run a single test:
-
-```
-docker compose exec api go test -run <Test Function Name> <Path to package where test is located> -v
-```
-To run tests with race condition detection:
-
-```
-docker compose exec api go test -race ./...
-```
-Used for detecting concurrency issues
-
-Integration tests (real Postgres container via Testcontainers):
-
-```
-docker compose exec api go test -tags=integration ./internal/data_access -count=1 -v
-```
-
-Visual output for integration tests:
+### Integration tests (Testcontainers, host only)
 
 ```
 ./scripts/test-integration.sh
+./scripts/test-suite.sh integration
+go test -tags=integration ./internal/data_access -count=1 -v
 ```
 
-Performance benchmarks for API response paths:
+Keep the test DB alive for inspection:
+
+```bash
+KEEP_TEST_DB=1 go test -tags=integration ./internal/data_access -count=1 -v
+```
+
+### Performance / benchmark tests
+
+API response benchmarks (no Testcontainers):
+
+Container:
 
 ```
 docker compose exec api ./scripts/perf-test.sh
-```
-
-This runs focused Go benchmarks for core HTTP handlers and prints response-time, memory, and allocation summaries in a compact terminal format.
-It also writes an HTML report to `tmp/test-reports/perf-latest.html` by default.
-The shared dashboard is refreshed at `tmp/test-reports/index.html`.
-
-Tune benchmark duration and repetitions when you need a steadier sample:
-
-```
 docker compose exec -e PERF_COUNT=5 -e PERF_BENCHTIME=2s api ./scripts/perf-test.sh
-```
-
-Custom HTML output path:
-
-```
 docker compose exec api ./scripts/perf-test.sh --report-html tmp/test-reports/perf-custom.html
+docker compose exec api ./scripts/test-suite.sh perf
 ```
 
-Performance benchmarks for DB-backed integration workflows:
+Host:
+
+```
+./scripts/perf-test.sh
+PERF_COUNT=5 PERF_BENCHTIME=2s ./scripts/perf-test.sh
+./scripts/perf-test.sh --report-html tmp/test-reports/perf-custom.html
+./scripts/test-suite.sh perf
+```
+
+DB-backed integration performance benchmarks (Testcontainers, host only):
 
 ```
 ./scripts/perf-integration.sh
-```
-
-This runs real Postgres-backed store benchmarks through Testcontainers and writes its report to `tmp/test-reports/perf-integration-latest.html`.
-It measures heavier workflows like onboarding instance creation, step completion, phase completion, blocker creation and resolution, and owner assignment.
-
-Tune the number of samples when you want a denser cluster chart:
-
-```
 PERF_INTEGRATION_COUNT=3 PERF_INTEGRATION_BENCHTIME=2x ./scripts/perf-integration.sh
+./scripts/test-suite.sh perf-integration
 ```
 
-This runs DB-backed tests that create an isolated Postgres container and apply `dev/db/initial_schema.sql`.
+### Reports
 
-To generate an HTML report from a test run:
+Generate HTML test report:
 
 ```
 ./scripts/test-pretty.sh --report-html tmp/test-reports/unit-latest.html ./... -count=1
 ./scripts/test-integration.sh
 ```
 
-The integration runner writes its report to `tmp/test-reports/integration-latest.html` by default.
-Open the HTML file in your browser and use Print to save it as a PDF if you want a PDF artifact.
-The shared dashboard lives at `tmp/test-reports/index.html`.
+Default outputs:
+- Unit report (when set): `tmp/test-reports/unit-latest.html`
+- Integration report: `tmp/test-reports/integration-latest.html`
+- Perf report: `tmp/test-reports/perf-latest.html`
+- Integration perf report: `tmp/test-reports/perf-integration-latest.html`
+- Dashboard index: `tmp/test-reports/index.html`
 
-Keep test DB alive for inspection (DataGrip):
-
-```
-docker compose exec -e KEEP_TEST_DB=1 api go test -tags=integration ./internal/data_access -count=1 -v
-```
-
-When `KEEP_TEST_DB=1` is set, the test logs print host/port/db/user/password and do not terminate the test Postgres container.
-The integration test runner also disables the Testcontainers reaper in this mode so the container remains available after test exit.
-
----
-
-### Running Integration Tests from the Host Machine
-
-If the integration tests fail when running inside the `api` container (for example with Docker or Testcontainers errors), run them directly from your local machine instead.
-
-This allows Testcontainers to communicate with the Docker daemon running on your host.
-
-```
-./scripts/test-integration.sh
-```
-
-
-Keep test DB alive for inspection (DataGrip):
-
-```
-KEEP_TEST_DB=1 go test -tags=integration ./internal/data_access -count=1 -v
-```
-
-
-Note: Running tests from the host requires **Go to be installed locally** and **Docker to be running**.
+Note: Host-side integration/perf-integration runs require local Go + Docker daemon access.
 
 ---
 

@@ -15,11 +15,18 @@ type StepBlockerRepository interface {
 }
 
 type StepBlockerService struct {
-	Repo StepBlockerRepository
+	Repo  StepBlockerRepository
+	Authz RuntimeMutationAuthorizer
 }
 
-func NewStepBlockerService(repo StepBlockerRepository) *StepBlockerService {
-	return &StepBlockerService{Repo: repo}
+func NewStepBlockerService(repo StepBlockerRepository, authz ...RuntimeMutationAuthorizer) *StepBlockerService {
+	var runtimeAuth RuntimeMutationAuthorizer
+	if len(authz) > 0 {
+		runtimeAuth = authz[0]
+	} else if inferred, ok := repo.(RuntimeMutationAuthorizer); ok {
+		runtimeAuth = inferred
+	}
+	return &StepBlockerService{Repo: repo, Authz: runtimeAuth}
 }
 
 type CreateStepBlockerInput struct {
@@ -67,6 +74,11 @@ func (s *StepBlockerService) CreateStepBlocker(ctx context.Context, actorUserID 
 	if stepInstanceID == "" || title == "" {
 		return CreateStepBlockerResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return CreateStepBlockerResult{}, err
+	}
 
 	description := normalizeOptionalText(in.Description)
 
@@ -96,6 +108,11 @@ func (s *StepBlockerService) UpdateStepBlockerStatus(ctx context.Context, actorU
 	newStatus := strings.TrimSpace(in.Status)
 	if blockerID == "" || newStatus == "" {
 		return UpdateStepBlockerStatusResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepBlockerRuntime(ctx, actorUserID, blockerID)
+	}); err != nil {
+		return UpdateStepBlockerStatusResult{}, err
 	}
 	switch newStatus {
 	case "open", "in_progress", "resolved":

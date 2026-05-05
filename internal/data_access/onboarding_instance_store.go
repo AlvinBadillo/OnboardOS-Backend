@@ -18,6 +18,8 @@ type OnboardingInstanceStore struct {
 	DB *pgxpool.Pool
 }
 
+var liveOnboardingStatuses = []string{"active", "not_started"}
+
 func NewOnboardingInstanceStore(db *pgxpool.Pool) *OnboardingInstanceStore {
 	return &OnboardingInstanceStore{DB: db}
 }
@@ -121,11 +123,11 @@ SELECT EXISTS (
   SELECT 1
   FROM onboarding_instance
   WHERE client_id = $1::uuid
-    AND status IN ('active', 'not_started')
+    AND status = ANY($2::text[])
 );
 `
 	var ok bool
-	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(clientID)).Scan(&ok); err != nil {
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(clientID), liveOnboardingStatuses).Scan(&ok); err != nil {
 		return false, fmt.Errorf("active onboarding check: %w", err)
 	}
 	return ok, nil
@@ -153,9 +155,9 @@ func (s *OnboardingInstanceStore) CancelActiveOnboardingForClient(ctx context.Co
 UPDATE onboarding_instance
 SET status = 'cancelled'
 WHERE client_id = $1::uuid
-  AND status = 'active';
+  AND status = ANY($2::text[]);
 `
-	if _, err := s.DB.Exec(ctx, q, strings.TrimSpace(clientID)); err != nil {
+	if _, err := s.DB.Exec(ctx, q, strings.TrimSpace(clientID), liveOnboardingStatuses); err != nil {
 		return fmt.Errorf("cancel active onboarding: %w", err)
 	}
 	return nil
@@ -241,10 +243,10 @@ UPDATE onboarding_instance
 SET status = 'cancelled'
 WHERE client_id = $1::uuid
   AND instance_id <> $2::uuid
-  AND status IN ('active', 'not_started')
+  AND status = ANY($3::text[])
 RETURNING instance_id::text;
 `
-		rows, err := tx.Query(ctx, cancelExistingQ, p.ClientID, inst.InstanceID)
+		rows, err := tx.Query(ctx, cancelExistingQ, p.ClientID, inst.InstanceID, liveOnboardingStatuses)
 		if err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("cancel overridden onboarding instances: %w", err)
 		}

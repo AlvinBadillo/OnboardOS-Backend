@@ -15,9 +15,9 @@ type UserAuthorizer interface {
 type ClientRepository interface {
 	FindPotentialDuplicates(ctx context.Context, name string, businessEmail string) ([]data_access.DuplicateMatch, error)
 	CreateClient(ctx context.Context, p data_access.CreateClientParams) (data_access.CreatedClient, error)
-	ListClients(ctx context.Context, actorUserID string, search string, limit int, offset int) ([]data_access.CreatedClient, error)
+	ListClients(ctx context.Context, actorUserID string, search string, assignment string, limit int, offset int) ([]data_access.CreatedClient, error)
 	GetClientByID(ctx context.Context, actorUserID string, clientID string) (data_access.ClientDetails, error)
-	UpdateClient(ctx context.Context, p data_access.UpdateClientParams) (data_access.ClientDetails, error)
+	UpdateClient(ctx context.Context, actorUserID string, p data_access.UpdateClientParams) (data_access.ClientDetails, error)
 }
 
 type ClientService struct {
@@ -54,6 +54,7 @@ type CreateClientResult struct {
 
 type ListClientsInput struct {
 	Search string
+	Assignment string
 	Limit  int
 	Offset int
 }
@@ -150,8 +151,16 @@ func (s *ClientService) ListClients(ctx context.Context, actorUserID string, in 
 	if offset < 0 {
 		offset = 0
 	}
+	assignment := in.Assignment
+	switch assignment {
+	case "", "all":
+		assignment = "all"
+	case "assigned", "unassigned":
+	default:
+		return ListClientsResult{}, models.ErrValidation
+	}
 
-	clients, err := s.Clients.ListClients(ctx, actorUserID, in.Search, limit, offset)
+	clients, err := s.Clients.ListClients(ctx, actorUserID, in.Search, assignment, limit, offset)
 	if err != nil {
 		return ListClientsResult{}, err
 	}
@@ -208,7 +217,7 @@ func (s *ClientService) UpdateClient(ctx context.Context, actorUserID string, in
 		status = *in.Status
 	}
 
-	updated, err := s.Clients.UpdateClient(ctx, data_access.UpdateClientParams{
+	updated, err := s.Clients.UpdateClient(ctx, actorUserID, data_access.UpdateClientParams{
 		ClientID:              in.ClientID,
 		Name:                  name,
 		BusinessEmail:         businessEmail,

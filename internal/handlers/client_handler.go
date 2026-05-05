@@ -194,6 +194,7 @@ func (h *ClientHTTP) ListClients(c *gin.Context) {
 
 	out, svcErr := h.Svc.ListClients(c.Request.Context(), actorUserID, services.ListClientsInput{
 		Search: strings.TrimSpace(c.Query("search")),
+		Assignment: strings.TrimSpace(strings.ToLower(c.Query("assignment"))),
 		Limit:  limit,
 		Offset: offset,
 	})

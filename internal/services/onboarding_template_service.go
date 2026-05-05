@@ -265,6 +265,15 @@ func (s *OnboardingTemplateService) PublishOnboardingTemplate(ctx context.Contex
 		return PublishOnboardingTemplateResult{}, models.ErrValidation
 	}
 
+	template, err := s.Repo.GetOnboardingTemplateByID(ctx, id)
+	if err != nil {
+		return PublishOnboardingTemplateResult{}, err
+	}
+
+	if issues := validateTemplateForPublish(template); len(issues) > 0 {
+		return PublishOnboardingTemplateResult{}, TemplatePublishValidationError{Issues: issues}
+	}
+
 	out, err := s.Repo.PublishOnboardingTemplate(ctx, id)
 	if err != nil {
 		return PublishOnboardingTemplateResult{}, err

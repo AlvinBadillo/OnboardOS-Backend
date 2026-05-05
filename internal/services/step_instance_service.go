@@ -25,10 +25,17 @@ type StepInstanceRepository interface {
 
 type StepInstanceService struct {
 	Steps StepInstanceRepository
+	Authz RuntimeMutationAuthorizer
 }
 
-func NewStepInstanceService(steps StepInstanceRepository) *StepInstanceService {
-	return &StepInstanceService{Steps: steps}
+func NewStepInstanceService(steps StepInstanceRepository, authz ...RuntimeMutationAuthorizer) *StepInstanceService {
+	var runtimeAuth RuntimeMutationAuthorizer
+	if len(authz) > 0 {
+		runtimeAuth = authz[0]
+	} else if inferred, ok := steps.(RuntimeMutationAuthorizer); ok {
+		runtimeAuth = inferred
+	}
+	return &StepInstanceService{Steps: steps, Authz: runtimeAuth}
 }
 
 type CreateStepInstanceInput struct {
@@ -116,6 +123,11 @@ func (s *StepInstanceService) CreateStepInstance(ctx context.Context, actorUserI
 	if phaseInstanceID == "" || stepTemplateID == "" {
 		return CreateStepInstanceResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutatePhaseInstanceRuntime(ctx, actorUserID, phaseInstanceID)
+	}); err != nil {
+		return CreateStepInstanceResult{}, err
+	}
 
 	status := strings.TrimSpace(in.Status)
 	if status == "" {
@@ -159,6 +171,11 @@ func (s *StepInstanceService) CreateClientStep(ctx context.Context, actorUserID 
 	name := strings.TrimSpace(in.Name)
 	if phaseInstanceID == "" || name == "" {
 		return CreateStepInstanceResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutatePhaseInstanceRuntime(ctx, actorUserID, phaseInstanceID)
+	}); err != nil {
+		return CreateStepInstanceResult{}, err
 	}
 	if in.StepOrder != nil && *in.StepOrder < 1 {
 		return CreateStepInstanceResult{}, models.ErrValidation
@@ -207,6 +224,11 @@ func (s *StepInstanceService) AssignStepApprover(ctx context.Context, actorUserI
 	if stepInstanceID == "" || approverUserID == "" {
 		return AssignStepApproverResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return AssignStepApproverResult{}, err
+	}
 	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, approverUserID)
 	if err != nil {
 		return AssignStepApproverResult{}, err
@@ -238,6 +260,11 @@ func (s *StepInstanceService) SubmitStepForApproval(ctx context.Context, actorUs
 	if stepInstanceID == "" {
 		return SubmitStepForApprovalResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return SubmitStepForApprovalResult{}, err
+	}
 	out, err := s.Steps.SubmitStepForApproval(ctx, data_access.SubmitStepForApprovalParams{
 		StepInstanceID:    stepInstanceID,
 		SubmittedByUserID: strings.TrimSpace(actorUserID),
@@ -252,6 +279,11 @@ func (s *StepInstanceService) ApproveSubmittedStep(ctx context.Context, actorUse
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
 	if stepInstanceID == "" {
 		return DecideStepApprovalResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return DecideStepApprovalResult{}, err
 	}
 	isApprover, err := s.Steps.IsAssignedApprover(ctx, stepInstanceID, strings.TrimSpace(actorUserID))
 	if err != nil {
@@ -282,6 +314,11 @@ func (s *StepInstanceService) RejectSubmittedStep(ctx context.Context, actorUser
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
 	if stepInstanceID == "" {
 		return DecideStepApprovalResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return DecideStepApprovalResult{}, err
 	}
 	reason := ""
 	if in.Reason != nil {
@@ -330,6 +367,11 @@ func (s *StepInstanceService) AssignStepOwner(ctx context.Context, actorUserID s
 	if stepInstanceID == "" || ownerUserID == "" {
 		return AssignStepOwnerResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return AssignStepOwnerResult{}, err
+	}
 
 	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, ownerUserID)
 	if err != nil {
@@ -364,6 +406,11 @@ func (s *StepInstanceService) UpdateStepStatus(ctx context.Context, actorUserID 
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
 	if stepInstanceID == "" {
 		return UpdateStepStatusResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+	}); err != nil {
+		return UpdateStepStatusResult{}, err
 	}
 
 	status := strings.TrimSpace(in.Status)

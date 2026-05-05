@@ -34,6 +34,21 @@ func (m *mockUserReader) CreateUser(ctx context.Context, actorUserID string, in 
 	return args.Get(0).(services.CreateUserResult), args.Error(1)
 }
 
+func (m *mockUserReader) UpdateUserRoles(ctx context.Context, actorUserID string, in services.UpdateUserRolesInput) (services.UpdateUserRolesResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateUserRolesResult), args.Error(1)
+}
+
+func (m *mockUserReader) SetUserActive(ctx context.Context, actorUserID string, in services.SetUserActiveInput) (services.SetUserActiveResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.SetUserActiveResult), args.Error(1)
+}
+
+func (m *mockUserReader) TransferActiveWork(ctx context.Context, actorUserID string, in services.TransferUserWorkInput) (services.TransferUserWorkResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.TransferUserWorkResult), args.Error(1)
+}
+
 func setupUserRouter(h *UserHTTP, withUser bool) *gin.Engine {
 	r := testkit.NewTestRouter()
 	group := r.Group("/")
@@ -43,6 +58,9 @@ func setupUserRouter(h *UserHTTP, withUser bool) *gin.Engine {
 	group.POST("/users", h.CreateUser)
 	group.GET("/users", h.ListUsers)
 	group.GET("/users/:user_id", h.GetUserByID)
+	group.PATCH("/users/:user_id/roles", h.UpdateUserRoles)
+	group.PATCH("/users/:user_id/lifecycle", h.SetUserActive)
+	group.POST("/users/:user_id/transfer-work", h.TransferActiveWork)
 	return r
 }
 
@@ -190,4 +208,113 @@ func TestCreateUser_BadRequest_InvalidEmail(t *testing.T) {
 	w := testkit.DoJSON(t, r, http.MethodPost, "/users", body)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	mockSvc.AssertNotCalled(t, "CreateUser")
+}
+
+func TestUpdateUserRoles_OK(t *testing.T) {
+	mockSvc := new(mockUserReader)
+	h := &UserHTTP{Svc: mockSvc}
+	r := setupUserRouter(h, true)
+	reason := "role rotation"
+
+	mockSvc.On("UpdateUserRoles", mock.Anything, "user-123", services.UpdateUserRolesInput{
+		UserID: "u-1",
+		Roles:  []string{"viewer", "onboarding_manager"},
+		Reason: &reason,
+	}).Return(services.UpdateUserRolesResult{
+		User: data_access.UserListItem{UserID: "u-1", Roles: []string{"onboarding_manager", "viewer"}, IsActive: true},
+	}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{
+		"roles":  []string{"viewer", "onboarding_manager"},
+		"reason": reason,
+	})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/users/u-1/roles", body)
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "u-1", resp["user_id"])
+	require.Equal(t, []any{"onboarding_manager", "viewer"}, resp["roles"])
+}
+
+func TestUpdateUserRoles_Forbidden(t *testing.T) {
+	mockSvc := new(mockUserReader)
+	h := &UserHTTP{Svc: mockSvc}
+	r := setupUserRouter(h, true)
+
+	mockSvc.On("UpdateUserRoles", mock.Anything, "user-123", services.UpdateUserRolesInput{
+		UserID: "u-1",
+		Roles:  []string{"admin"},
+	}).Return(services.UpdateUserRolesResult{}, models.ErrForbidden)
+
+	body := testkit.MustJSON(t, map[string]any{"roles": []string{"admin"}})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/users/u-1/roles", body)
+	require.Equal(t, http.StatusForbidden, w.Code)
+}
+
+func TestSetUserActive_DeactivateOK(t *testing.T) {
+	mockSvc := new(mockUserReader)
+	h := &UserHTTP{Svc: mockSvc}
+	r := setupUserRouter(h, true)
+
+	mockSvc.On("SetUserActive", mock.Anything, "user-123", services.SetUserActiveInput{
+		UserID:   "u-1",
+		IsActive: false,
+	}).Return(services.SetUserActiveResult{
+		User: data_access.UserListItem{UserID: "u-1", IsActive: false},
+	}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{"is_active": false})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/users/u-1/lifecycle", body)
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, false, resp["is_active"])
+}
+
+func TestSetUserActive_ConflictWithActiveWork(t *testing.T) {
+	mockSvc := new(mockUserReader)
+	h := &UserHTTP{Svc: mockSvc}
+	r := setupUserRouter(h, true)
+
+	mockSvc.On("SetUserActive", mock.Anything, "user-123", services.SetUserActiveInput{
+		UserID:   "u-1",
+		IsActive: false,
+	}).Return(services.SetUserActiveResult{}, services.ActiveWorkConflictError{
+		Summary: data_access.UserActiveWorkSummary{ActiveTaskCount: 2, PendingApprovalCount: 1},
+	})
+
+	body := testkit.MustJSON(t, map[string]any{"is_active": false})
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/users/u-1/lifecycle", body)
+	require.Equal(t, http.StatusConflict, w.Code)
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "user owns active work", resp["error"])
+	activeWork := resp["active_work"].(map[string]any)
+	require.Equal(t, float64(2), activeWork["active_task_count"])
+	require.Equal(t, float64(1), activeWork["pending_approval_count"])
+}
+
+func TestTransferActiveWork_OK(t *testing.T) {
+	mockSvc := new(mockUserReader)
+	h := &UserHTTP{Svc: mockSvc}
+	r := setupUserRouter(h, true)
+	reason := "offboarding"
+
+	mockSvc.On("TransferActiveWork", mock.Anything, "user-123", services.TransferUserWorkInput{
+		FromUserID: "u-1",
+		ToUserID:   "u-2",
+		Reason:     &reason,
+	}).Return(services.TransferUserWorkResult{
+		Transfer: data_access.TransferUserWorkResult{
+			FromUserID:                  "u-1",
+			ToUserID:                    "u-2",
+			ActiveTasksTransferred:      2,
+			PendingApprovalsTransferred: 1,
+		},
+	}, nil)
+
+	body := testkit.MustJSON(t, map[string]any{"to_user_id": "u-2", "reason": reason})
+	w := testkit.DoJSON(t, r, http.MethodPost, "/users/u-1/transfer-work", body)
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "u-2", resp["to_user_id"])
+	require.Equal(t, float64(2), resp["active_tasks_transferred"])
+	require.Equal(t, float64(1), resp["pending_approvals_transferred"])
 }

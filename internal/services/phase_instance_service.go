@@ -20,10 +20,17 @@ type PhaseInstanceRepository interface {
 
 type PhaseInstanceService struct {
 	Phases PhaseInstanceRepository
+	Authz  RuntimeMutationAuthorizer
 }
 
-func NewPhaseInstanceService(phases PhaseInstanceRepository) *PhaseInstanceService {
-	return &PhaseInstanceService{Phases: phases}
+func NewPhaseInstanceService(phases PhaseInstanceRepository, authz ...RuntimeMutationAuthorizer) *PhaseInstanceService {
+	var runtimeAuth RuntimeMutationAuthorizer
+	if len(authz) > 0 {
+		runtimeAuth = authz[0]
+	} else if inferred, ok := phases.(RuntimeMutationAuthorizer); ok {
+		runtimeAuth = inferred
+	}
+	return &PhaseInstanceService{Phases: phases, Authz: runtimeAuth}
 }
 
 type CreatePhaseInstanceInput struct {
@@ -93,6 +100,11 @@ func (s *PhaseInstanceService) CreatePhaseInstance(ctx context.Context, actorUse
 	if instanceID == "" || phaseTemplateID == "" {
 		return CreatePhaseInstanceResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateOnboardingInstanceRuntime(ctx, actorUserID, instanceID)
+	}); err != nil {
+		return CreatePhaseInstanceResult{}, err
+	}
 
 	status := strings.TrimSpace(in.Status)
 	if status == "" {
@@ -130,6 +142,11 @@ func (s *PhaseInstanceService) CreateClientPhase(ctx context.Context, actorUserI
 	if instanceID == "" || name == "" {
 		return CreateClientPhaseResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutateOnboardingInstanceRuntime(ctx, actorUserID, instanceID)
+	}); err != nil {
+		return CreateClientPhaseResult{}, err
+	}
 	if in.TargetDurationDays != nil && *in.TargetDurationDays <= 0 {
 		return CreateClientPhaseResult{}, models.ErrValidation
 	}
@@ -163,6 +180,11 @@ func (s *PhaseInstanceService) UpdateClientPhase(ctx context.Context, actorUserI
 	if phaseInstanceID == "" || name == "" {
 		return UpdateClientPhaseResult{}, models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutatePhaseInstanceRuntime(ctx, actorUserID, phaseInstanceID)
+	}); err != nil {
+		return UpdateClientPhaseResult{}, err
+	}
 	if in.TargetDurationDays != nil && *in.TargetDurationDays <= 0 {
 		return UpdateClientPhaseResult{}, models.ErrValidation
 	}
@@ -194,6 +216,11 @@ func (s *PhaseInstanceService) DeleteClientPhase(ctx context.Context, actorUserI
 	if phaseInstanceID == "" {
 		return models.ErrValidation
 	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutatePhaseInstanceRuntime(ctx, actorUserID, phaseInstanceID)
+	}); err != nil {
+		return err
+	}
 
 	return s.Phases.DeleteClientPhase(ctx, data_access.DeleteClientPhaseParams{
 		PhaseInstanceID: phaseInstanceID,
@@ -214,6 +241,11 @@ func (s *PhaseInstanceService) CompletePhase(ctx context.Context, actorUserID st
 	phaseInstanceID := strings.TrimSpace(in.PhaseInstanceID)
 	if phaseInstanceID == "" {
 		return CompletePhaseResult{}, models.ErrValidation
+	}
+	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+		return auth.CanMutatePhaseInstanceRuntime(ctx, actorUserID, phaseInstanceID)
+	}); err != nil {
+		return CompletePhaseResult{}, err
 	}
 
 	if in.Override {

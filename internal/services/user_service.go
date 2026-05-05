@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"onboarding-backend/internal/data_access"
@@ -15,6 +16,10 @@ type UserRepository interface {
 	ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error)
 	GetUserByID(ctx context.Context, userID string) (data_access.UserListItem, error)
 	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
+	UpdateUserRoles(ctx context.Context, p data_access.UpdateUserRolesParams) (data_access.UserListItem, error)
+	SetUserActive(ctx context.Context, p data_access.SetUserActiveParams) (data_access.UserListItem, error)
+	GetActiveWorkSummary(ctx context.Context, userID string) (data_access.UserActiveWorkSummary, error)
+	TransferActiveWork(ctx context.Context, p data_access.TransferUserWorkParams) (data_access.TransferUserWorkResult, error)
 }
 
 type UserService struct {
@@ -50,6 +55,48 @@ type CreateUserInput struct {
 
 type CreateUserResult struct {
 	User data_access.UserListItem
+}
+
+type UpdateUserRolesInput struct {
+	UserID string
+	Roles  []string
+	Reason *string
+}
+
+type UpdateUserRolesResult struct {
+	User data_access.UserListItem
+}
+
+type SetUserActiveInput struct {
+	UserID   string
+	IsActive bool
+	Reason   *string
+}
+
+type SetUserActiveResult struct {
+	User data_access.UserListItem
+}
+
+type TransferUserWorkInput struct {
+	FromUserID string
+	ToUserID   string
+	Reason     *string
+}
+
+type TransferUserWorkResult struct {
+	Transfer data_access.TransferUserWorkResult
+}
+
+type ActiveWorkConflictError struct {
+	Summary data_access.UserActiveWorkSummary
+}
+
+func (e ActiveWorkConflictError) Error() string {
+	return "user has active owned work"
+}
+
+func (e ActiveWorkConflictError) Unwrap() error {
+	return models.ErrConflict
 }
 
 func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in ListUsersInput) (ListUsersResult, error) {
@@ -178,6 +225,99 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 	return CreateUserResult{User: created}, nil
 }
 
+func (s *UserService) UpdateUserRoles(ctx context.Context, actorUserID string, in UpdateUserRolesInput) (UpdateUserRolesResult, error) {
+	isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+	if err != nil {
+		return UpdateUserRolesResult{}, err
+	}
+	if !isAdmin {
+		return UpdateUserRolesResult{}, models.ErrForbidden
+	}
+
+	userID := strings.TrimSpace(in.UserID)
+	if userID == "" {
+		return UpdateUserRolesResult{}, models.ErrValidation
+	}
+	roles, err := normalizeUserRoles(in.Roles)
+	if err != nil {
+		return UpdateUserRolesResult{}, err
+	}
+
+	updated, err := s.Users.UpdateUserRoles(ctx, data_access.UpdateUserRolesParams{
+		UserID:          userID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Roles:           roles,
+		Reason:          in.Reason,
+	})
+	if err != nil {
+		return UpdateUserRolesResult{}, err
+	}
+	return UpdateUserRolesResult{User: updated}, nil
+}
+
+func (s *UserService) SetUserActive(ctx context.Context, actorUserID string, in SetUserActiveInput) (SetUserActiveResult, error) {
+	isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+	if err != nil {
+		return SetUserActiveResult{}, err
+	}
+	if !isAdmin {
+		return SetUserActiveResult{}, models.ErrForbidden
+	}
+
+	userID := strings.TrimSpace(in.UserID)
+	if userID == "" || userID == strings.TrimSpace(actorUserID) {
+		return SetUserActiveResult{}, models.ErrValidation
+	}
+
+	if !in.IsActive {
+		summary, err := s.Users.GetActiveWorkSummary(ctx, userID)
+		if err != nil {
+			return SetUserActiveResult{}, err
+		}
+		if summary.ActiveTaskCount > 0 || summary.PendingApprovalCount > 0 {
+			return SetUserActiveResult{}, ActiveWorkConflictError{Summary: summary}
+		}
+	}
+
+	updated, err := s.Users.SetUserActive(ctx, data_access.SetUserActiveParams{
+		UserID:          userID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		IsActive:        in.IsActive,
+		Reason:          in.Reason,
+	})
+	if err != nil {
+		return SetUserActiveResult{}, err
+	}
+	return SetUserActiveResult{User: updated}, nil
+}
+
+func (s *UserService) TransferActiveWork(ctx context.Context, actorUserID string, in TransferUserWorkInput) (TransferUserWorkResult, error) {
+	isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+	if err != nil {
+		return TransferUserWorkResult{}, err
+	}
+	if !isAdmin {
+		return TransferUserWorkResult{}, models.ErrForbidden
+	}
+
+	fromUserID := strings.TrimSpace(in.FromUserID)
+	toUserID := strings.TrimSpace(in.ToUserID)
+	if fromUserID == "" || toUserID == "" || fromUserID == toUserID {
+		return TransferUserWorkResult{}, models.ErrValidation
+	}
+
+	transfer, err := s.Users.TransferActiveWork(ctx, data_access.TransferUserWorkParams{
+		FromUserID:      fromUserID,
+		ToUserID:        toUserID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Reason:          in.Reason,
+	})
+	if err != nil {
+		return TransferUserWorkResult{}, err
+	}
+	return TransferUserWorkResult{Transfer: transfer}, nil
+}
+
 func hasPrivilegedUserRole(roles []string) bool {
 	for _, role := range roles {
 		if role != "viewer" {
@@ -185,4 +325,29 @@ func hasPrivilegedUserRole(roles []string) bool {
 		}
 	}
 	return false
+}
+
+func normalizeUserRoles(rawRoles []string) ([]string, error) {
+	roles := make([]string, 0, len(rawRoles))
+	seen := make(map[string]struct{}, len(rawRoles))
+	for _, rawRole := range rawRoles {
+		role := strings.TrimSpace(strings.ToLower(rawRole))
+		if role == "" {
+			return nil, models.ErrValidation
+		}
+		if _, ok := seen[role]; ok {
+			return nil, models.ErrValidation
+		}
+		seen[role] = struct{}{}
+		roles = append(roles, role)
+	}
+	return roles, nil
+}
+
+func IsActiveWorkConflict(err error) (data_access.UserActiveWorkSummary, bool) {
+	var activeWorkErr ActiveWorkConflictError
+	if errors.As(err, &activeWorkErr) {
+		return activeWorkErr.Summary, true
+	}
+	return data_access.UserActiveWorkSummary{}, false
 }
