@@ -51,7 +51,7 @@ type ReorderPhasesInTemplateRequest struct {
 // @Tags Phase Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param template_id path string true "Template ID"
 // @Param request body AddPhaseToOnboardingTemplateRequest true "Phase template payload"
 // @Success 201 {object} models.OnboardingTemplatePhase
@@ -130,7 +130,7 @@ func (h *PhaseTemplateHTTP) AddPhaseToOnboardingTemplate(c *gin.Context) {
 // @Tags Phase Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param template_id path string true "Template ID"
 // @Param request body ReusePhaseToOnboardingTemplateRequest true "Phase template reuse payload"
 // @Success 201 {object} models.OnboardingTemplatePhase
@@ -193,7 +193,7 @@ func (h *PhaseTemplateHTTP) ReusePhaseToOnboardingTemplate(c *gin.Context) {
 // @Description Returns the phase template catalog across onboarding templates.
 // @Tags Phase Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Success 200 {array} models.PhaseTemplateCatalogItem
 // @Failure 401 {object} ErrorResponse
 // @Failure 403 {object} ErrorResponse
@@ -225,7 +225,7 @@ func (h *PhaseTemplateHTTP) ListPhaseTemplates(c *gin.Context) {
 // @Description Returns a single phase template catalog entry.
 // @Tags Phase Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_template_id path string true "Phase template ID"
 // @Success 200 {object} models.PhaseTemplateCatalogItem
 // @Failure 400 {object} ErrorResponse
@@ -273,7 +273,7 @@ func (h *PhaseTemplateHTTP) GetPhaseTemplateByID(c *gin.Context) {
 // @Tags Phase Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_template_id path string true "Phase template ID"
 // @Param request body UpdatePhaseTemplateRequest true "Phase template update payload"
 // @Success 200 {object} models.OnboardingTemplatePhase
@@ -332,7 +332,7 @@ func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {
 // @Description Deletes a phase template by ID.
 // @Tags Phase Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_template_id path string true "Phase template ID"
 // @Success 204 {string} string "No Content"
 // @Failure 400 {object} ErrorResponse
@@ -379,7 +379,7 @@ func (h *PhaseTemplateHTTP) DeletePhaseTemplate(c *gin.Context) {
 // @Tags Phase Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param template_id path string true "Template ID"
 // @Param request body ReorderPhasesInTemplateRequest true "Phase reorder payload"
 // @Success 200 {object} StatusResponse

@@ -17,6 +17,10 @@ type StepInstanceCreator interface {
 	CreateClientStep(ctx context.Context, actorUserID string, in services.CreateClientStepInput) (services.CreateStepInstanceResult, error)
 	AssignStepOwner(ctx context.Context, actorUserID string, in services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error)
 	UpdateStepStatus(ctx context.Context, actorUserID string, in services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error)
+	AssignStepApprover(ctx context.Context, actorUserID string, in services.AssignStepApproverInput) (services.AssignStepApproverResult, error)
+	SubmitStepForApproval(ctx context.Context, actorUserID string, in services.SubmitStepForApprovalInput) (services.SubmitStepForApprovalResult, error)
+	ApproveSubmittedStep(ctx context.Context, actorUserID string, in services.DecideStepApprovalInput) (services.DecideStepApprovalResult, error)
+	RejectSubmittedStep(ctx context.Context, actorUserID string, in services.DecideStepApprovalInput) (services.DecideStepApprovalResult, error)
 }
 
 type StepInstanceHTTP struct {
@@ -49,13 +53,22 @@ type UpdateStepStatusRequest struct {
 	CompletionMethod *string `json:"completion_method"`
 }
 
+type AssignStepApproverRequest struct {
+	ApproverUserID string  `json:"approver_user_id" binding:"required"`
+	Reason         *string `json:"reason"`
+}
+
+type RejectSubmittedStepRequest struct {
+	Reason string `json:"reason" binding:"required"`
+}
+
 // CreateStepInstance godoc
 // @Summary Create step instance
 // @Description Adds a template-backed step instance to a phase instance.
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateStepInstanceRequest true "Step instance payload"
 // @Success 201 {object} models.StepInstance
 // @Failure 400 {object} ErrorResponse
@@ -127,7 +140,7 @@ func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_instance_id path string true "Step instance ID"
 // @Param request body AssignStepOwnerRequest true "Owner assignment payload"
 // @Success 200 {object} models.StepInstance
@@ -192,7 +205,7 @@ func (h *StepInstanceHTTP) AssignStepOwner(c *gin.Context) {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_instance_id path string true "Phase instance ID"
 // @Param request body CreateClientStepRequest true "Client step payload"
 // @Success 201 {object} models.StepInstance
@@ -269,7 +282,7 @@ func (h *StepInstanceHTTP) CreateClientStep(c *gin.Context) {
 // @Tags Step Instances
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_instance_id path string true "Step instance ID"
 // @Param request body UpdateStepStatusRequest true "Step status payload"
 // @Success 200 {object} services.UpdateStepStatusResult
@@ -315,6 +328,8 @@ func (h *StepInstanceHTTP) UpdateStepStatus(c *gin.Context) {
 		switch err {
 		case models.ErrForbidden:
 			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrAttachmentRequired:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "attachment required before progression"})
 		case models.ErrValidation:
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid status transition"})
 		case models.ErrNotFound:
@@ -328,4 +343,146 @@ func (h *StepInstanceHTTP) UpdateStepStatus(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *StepInstanceHTTP) AssignStepApprover(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	stepInstanceID := strings.TrimSpace(c.Param("step_instance_id"))
+	if stepInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance_id"})
+		return
+	}
+	var req AssignStepApproverRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	approverUserID := strings.TrimSpace(req.ApproverUserID)
+	reason := (*string)(nil)
+	if req.Reason != nil {
+		trimmed := strings.TrimSpace(*req.Reason)
+		reason = &trimmed
+	}
+	out, err := h.Svc.AssignStepApprover(c.Request.Context(), actorUserID, services.AssignStepApproverInput{
+		StepInstanceID: stepInstanceID,
+		ApproverUserID: approverUserID,
+		Reason:         reason,
+	})
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid approver assignment"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to assign step approver"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.StepInstance)
+}
+
+func (h *StepInstanceHTTP) SubmitStepForApproval(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	stepInstanceID := strings.TrimSpace(c.Param("step_instance_id"))
+	if stepInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance_id"})
+		return
+	}
+	out, err := h.Svc.SubmitStepForApproval(c.Request.Context(), actorUserID, services.SubmitStepForApprovalInput{
+		StepInstanceID: stepInstanceID,
+	})
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrAttachmentRequired:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "attachment required before progression"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid submit transition"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit step for approval"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.StepInstance)
+}
+
+func (h *StepInstanceHTTP) ApproveSubmittedStep(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	stepInstanceID := strings.TrimSpace(c.Param("step_instance_id"))
+	if stepInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance_id"})
+		return
+	}
+	out, err := h.Svc.ApproveSubmittedStep(c.Request.Context(), actorUserID, services.DecideStepApprovalInput{
+		StepInstanceID: stepInstanceID,
+	})
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid approval transition"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to approve submitted step"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.StepInstance)
+}
+
+func (h *StepInstanceHTTP) RejectSubmittedStep(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	stepInstanceID := strings.TrimSpace(c.Param("step_instance_id"))
+	if stepInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance_id"})
+		return
+	}
+	var req RejectSubmittedStepRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	out, err := h.Svc.RejectSubmittedStep(c.Request.Context(), actorUserID, services.DecideStepApprovalInput{
+		StepInstanceID: stepInstanceID,
+		Reason:         &reason,
+	})
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid rejection transition"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reject submitted step"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.StepInstance)
 }

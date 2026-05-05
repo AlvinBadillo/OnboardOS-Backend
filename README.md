@@ -21,7 +21,7 @@ make swagger
 Run the backend locally from the host machine:
 
 ```
-PORT=8080 DATABASE_URL=postgres://onboarding:onboarding@localhost:5432/onboarding?sslmode=disable make run
+PORT=8080 DATABASE_URL=postgres://onboarding:onboarding@localhost:5432/onboarding?sslmode=disable AUTH_SECRET=replace-with-a-long-random-secret make run
 ```
 
 Open the interactive Swagger UI locally:
@@ -30,7 +30,9 @@ Open the interactive Swagger UI locally:
 http://localhost:8080/swagger/index.html
 ```
 
-Protected routes in Swagger use the development auth header `X-User-Id`. Use an existing user UUID when authorizing requests in the UI.
+Protected routes require a JWT from `POST /auth/login`. Browser clients can rely on the HttpOnly session cookie set by login; API clients can send `Authorization: Bearer <token>`.
+
+For local-only debugging, `DEV_AUTH_ENABLED=true` allows `X-User-Id: <uuid>` after the backend verifies that the referenced user exists and is active. Keep this disabled in production.
 
 ---
 
@@ -111,6 +113,49 @@ Defines the API server port. Example: 8080
 
 DATABASE_URL  
 PostgreSQL connection string used by the backend to connect to the database.
+
+AUTH_SECRET  
+Secret used to sign JWT sessions. Required when `APP_ENV=production`; use a long random value.
+
+APP_ENV  
+Runtime environment name. Defaults to `development`. Set `APP_ENV=production` for production deployments.
+
+Optional auth variables:
+
+AUTH_TOKEN_TTL  
+JWT lifetime as a Go duration. Defaults to `12h`.
+
+AUTH_COOKIE_NAME  
+HttpOnly session cookie name. Defaults to `onboardos_session`.
+
+AUTH_COOKIE_SECURE  
+Whether the session cookie requires HTTPS. Defaults to `true` when `APP_ENV=production`, otherwise `false`.
+
+DEV_AUTH_ENABLED  
+Set to `true` only for local development/test workflows that intentionally need `X-User-Id` auth bypass support.
+
+## Authentication
+
+This backend uses local email/password login with bcrypt password hashes stored in `app_user.password_hash`. Users without a password hash cannot log in with `/auth/login`.
+
+```
+curl -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"password123"}'
+```
+
+Successful login returns a JWT, sets an HttpOnly `SameSite=Lax` session cookie, and exposes the authenticated identity through:
+
+```
+curl http://localhost:8080/auth/me \
+  -H "Authorization: Bearer <token>"
+```
+
+Production security assumptions:
+- TLS terminates before the API when cookies are used.
+- `AUTH_SECRET` is private, random, and rotated through deployment configuration.
+- `DEV_AUTH_ENABLED` is never enabled in production.
+- Inactive users (`app_user.is_active=false`) are blocked from login and authenticated requests.
 
 ---
 

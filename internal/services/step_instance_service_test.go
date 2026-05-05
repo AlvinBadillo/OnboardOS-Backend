@@ -394,8 +394,8 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 		storeResult data_access.UpdateStepStatusStoreResult
 		storeErr    error
 
-		wantErrIs          error
-		expectStoreCalled  bool
+		wantErrIs         error
+		expectStoreCalled bool
 	}{
 		{
 			name:      "forbidden when actor lacks role",
@@ -502,4 +502,17 @@ func ptrString(v string) *string {
 
 func ptrInt(v int) *int {
 	return &v
+}
+
+func TestStepInstanceService_ApproveSubmittedStep_Unauthorized(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(MockStepInstanceRepository)
+
+	repo.On("IsAssignedApprover", ctx, "step-1", actor).Return(false, nil)
+	repo.On("IsAdmin", ctx, actor).Return(false, nil)
+
+	svc := NewStepInstanceService(repo)
+	_, err := svc.ApproveSubmittedStep(ctx, actor, DecideStepApprovalInput{StepInstanceID: "step-1"})
+	require.ErrorIs(t, err, models.ErrForbidden)
 }

@@ -16,6 +16,11 @@ type StepInstanceRepository interface {
 	IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error)
 	AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error)
 	UpdateStepStatus(ctx context.Context, p data_access.UpdateStepStatusParams) (data_access.UpdateStepStatusStoreResult, error)
+	IsAdmin(ctx context.Context, userID string) (bool, error)
+	IsAssignedApprover(ctx context.Context, stepInstanceID string, userID string) (bool, error)
+	AssignStepApprover(ctx context.Context, p data_access.AssignStepApproverParams) (models.StepInstance, error)
+	SubmitStepForApproval(ctx context.Context, p data_access.SubmitStepForApprovalParams) (models.StepInstance, error)
+	DecideStepApproval(ctx context.Context, p data_access.DecideStepApprovalParams) (models.StepInstance, error)
 }
 
 type StepInstanceService struct {
@@ -70,6 +75,33 @@ type UpdateStepStatusResult struct {
 	NextPhaseActivated bool                `json:"next_phase_activated"`
 }
 
+type AssignStepApproverInput struct {
+	StepInstanceID string
+	ApproverUserID string
+	Reason         *string
+}
+
+type AssignStepApproverResult struct {
+	StepInstance models.StepInstance `json:"step_instance"`
+}
+
+type SubmitStepForApprovalInput struct {
+	StepInstanceID string
+}
+
+type SubmitStepForApprovalResult struct {
+	StepInstance models.StepInstance `json:"step_instance"`
+}
+
+type DecideStepApprovalInput struct {
+	StepInstanceID string
+	Reason         *string
+}
+
+type DecideStepApprovalResult struct {
+	StepInstance models.StepInstance `json:"step_instance"`
+}
+
 func (s *StepInstanceService) CreateStepInstance(ctx context.Context, actorUserID string, in CreateStepInstanceInput) (CreateStepInstanceResult, error) {
 	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
 	if err != nil {
@@ -90,7 +122,7 @@ func (s *StepInstanceService) CreateStepInstance(ctx context.Context, actorUserI
 		status = "not_started"
 	}
 	switch status {
-	case "not_started", "in_progress", "completed", "skipped", "blocked":
+	case "not_started", "in_progress", "completed", "skipped", "blocked", "submitted":
 	default:
 		return CreateStepInstanceResult{}, models.ErrValidation
 	}
@@ -160,6 +192,128 @@ func (s *StepInstanceService) CreateClientStep(ctx context.Context, actorUserID 
 	}
 
 	return CreateStepInstanceResult{StepInstance: created}, nil
+}
+
+func (s *StepInstanceService) AssignStepApprover(ctx context.Context, actorUserID string, in AssignStepApproverInput) (AssignStepApproverResult, error) {
+	allowed, err := s.Steps.CanAssignStepOwners(ctx, actorUserID)
+	if err != nil {
+		return AssignStepApproverResult{}, err
+	}
+	if !allowed {
+		return AssignStepApproverResult{}, models.ErrForbidden
+	}
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	approverUserID := strings.TrimSpace(in.ApproverUserID)
+	if stepInstanceID == "" || approverUserID == "" {
+		return AssignStepApproverResult{}, models.ErrValidation
+	}
+	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, approverUserID)
+	if err != nil {
+		return AssignStepApproverResult{}, err
+	}
+	if !assignable {
+		return AssignStepApproverResult{}, models.ErrValidation
+	}
+	out, err := s.Steps.AssignStepApprover(ctx, data_access.AssignStepApproverParams{
+		StepInstanceID:  stepInstanceID,
+		ApproverUserID:  approverUserID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Reason:          in.Reason,
+	})
+	if err != nil {
+		return AssignStepApproverResult{}, err
+	}
+	return AssignStepApproverResult{StepInstance: out}, nil
+}
+
+func (s *StepInstanceService) SubmitStepForApproval(ctx context.Context, actorUserID string, in SubmitStepForApprovalInput) (SubmitStepForApprovalResult, error) {
+	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
+	if err != nil {
+		return SubmitStepForApprovalResult{}, err
+	}
+	if !allowed {
+		return SubmitStepForApprovalResult{}, models.ErrForbidden
+	}
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	if stepInstanceID == "" {
+		return SubmitStepForApprovalResult{}, models.ErrValidation
+	}
+	out, err := s.Steps.SubmitStepForApproval(ctx, data_access.SubmitStepForApprovalParams{
+		StepInstanceID:    stepInstanceID,
+		SubmittedByUserID: strings.TrimSpace(actorUserID),
+	})
+	if err != nil {
+		return SubmitStepForApprovalResult{}, err
+	}
+	return SubmitStepForApprovalResult{StepInstance: out}, nil
+}
+
+func (s *StepInstanceService) ApproveSubmittedStep(ctx context.Context, actorUserID string, in DecideStepApprovalInput) (DecideStepApprovalResult, error) {
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	if stepInstanceID == "" {
+		return DecideStepApprovalResult{}, models.ErrValidation
+	}
+	isApprover, err := s.Steps.IsAssignedApprover(ctx, stepInstanceID, strings.TrimSpace(actorUserID))
+	if err != nil {
+		return DecideStepApprovalResult{}, err
+	}
+	isAdmin := false
+	if !isApprover {
+		isAdmin, err = s.Steps.IsAdmin(ctx, strings.TrimSpace(actorUserID))
+		if err != nil {
+			return DecideStepApprovalResult{}, err
+		}
+	}
+	if !isApprover && !isAdmin {
+		return DecideStepApprovalResult{}, models.ErrForbidden
+	}
+	out, err := s.Steps.DecideStepApproval(ctx, data_access.DecideStepApprovalParams{
+		StepInstanceID:  stepInstanceID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Approve:         true,
+	})
+	if err != nil {
+		return DecideStepApprovalResult{}, err
+	}
+	return DecideStepApprovalResult{StepInstance: out}, nil
+}
+
+func (s *StepInstanceService) RejectSubmittedStep(ctx context.Context, actorUserID string, in DecideStepApprovalInput) (DecideStepApprovalResult, error) {
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	if stepInstanceID == "" {
+		return DecideStepApprovalResult{}, models.ErrValidation
+	}
+	reason := ""
+	if in.Reason != nil {
+		reason = strings.TrimSpace(*in.Reason)
+	}
+	if reason == "" {
+		return DecideStepApprovalResult{}, models.ErrValidation
+	}
+	isApprover, err := s.Steps.IsAssignedApprover(ctx, stepInstanceID, strings.TrimSpace(actorUserID))
+	if err != nil {
+		return DecideStepApprovalResult{}, err
+	}
+	isAdmin := false
+	if !isApprover {
+		isAdmin, err = s.Steps.IsAdmin(ctx, strings.TrimSpace(actorUserID))
+		if err != nil {
+			return DecideStepApprovalResult{}, err
+		}
+	}
+	if !isApprover && !isAdmin {
+		return DecideStepApprovalResult{}, models.ErrForbidden
+	}
+	out, err := s.Steps.DecideStepApproval(ctx, data_access.DecideStepApprovalParams{
+		StepInstanceID:  stepInstanceID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Approve:         false,
+		Reason:          &reason,
+	})
+	if err != nil {
+		return DecideStepApprovalResult{}, err
+	}
+	return DecideStepApprovalResult{StepInstance: out}, nil
 }
 
 func (s *StepInstanceService) AssignStepOwner(ctx context.Context, actorUserID string, in AssignStepOwnerInput) (AssignStepOwnerResult, error) {

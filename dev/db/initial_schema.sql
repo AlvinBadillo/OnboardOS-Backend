@@ -7,9 +7,12 @@ CREATE TABLE IF NOT EXISTS app_user (
     user_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
     email text NOT NULL UNIQUE,
+    password_hash text NULL,
     is_active boolean NOT NULL DEFAULT true,
     client_id uuid NULL
 );
+
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS password_hash text NULL;
 
 CREATE TABLE IF NOT EXISTS client (
     client_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -195,6 +198,7 @@ CREATE TABLE IF NOT EXISTS step_instance (
         status IN (
             'not_started',
             'in_progress',
+            'submitted',
             'completed',
             'skipped',
             'blocked'
@@ -211,6 +215,13 @@ CREATE INDEX IF NOT EXISTS idx_step_instance_phase ON step_instance (phase_insta
 CREATE INDEX IF NOT EXISTS idx_step_instance_template ON step_instance (step_template_id);
 
 CREATE INDEX IF NOT EXISTS idx_step_instance_owner ON step_instance (owner_user_id);
+ALTER TABLE step_instance
+    ADD COLUMN IF NOT EXISTS requires_approval boolean NOT NULL DEFAULT false;
+ALTER TABLE step_instance
+    ADD COLUMN IF NOT EXISTS requires_attachment boolean NOT NULL DEFAULT false;
+ALTER TABLE step_instance
+    ADD COLUMN IF NOT EXISTS approver_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_step_instance_approver ON step_instance (approver_user_id);
 
 CREATE INDEX idx_onboarding_instance_status ON onboarding_instance (status);
 
@@ -271,6 +282,9 @@ CREATE TABLE IF NOT EXISTS onboarding_template_assignment_audit (
     instance_id uuid NOT NULL REFERENCES onboarding_instance (instance_id) ON DELETE CASCADE,
     assigned_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
     override_used boolean NOT NULL DEFAULT false,
+    action text NOT NULL DEFAULT 'onboarding_created' CHECK (action IN ('onboarding_created', 'onboarding_override_cancelled')),
+    override_reason text NULL,
+    replaced_instance_id uuid NULL REFERENCES onboarding_instance (instance_id) ON DELETE SET NULL,
     assigned_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -304,3 +318,44 @@ CREATE TABLE IF NOT EXISTS step_status_change_audit (
 );
 
 CREATE INDEX IF NOT EXISTS idx_step_status_audit_step ON step_status_change_audit (step_instance_id);
+
+CREATE TABLE IF NOT EXISTS step_attachment (
+    attachment_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    uploader_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    file_name text NOT NULL,
+    content_type text NOT NULL,
+    file_size_bytes bigint NOT NULL CHECK (file_size_bytes > 0),
+    storage_path text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_attachment_step ON step_attachment (step_instance_id);
+
+CREATE TABLE IF NOT EXISTS step_approval_request (
+    request_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    approver_user_id uuid NOT NULL REFERENCES app_user (user_id) ON DELETE RESTRICT,
+    submitted_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    submitted_at timestamptz NOT NULL DEFAULT now(),
+    status text NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+    decided_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    decided_at timestamptz NULL,
+    rejection_reason text NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_approval_request_step ON step_approval_request (step_instance_id);
+CREATE INDEX IF NOT EXISTS idx_step_approval_request_step_pending ON step_approval_request (step_instance_id, status);
+
+CREATE TABLE IF NOT EXISTS step_approval_audit (
+    approval_audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    request_id uuid NULL REFERENCES step_approval_request (request_id) ON DELETE SET NULL,
+    action text NOT NULL CHECK (action IN ('step_submitted', 'step_approved', 'step_rejected', 'approver_changed')),
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    approver_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    reason text NULL,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_approval_audit_step ON step_approval_audit (step_instance_id);

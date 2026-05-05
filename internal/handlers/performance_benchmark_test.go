@@ -37,11 +37,16 @@ func (s benchmarkClientService) UpdateClient(context.Context, string, services.U
 
 type benchmarkUserService struct {
 	listResult   services.ListUsersResult
+	getResult    services.GetUserByIDResult
 	createResult services.CreateUserResult
 }
 
 func (s benchmarkUserService) ListUsers(context.Context, string, services.ListUsersInput) (services.ListUsersResult, error) {
 	return s.listResult, nil
+}
+
+func (s benchmarkUserService) GetUserByID(context.Context, string, string) (services.GetUserByIDResult, error) {
+	return s.getResult, nil
 }
 
 func (s benchmarkUserService) CreateUser(context.Context, string, services.CreateUserInput) (services.CreateUserResult, error) {
@@ -161,9 +166,12 @@ func (s benchmarkPhaseInstanceService) CompletePhase(context.Context, string, se
 }
 
 type benchmarkStepInstanceService struct {
-	createResult services.CreateStepInstanceResult
-	assignResult services.AssignStepOwnerResult
-	updateResult services.UpdateStepStatusResult
+	createResult         services.CreateStepInstanceResult
+	assignResult         services.AssignStepOwnerResult
+	updateResult         services.UpdateStepStatusResult
+	assignApproverResult services.AssignStepApproverResult
+	submitApprovalResult services.SubmitStepForApprovalResult
+	decideApprovalResult services.DecideStepApprovalResult
 }
 
 func (s benchmarkStepInstanceService) CreateStepInstance(context.Context, string, services.CreateStepInstanceInput) (services.CreateStepInstanceResult, error) {
@@ -180,6 +188,22 @@ func (s benchmarkStepInstanceService) AssignStepOwner(context.Context, string, s
 
 func (s benchmarkStepInstanceService) UpdateStepStatus(context.Context, string, services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error) {
 	return s.updateResult, nil
+}
+
+func (s benchmarkStepInstanceService) AssignStepApprover(context.Context, string, services.AssignStepApproverInput) (services.AssignStepApproverResult, error) {
+	return s.assignApproverResult, nil
+}
+
+func (s benchmarkStepInstanceService) SubmitStepForApproval(context.Context, string, services.SubmitStepForApprovalInput) (services.SubmitStepForApprovalResult, error) {
+	return s.submitApprovalResult, nil
+}
+
+func (s benchmarkStepInstanceService) ApproveSubmittedStep(context.Context, string, services.DecideStepApprovalInput) (services.DecideStepApprovalResult, error) {
+	return s.decideApprovalResult, nil
+}
+
+func (s benchmarkStepInstanceService) RejectSubmittedStep(context.Context, string, services.DecideStepApprovalInput) (services.DecideStepApprovalResult, error) {
+	return s.decideApprovalResult, nil
 }
 
 type benchmarkStepBlockerService struct {

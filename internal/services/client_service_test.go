@@ -252,7 +252,7 @@ func TestClientService_GetClientByID(t *testing.T) {
 	users := new(MockUserAuthorizer)
 	clients := new(MockClientRepository)
 
-	users.On("CanCreateClient", ctx, actor).Return(true, nil)
+	users.On("CanViewClient", ctx, actor, "client-001").Return(true, nil)
 	clients.On("GetClientByID", ctx, actor, "client-001").Return(data_access.ClientDetails{
 		ClientID: "client-001",
 		Name:     "Acme",

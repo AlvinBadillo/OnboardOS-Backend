@@ -35,6 +35,11 @@ func (m *mockUserRepository) ListUsers(ctx context.Context, search string, limit
 	return args.Get(0).([]data_access.UserListItem), args.Error(1)
 }
 
+func (m *mockUserRepository) GetUserByID(ctx context.Context, userID string) (data_access.UserListItem, error) {
+	args := m.Called(ctx, userID)
+	return args.Get(0).(data_access.UserListItem), args.Error(1)
+}
+
 func (m *mockUserRepository) CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(data_access.UserListItem), args.Error(1)
@@ -70,6 +75,26 @@ func TestUserService_ListUsers_Forbidden(t *testing.T) {
 	_, err := svc.ListUsers(ctx, actor, ListUsersInput{})
 	require.ErrorIs(t, err, models.ErrForbidden)
 	repo.AssertNotCalled(t, "ListUsers")
+}
+
+func TestUserService_GetUserByID(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanListUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, "u-1").Return(data_access.UserListItem{
+		UserID:   "u-1",
+		Name:     "John Doe",
+		Email:    "john@example.com",
+		IsActive: true,
+		Roles:    []string{"admin"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.GetUserByID(ctx, actor, "u-1")
+	require.NoError(t, err)
+	require.Equal(t, "u-1", out.User.UserID)
 }
 
 func TestUserService_CreateUser(t *testing.T) {

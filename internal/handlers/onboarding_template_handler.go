@@ -55,7 +55,7 @@ type UpdateOnboardingTemplateRequest struct {
 // @Tags Onboarding Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateOnboardingTemplateRequest true "Onboarding template payload"
 // @Success 201 {object} models.OnboardingTemplate
 // @Failure 400 {object} ErrorResponse
@@ -138,7 +138,7 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 // @Description Returns onboarding templates with optional search and pagination.
 // @Tags Onboarding Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param search query string false "Filter by template name"
 // @Param limit query int false "Maximum number of records to return"
 // @Param offset query int false "Number of records to skip"
@@ -197,7 +197,7 @@ func (h *OnboardingTemplateHTTP) ListOnboardingTemplates(c *gin.Context) {
 // @Description Returns a single onboarding template with its phases and tasks.
 // @Tags Onboarding Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param template_id path string true "Template ID"
 // @Success 200 {object} models.OnboardingTemplate
 // @Failure 400 {object} ErrorResponse
@@ -243,7 +243,7 @@ func (h *OnboardingTemplateHTTP) GetOnboardingTemplateByID(c *gin.Context) {
 // @Tags Onboarding Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param template_id path string true "Template ID"
 // @Param request body UpdateOnboardingTemplateRequest true "Template metadata update payload"
 // @Success 200 {object} models.OnboardingTemplate
@@ -315,7 +315,7 @@ func (h *OnboardingTemplateHTTP) UpdateOnboardingTemplate(c *gin.Context) {
 // @Description Publishes an onboarding template so it can be used to create onboarding instances.
 // @Tags Onboarding Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param template_id path string true "Template ID"
 // @Success 200 {object} models.OnboardingTemplate
 // @Failure 400 {object} ErrorResponse

@@ -9,6 +9,7 @@ import (
 
 type UserAuthorizer interface {
 	CanCreateClient(ctx context.Context, userID string) (bool, error)
+	CanViewClient(ctx context.Context, userID string, clientID string) (bool, error)
 }
 
 type ClientRepository interface {
@@ -158,7 +159,7 @@ func (s *ClientService) ListClients(ctx context.Context, actorUserID string, in 
 }
 
 func (s *ClientService) GetClientByID(ctx context.Context, actorUserID string, clientID string) (GetClientByIDResult, error) {
-	allowed, err := s.Users.CanCreateClient(ctx, actorUserID)
+	allowed, err := s.Users.CanViewClient(ctx, actorUserID, clientID)
 	if err != nil {
 		return GetClientByIDResult{}, err
 	}

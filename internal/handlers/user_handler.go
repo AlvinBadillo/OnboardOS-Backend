@@ -14,6 +14,7 @@ import (
 
 type UserReader interface {
 	ListUsers(ctx context.Context, actorUserID string, in services.ListUsersInput) (services.ListUsersResult, error)
+	GetUserByID(ctx context.Context, actorUserID string, userID string) (services.GetUserByIDResult, error)
 	CreateUser(ctx context.Context, actorUserID string, in services.CreateUserInput) (services.CreateUserResult, error)
 }
 
@@ -24,6 +25,7 @@ type UserHTTP struct {
 type CreateUserRequest struct {
 	Name     string   `json:"name" binding:"required"`
 	Email    string   `json:"email" binding:"required"`
+	Password *string  `json:"password"`
 	IsActive *bool    `json:"is_active"`
 	ClientID *string  `json:"client_id"`
 	Roles    []string `json:"roles"`
@@ -36,7 +38,7 @@ var userEmailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 // @Description Returns application users for assignment and admin workflows.
 // @Tags Users
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param search query string false "Filter by user name or email"
 // @Param limit query int false "Maximum number of records to return"
 // @Param offset query int false "Number of records to skip"
@@ -89,13 +91,51 @@ func (h *UserHTTP) ListUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, out.Users)
 }
 
+// GetUserByID godoc
+// @Summary Get user by ID
+// @Description Returns a single user by user_id.
+// @Tags Users
+// @Produce json
+// @Security DevUserIDAuth
+// @Param user_id path string true "User ID"
+// @Success 200 {object} data_access.UserListItem
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /users/{user_id} [get]
+func (h *UserHTTP) GetUserByID(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	userID := strings.TrimSpace(c.Param("user_id"))
+	out, err := h.Svc.GetUserByID(c.Request.Context(), actorUserID, userID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get user"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.User)
+}
+
 // CreateUser godoc
 // @Summary Create user
 // @Description Creates an application user and optionally assigns client membership and roles.
 // @Tags Users
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param request body CreateUserRequest true "User payload"
 // @Success 201 {object} data_access.UserListItem
 // @Failure 400 {object} ErrorResponse
@@ -125,6 +165,7 @@ func (h *UserHTTP) CreateUser(c *gin.Context) {
 	out, err := h.Svc.CreateUser(c.Request.Context(), actorUserID, services.CreateUserInput{
 		Name:     req.Name,
 		Email:    req.Email,
+		Password: req.Password,
 		IsActive: req.IsActive,
 		ClientID: req.ClientID,
 		Roles:    req.Roles,

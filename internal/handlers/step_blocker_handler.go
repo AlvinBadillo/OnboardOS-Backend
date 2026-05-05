@@ -44,7 +44,7 @@ type CloseStepBlockerRequest struct {
 // @Tags Step Blockers
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_instance_id path string true "Step instance ID"
 // @Param request body CreateStepBlockerRequest true "Step blocker payload"
 // @Success 201 {object} models.StepBlocker
@@ -93,7 +93,7 @@ func (h *StepBlockerHTTP) CreateStepBlocker(c *gin.Context) {
 // @Tags Step Blockers
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param blocker_id path string true "Blocker ID"
 // @Param request body UpdateStepBlockerStatusRequest true "Step blocker status payload"
 // @Success 200 {object} models.StepBlocker
@@ -143,7 +143,7 @@ func (h *StepBlockerHTTP) UpdateStepBlockerStatus(c *gin.Context) {
 // @Tags Step Blockers
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param blocker_id path string true "Blocker ID"
 // @Param request body CloseStepBlockerRequest true "Step blocker close payload"
 // @Success 200 {object} models.StepBlocker

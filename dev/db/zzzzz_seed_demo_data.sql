@@ -115,6 +115,44 @@ VALUES
     (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev'),
     '2026-03-12T11:20:00Z',
     '2026-03-12T11:20:00Z'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000006',
+    'Seed Atlas Manufacturing',
+    'seed.client.atlas@local.dev',
+    'Nadia Lopez',
+    'nadia.lopez@atlas-seed.local.dev',
+    '+1 787 555 0106',
+    'US',
+    'Marco Dunn',
+    'marco.dunn@atlas-seed.local.dev',
+    'America/Chicago',
+    '88 Industrial Way, Austin, TX',
+    'Draft client with an active onboarding and pending approvals.',
+    'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager.2@local.dev'),
+    (SELECT user_id FROM app_user WHERE email = 'seed.account.manager.2@local.dev'),
+    '2026-03-18T10:00:00Z',
+    '2026-03-28T12:00:00Z'
+  ),
+  (
+    '10000000-0000-0000-0000-000000000007',
+    'Seed Borealis Energy',
+    'seed.client.borealis@local.dev',
+    'Rene Velez',
+    'rene.velez@borealis-seed.local.dev',
+    '+1 787 555 0107',
+    'CA',
+    NULL,
+    NULL,
+    'America/Toronto',
+    '11 Grid Ave, Toronto, ON',
+    'Draft client with a not-started onboarding for status transition testing.',
+    'draft',
+    (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager.3@local.dev'),
+    (SELECT user_id FROM app_user WHERE email = 'seed.account.manager.3@local.dev'),
+    '2026-03-19T09:30:00Z',
+    '2026-03-29T09:30:00Z'
   )
 ON CONFLICT (client_id) DO UPDATE
 SET
@@ -147,16 +185,22 @@ WITH seed_client_users(role_name, name, email, client_id) AS (
     ('viewer',             'Seed Harbor Compliance Viewer',    'seed.client.user.harbor.compliance@local.dev','10000000-0000-0000-0000-000000000004'),
     ('account_manager',    'Seed Harbor Partner Manager',      'seed.client.user.harbor.partner@local.dev',  '10000000-0000-0000-0000-000000000004'),
     ('viewer',             'Seed Solstice Executive Viewer',   'seed.client.user.solstice.exec@local.dev',   '10000000-0000-0000-0000-000000000005'),
-    ('admin',              'Seed Solstice Program Owner',      'seed.client.user.solstice.owner@local.dev',  '10000000-0000-0000-0000-000000000005')
+    ('admin',              'Seed Solstice Program Owner',      'seed.client.user.solstice.owner@local.dev',  '10000000-0000-0000-0000-000000000005'),
+    ('viewer',             'Seed Atlas Ops Viewer',            'seed.client.user.atlas.ops@local.dev',       '10000000-0000-0000-0000-000000000006'),
+    ('account_manager',    'Seed Atlas Partner Manager',       'seed.client.user.atlas.partner@local.dev',   '10000000-0000-0000-0000-000000000006'),
+    ('viewer',             'Seed Borealis Ops Viewer',         'seed.client.user.borealis.ops@local.dev',    '10000000-0000-0000-0000-000000000007'),
+    ('onboarding_manager', 'Seed Borealis Onboarding Lead',    'seed.client.user.borealis.onboarding@local.dev', '10000000-0000-0000-0000-000000000007')
 )
-INSERT INTO app_user (name, email, is_active, client_id)
+INSERT INTO app_user (name, email, is_active, client_id, password_hash)
 SELECT su.name, su.email, true, su.client_id::uuid
+  , crypt('SeedUser123!', gen_salt('bf'))
 FROM seed_client_users su
 ON CONFLICT (email) DO UPDATE
 SET
   name = EXCLUDED.name,
   is_active = true,
-  client_id = EXCLUDED.client_id;
+  client_id = EXCLUDED.client_id,
+  password_hash = crypt('SeedUser123!', gen_salt('bf'));
 
 WITH seed_client_users(role_name, email) AS (
   VALUES
@@ -169,7 +213,11 @@ WITH seed_client_users(role_name, email) AS (
     ('viewer',             'seed.client.user.harbor.compliance@local.dev'),
     ('account_manager',    'seed.client.user.harbor.partner@local.dev'),
     ('viewer',             'seed.client.user.solstice.exec@local.dev'),
-    ('admin',              'seed.client.user.solstice.owner@local.dev')
+    ('admin',              'seed.client.user.solstice.owner@local.dev'),
+    ('viewer',             'seed.client.user.atlas.ops@local.dev'),
+    ('account_manager',    'seed.client.user.atlas.partner@local.dev'),
+    ('viewer',             'seed.client.user.borealis.ops@local.dev'),
+    ('onboarding_manager', 'seed.client.user.borealis.onboarding@local.dev')
 )
 INSERT INTO user_role (user_id, role_id)
 SELECT u.user_id, r.role_id
@@ -262,7 +310,9 @@ VALUES
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'cancelled', '2026-01-15T09:30:00Z'),
   ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'active', '2026-03-12T14:00:00Z'),
   ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000002', 'completed', '2026-02-10T10:00:00Z'),
-  ('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', 'not_started', '2026-03-20T09:00:00Z')
+  ('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', 'not_started', '2026-03-20T09:00:00Z'),
+  ('30000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000006', '20000000-0000-0000-0000-000000000002', 'active', '2026-03-25T09:00:00Z'),
+  ('30000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000007', '20000000-0000-0000-0000-000000000001', 'not_started', '2026-03-26T09:00:00Z')
 ON CONFLICT (instance_id) DO UPDATE
 SET
   client_id = EXCLUDED.client_id,
@@ -298,7 +348,13 @@ VALUES
   ('31000000-0000-0000-0000-000000000023', '30000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000013', 3, 'Launch Governance', NULL, 4, NULL, false, NULL, 'completed', '2026-02-22T15:30:00Z', (SELECT user_id FROM app_user WHERE email = 'seed.admin@local.dev')),
   ('31000000-0000-0000-0000-000000000031', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000011', 1, 'Commercial Alignment', NULL, 5, NULL, false, NULL, 'not_started', NULL, NULL),
   ('31000000-0000-0000-0000-000000000032', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000012', 2, 'Technical Deployment', NULL, 8, NULL, false, NULL, 'not_started', NULL, NULL),
-  ('31000000-0000-0000-0000-000000000033', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000013', 3, 'Launch Governance', NULL, 4, NULL, false, NULL, 'not_started', NULL, NULL)
+  ('31000000-0000-0000-0000-000000000033', '30000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000013', 3, 'Launch Governance', NULL, 4, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000041', '30000000-0000-0000-0000-000000000005', '21000000-0000-0000-0000-000000000011', 1, 'Commercial Alignment', NULL, 5, NULL, false, NULL, 'in_progress', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000042', '30000000-0000-0000-0000-000000000005', '21000000-0000-0000-0000-000000000012', 2, 'Technical Deployment', NULL, 8, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000043', '30000000-0000-0000-0000-000000000005', '21000000-0000-0000-0000-000000000013', 3, 'Launch Governance', NULL, 4, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000051', '30000000-0000-0000-0000-000000000006', '21000000-0000-0000-0000-000000000001', 1, 'Discovery', NULL, 5, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000052', '30000000-0000-0000-0000-000000000006', '21000000-0000-0000-0000-000000000002', 2, 'Workspace Setup', NULL, 7, NULL, false, NULL, 'not_started', NULL, NULL),
+  ('31000000-0000-0000-0000-000000000053', '30000000-0000-0000-0000-000000000006', '21000000-0000-0000-0000-000000000003', 3, 'Go-Live', NULL, 5, NULL, false, NULL, 'not_started', NULL, NULL)
 ON CONFLICT (phase_instance_id) DO UPDATE
 SET
   instance_id = EXCLUDED.instance_id,
@@ -364,7 +420,25 @@ VALUES
   ('32000000-0000-0000-0000-000000000046', '31000000-0000-0000-0000-000000000032', '22000000-0000-0000-0000-000000000016', 'Integration smoke test passed', 3, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
   ('32000000-0000-0000-0000-000000000047', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000017', 'Executive sign-off recorded', 1, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
   ('32000000-0000-0000-0000-000000000048', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000018', 'Production cutover completed', 2, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
-  ('32000000-0000-0000-0000-000000000049', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000019', 'Hypercare check-in logged', 3, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL)
+  ('32000000-0000-0000-0000-000000000049', '31000000-0000-0000-0000-000000000033', '22000000-0000-0000-0000-000000000019', 'Hypercare check-in logged', 3, 'not_started', 'internal_team', NULL, '2026-03-20T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000061', '31000000-0000-0000-0000-000000000041', '22000000-0000-0000-0000-000000000011', 'MSA and order form verified', 1, 'completed', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager.2@local.dev'), '2026-03-25T09:00:00Z', '2026-03-25T10:10:00Z'),
+  ('32000000-0000-0000-0000-000000000062', '31000000-0000-0000-0000-000000000041', '22000000-0000-0000-0000-000000000012', 'Security review approved', 2, 'submitted', 'internal_team', (SELECT user_id FROM app_user WHERE email = 'seed.admin.2@local.dev'), '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000063', '31000000-0000-0000-0000-000000000041', '22000000-0000-0000-0000-000000000013', 'Procurement contacts confirmed', 3, 'not_started', 'client', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000064', '31000000-0000-0000-0000-000000000042', '22000000-0000-0000-0000-000000000014', 'SSO configured', 1, 'not_started', 'internal_team', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000065', '31000000-0000-0000-0000-000000000042', '22000000-0000-0000-0000-000000000015', 'Sandbox validated', 2, 'not_started', 'internal_team', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000066', '31000000-0000-0000-0000-000000000042', '22000000-0000-0000-0000-000000000016', 'Integration smoke test passed', 3, 'not_started', 'internal_team', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000067', '31000000-0000-0000-0000-000000000043', '22000000-0000-0000-0000-000000000017', 'Executive sign-off recorded', 1, 'not_started', 'internal_team', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000068', '31000000-0000-0000-0000-000000000043', '22000000-0000-0000-0000-000000000018', 'Production cutover completed', 2, 'not_started', 'internal_team', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000069', '31000000-0000-0000-0000-000000000043', '22000000-0000-0000-0000-000000000019', 'Hypercare check-in logged', 3, 'not_started', 'internal_team', NULL, '2026-03-25T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000071', '31000000-0000-0000-0000-000000000051', '22000000-0000-0000-0000-000000000001', 'Kickoff call scheduled', 1, 'not_started', 'internal_team', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000072', '31000000-0000-0000-0000-000000000051', '22000000-0000-0000-0000-000000000002', 'Requirements worksheet received', 2, 'not_started', 'client', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000073', '31000000-0000-0000-0000-000000000051', '22000000-0000-0000-0000-000000000003', 'Primary contacts validated', 3, 'not_started', 'internal_team', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000074', '31000000-0000-0000-0000-000000000052', '22000000-0000-0000-0000-000000000004', 'Access roles confirmed', 1, 'not_started', 'client', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000075', '31000000-0000-0000-0000-000000000052', '22000000-0000-0000-0000-000000000005', 'Security questionnaire reviewed', 2, 'not_started', 'internal_team', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000076', '31000000-0000-0000-0000-000000000052', '22000000-0000-0000-0000-000000000006', 'Data import package uploaded', 3, 'not_started', 'client', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000077', '31000000-0000-0000-0000-000000000053', '22000000-0000-0000-0000-000000000007', 'Training session delivered', 1, 'not_started', 'internal_team', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000078', '31000000-0000-0000-0000-000000000053', '22000000-0000-0000-0000-000000000008', 'Launch checklist approved', 2, 'not_started', 'client', NULL, '2026-03-26T09:00:00Z', NULL),
+  ('32000000-0000-0000-0000-000000000079', '31000000-0000-0000-0000-000000000053', '22000000-0000-0000-0000-000000000009', 'Handoff completed', 3, 'not_started', 'internal_team', NULL, '2026-03-26T09:00:00Z', NULL)
 ON CONFLICT (step_instance_id) DO UPDATE
 SET
   phase_instance_id = EXCLUDED.phase_instance_id,
@@ -376,6 +450,96 @@ SET
   owner_user_id = EXCLUDED.owner_user_id,
   opened_at = EXCLUDED.opened_at,
   closed_at = EXCLUDED.closed_at;
+
+-- Ensure runtime approval/attachment flags reflect step templates for seeded rows.
+UPDATE step_instance si
+SET
+  requires_approval = st.requires_approval,
+  requires_attachment = st.requires_attachment,
+  approver_user_id = CASE
+    WHEN st.requires_approval THEN c.onboarding_manager_user_id
+    ELSE si.approver_user_id
+  END
+FROM step_template st
+, phase_instance pi
+, onboarding_instance oi
+, client c
+WHERE si.step_template_id = st.step_template_id
+  AND pi.phase_instance_id = si.phase_instance_id
+  AND oi.instance_id = pi.instance_id
+  AND c.client_id = oi.client_id;
+
+INSERT INTO step_attachment (
+  attachment_id,
+  step_instance_id,
+  uploader_user_id,
+  file_name,
+  content_type,
+  file_size_bytes,
+  storage_path,
+  created_at
+)
+VALUES
+  ('37000000-0000-0000-0000-000000000001', '32000000-0000-0000-0000-000000000062', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager.2@local.dev'), 'atlas-security-questionnaire.csv', 'text/csv', 24567, 'seed/step_attachments/32000000-0000-0000-0000-000000000062/atlas-security-questionnaire.csv', '2026-03-25T11:00:00Z'),
+  ('37000000-0000-0000-0000-000000000002', '32000000-0000-0000-0000-000000000005', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), 'nimbus-security-response.pdf', 'application/pdf', 132145, 'seed/step_attachments/32000000-0000-0000-0000-000000000005/nimbus-security-response.pdf', '2026-03-14T10:00:00Z'),
+  ('37000000-0000-0000-0000-000000000003', '32000000-0000-0000-0000-000000000036', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), 'meridian-integration-smoke.zip', 'application/zip', 423501, 'seed/step_attachments/32000000-0000-0000-0000-000000000036/meridian-integration-smoke.zip', '2026-02-18T09:30:00Z')
+ON CONFLICT (attachment_id) DO UPDATE
+SET
+  step_instance_id = EXCLUDED.step_instance_id,
+  uploader_user_id = EXCLUDED.uploader_user_id,
+  file_name = EXCLUDED.file_name,
+  content_type = EXCLUDED.content_type,
+  file_size_bytes = EXCLUDED.file_size_bytes,
+  storage_path = EXCLUDED.storage_path,
+  created_at = EXCLUDED.created_at;
+
+INSERT INTO step_approval_request (
+  request_id,
+  step_instance_id,
+  approver_user_id,
+  submitted_by_user_id,
+  submitted_at,
+  status,
+  decided_by_user_id,
+  decided_at,
+  rejection_reason
+)
+VALUES
+  ('38000000-0000-0000-0000-000000000001', '32000000-0000-0000-0000-000000000062', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager.2@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.account.manager.2@local.dev'), '2026-03-25T11:15:00Z', 'pending', NULL, NULL, NULL),
+  ('38000000-0000-0000-0000-000000000002', '32000000-0000-0000-0000-000000000017', (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), '2026-03-14T10:20:00Z', 'pending', NULL, NULL, NULL)
+ON CONFLICT (request_id) DO UPDATE
+SET
+  step_instance_id = EXCLUDED.step_instance_id,
+  approver_user_id = EXCLUDED.approver_user_id,
+  submitted_by_user_id = EXCLUDED.submitted_by_user_id,
+  submitted_at = EXCLUDED.submitted_at,
+  status = EXCLUDED.status,
+  decided_by_user_id = EXCLUDED.decided_by_user_id,
+  decided_at = EXCLUDED.decided_at,
+  rejection_reason = EXCLUDED.rejection_reason;
+
+INSERT INTO step_approval_audit (
+  approval_audit_id,
+  step_instance_id,
+  request_id,
+  action,
+  changed_by_user_id,
+  approver_user_id,
+  reason,
+  changed_at
+)
+VALUES
+  ('39000000-0000-0000-0000-000000000001', '32000000-0000-0000-0000-000000000062', '38000000-0000-0000-0000-000000000001', 'step_submitted', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager.2@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager.2@local.dev'), NULL, '2026-03-25T11:15:00Z'),
+  ('39000000-0000-0000-0000-000000000002', '32000000-0000-0000-0000-000000000017', '38000000-0000-0000-0000-000000000002', 'step_submitted', (SELECT user_id FROM app_user WHERE email = 'seed.account.manager@local.dev'), (SELECT user_id FROM app_user WHERE email = 'seed.onboarding.manager@local.dev'), NULL, '2026-03-14T10:20:00Z')
+ON CONFLICT (approval_audit_id) DO UPDATE
+SET
+  step_instance_id = EXCLUDED.step_instance_id,
+  request_id = EXCLUDED.request_id,
+  action = EXCLUDED.action,
+  changed_by_user_id = EXCLUDED.changed_by_user_id,
+  approver_user_id = EXCLUDED.approver_user_id,
+  reason = EXCLUDED.reason,
+  changed_at = EXCLUDED.changed_at;
 
 INSERT INTO onboarding_template_assignment_audit (
   assignment_audit_id,

@@ -2,6 +2,8 @@ BEGIN;
 
 -- Seed a fuller pool of users across roles for assignment/testing.
 -- Re-runnable thanks to ON CONFLICT clauses.
+-- All seeded accounts share the same local-dev password:
+--   SeedUser123!
 WITH seed_users(role_name, name, email) AS (
   VALUES
     ('admin',              'Seed Admin',                      'seed.admin@local.dev'),
@@ -32,7 +34,8 @@ FROM seed_users su
 ON CONFLICT (email) DO UPDATE
 SET
   name = EXCLUDED.name,
-  is_active = true;
+  is_active = true,
+  password_hash = crypt('SeedUser123!', gen_salt('bf'));
 
 WITH seed_users(role_name, email) AS (
   VALUES

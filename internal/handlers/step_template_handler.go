@@ -55,7 +55,7 @@ type ReorderStepsInPhaseRequest struct {
 // @Tags Step Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_template_id path string true "Phase template ID"
 // @Param request body AddStepToPhaseTemplateRequest true "Step template payload"
 // @Success 201 {object} models.OnboardingTemplateStep
@@ -126,7 +126,7 @@ func (h *StepTemplateHTTP) AddStepToPhaseTemplate(c *gin.Context) {
 // @Tags Step Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_template_id path string true "Phase template ID"
 // @Param request body ReuseStepToPhaseTemplateRequest true "Step template reuse payload"
 // @Success 201 {object} models.OnboardingTemplateStep
@@ -188,7 +188,7 @@ func (h *StepTemplateHTTP) ReuseStepToPhaseTemplate(c *gin.Context) {
 // @Description Returns the step template catalog across phase templates.
 // @Tags Step Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Success 200 {array} models.StepTemplateCatalogItem
 // @Failure 401 {object} ErrorResponse
 // @Failure 403 {object} ErrorResponse
@@ -220,7 +220,7 @@ func (h *StepTemplateHTTP) ListStepTemplates(c *gin.Context) {
 // @Description Returns a single step template catalog entry.
 // @Tags Step Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_template_id path string true "Step template ID"
 // @Success 200 {object} models.StepTemplateCatalogItem
 // @Failure 400 {object} ErrorResponse
@@ -268,7 +268,7 @@ func (h *StepTemplateHTTP) GetStepTemplateByID(c *gin.Context) {
 // @Tags Step Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_template_id path string true "Step template ID"
 // @Param request body UpdateStepTemplateRequest true "Step template update payload"
 // @Success 200 {object} models.OnboardingTemplateStep
@@ -328,7 +328,7 @@ func (h *StepTemplateHTTP) UpdateStepTemplate(c *gin.Context) {
 // @Description Deletes a step template by ID.
 // @Tags Step Templates
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param step_template_id path string true "Step template ID"
 // @Success 204 {string} string "No Content"
 // @Failure 400 {object} ErrorResponse
@@ -375,7 +375,7 @@ func (h *StepTemplateHTTP) DeleteStepTemplate(c *gin.Context) {
 // @Tags Step Templates
 // @Accept json
 // @Produce json
-// @Security DevUserIDAuth
+// @Security BearerAuth
 // @Param phase_template_id path string true "Phase template ID"
 // @Param request body ReorderStepsInPhaseRequest true "Step reorder payload"
 // @Success 200 {object} StatusResponse
