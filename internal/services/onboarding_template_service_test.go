@@ -427,10 +427,14 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 		allow    bool
 		allowErr error
 
-		templateID string
-		publishErr error
+		templateID   string
+		template     models.OnboardingTemplate
+		getErr       error
+		publishErr   error
+		wantIssueLen int
 
 		wantErrIs     error
+		expectGet     bool
 		expectPublish bool
 	}{
 		{
@@ -438,6 +442,7 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 			allow:         false,
 			templateID:    "tmpl-001",
 			wantErrIs:     models.ErrForbidden,
+			expectGet:     false,
 			expectPublish: false,
 		},
 		{
@@ -445,20 +450,91 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 			allow:         true,
 			templateID:    "   ",
 			wantErrIs:     models.ErrValidation,
+			expectGet:     false,
 			expectPublish: false,
 		},
 		{
-			name:          "publish not found bubbles up",
+			name:          "template not found bubbles up",
 			allow:         true,
 			templateID:    "missing-tmpl",
-			publishErr:    models.ErrNotFound,
+			getErr:        models.ErrNotFound,
 			wantErrIs:     models.ErrNotFound,
-			expectPublish: true,
+			expectGet:     true,
+			expectPublish: false,
+		},
+		{
+			name:       "empty template publish rejected",
+			allow:      true,
+			templateID: "tmpl-001",
+			template: models.OnboardingTemplate{
+				TemplateID: "tmpl-001",
+				Name:       "Template A",
+				Phases:     []models.OnboardingTemplatePhase{},
+			},
+			wantErrIs:     models.ErrValidation,
+			wantIssueLen:  1,
+			expectGet:     true,
+			expectPublish: false,
+		},
+		{
+			name:       "phase without steps publish rejected",
+			allow:      true,
+			templateID: "tmpl-001",
+			template: models.OnboardingTemplate{
+				TemplateID: "tmpl-001",
+				Name:       "Template A",
+				Phases: []models.OnboardingTemplatePhase{{
+					PhaseTemplateID: "phase-1",
+					PhaseOrder:      1,
+					Name:            "Phase 1",
+					Tasks:           []models.OnboardingTemplateStep{},
+				}},
+			},
+			wantErrIs:     models.ErrValidation,
+			wantIssueLen:  1,
+			expectGet:     true,
+			expectPublish: false,
+		},
+		{
+			name:       "invalid order publish rejected",
+			allow:      true,
+			templateID: "tmpl-001",
+			template: models.OnboardingTemplate{
+				TemplateID: "tmpl-001",
+				Name:       "Template A",
+				Phases: []models.OnboardingTemplatePhase{
+					{
+						PhaseTemplateID: "phase-1",
+						PhaseOrder:      2,
+						Name:            "Phase 1",
+						Tasks: []models.OnboardingTemplateStep{{
+							StepTemplateID: "step-1",
+							StepOrder:      1,
+							Name:           "Step 1",
+						}},
+					},
+					{
+						PhaseTemplateID: "phase-2",
+						PhaseOrder:      2,
+						Name:            "Phase 2",
+						Tasks: []models.OnboardingTemplateStep{
+							{StepTemplateID: "step-2", StepOrder: 1, Name: "Step 1"},
+							{StepTemplateID: "step-3", StepOrder: 3, Name: "Step 2"},
+						},
+					},
+				},
+			},
+			wantErrIs:     models.ErrValidation,
+			wantIssueLen:  2,
+			expectGet:     true,
+			expectPublish: false,
 		},
 		{
 			name:          "publish succeeds",
 			allow:         true,
 			templateID:    "tmpl-001",
+			template:      validPublishTemplate("tmpl-001"),
+			expectGet:     true,
 			expectPublish: true,
 		},
 		{
@@ -466,7 +542,18 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 			allowErr:      assert.AnError,
 			templateID:    "tmpl-001",
 			wantErrIs:     assert.AnError,
+			expectGet:     false,
 			expectPublish: false,
+		},
+		{
+			name:          "publish error bubbles up after validation",
+			allow:         true,
+			templateID:    "tmpl-001",
+			template:      validPublishTemplate("tmpl-001"),
+			publishErr:    assert.AnError,
+			wantErrIs:     assert.AnError,
+			expectGet:     true,
+			expectPublish: true,
 		},
 	}
 
@@ -482,6 +569,12 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 				auth.On("CanManageOnboardingTemplates", ctx, actor).Return(tc.allow, nil)
 			}
 
+			if tc.expectGet {
+				repo.
+					On("GetOnboardingTemplateByID", ctx, strings.TrimSpace(tc.templateID)).
+					Return(tc.template, tc.getErr)
+			}
+
 			if tc.expectPublish {
 				repo.
 					On("PublishOnboardingTemplate", ctx, strings.TrimSpace(tc.templateID)).
@@ -494,9 +587,20 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 			if tc.wantErrIs != nil {
 				require.Error(t, err)
 				require.ErrorIs(t, err, tc.wantErrIs)
+				if tc.wantIssueLen > 0 {
+					var validationErr TemplatePublishValidationError
+					require.ErrorAs(t, err, &validationErr)
+					require.Len(t, validationErr.Issues, tc.wantIssueLen)
+				}
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, "published", out.OnboardingTemplate.Status)
+			}
+
+			if tc.expectGet {
+				repo.AssertCalled(t, "GetOnboardingTemplateByID", ctx, strings.TrimSpace(tc.templateID))
+			} else {
+				repo.AssertNotCalled(t, "GetOnboardingTemplateByID")
 			}
 
 			if tc.expectPublish {
@@ -505,5 +609,22 @@ func TestOnboardingTemplateService_PublishOnboardingTemplate(t *testing.T) {
 				repo.AssertNotCalled(t, "PublishOnboardingTemplate")
 			}
 		})
+	}
+}
+
+func validPublishTemplate(templateID string) models.OnboardingTemplate {
+	return models.OnboardingTemplate{
+		TemplateID: templateID,
+		Name:       "Template A",
+		Phases: []models.OnboardingTemplatePhase{{
+			PhaseTemplateID: "phase-1",
+			PhaseOrder:      1,
+			Name:            "Phase 1",
+			Tasks: []models.OnboardingTemplateStep{{
+				StepTemplateID: "step-1",
+				StepOrder:      1,
+				Name:           "Step 1",
+			}},
+		}},
 	}
 }

@@ -325,7 +325,7 @@ AND (
 	return out, nil
 }
 
-func (s *ClientStore) UpdateClient(ctx context.Context, p UpdateClientParams) (ClientDetails, error) {
+func (s *ClientStore) UpdateClient(ctx context.Context, actorUserID string, p UpdateClientParams) (ClientDetails, error) {
 	const q = `
 UPDATE client
 SET
@@ -374,5 +374,5 @@ WHERE client_id = $1::uuid;
 		return ClientDetails{}, models.ErrNotFound
 	}
 
-	return s.GetClientByID(ctx, "", p.ClientID)
+	return s.GetClientByID(ctx, actorUserID, p.ClientID)
 }

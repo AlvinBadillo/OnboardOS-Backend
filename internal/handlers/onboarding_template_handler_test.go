@@ -317,6 +317,35 @@ func TestPublishOnboardingTemplate_NotFound(t *testing.T) {
 	require.Equal(t, "onboarding_template not found", resp["error"])
 }
 
+func TestPublishOnboardingTemplate_BadRequest_StructuredValidationErrors(t *testing.T) {
+	mockSvc := new(MockOnboardingTemplateCreator)
+	h := &OnboardingTemplateHTTP{Svc: mockSvc}
+	r := setupOnboardingTemplateRouter(h, true)
+
+	mockSvc.
+		On("PublishOnboardingTemplate", mock.Anything, "user-123", "tmpl-001").
+		Return(services.PublishOnboardingTemplateResult{}, services.TemplatePublishValidationError{
+			Issues: []services.TemplatePublishValidationIssue{{
+				Code:    "template.phases.required",
+				Field:   "phases",
+				Message: "Template must include at least one phase before publishing.",
+			}},
+		})
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/onboarding-templates/tmpl-001/publish", nil)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "template publish validation failed", resp["error"])
+	issues, ok := resp["validation_errors"].([]any)
+	require.True(t, ok)
+	require.Len(t, issues, 1)
+	first, ok := issues[0].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, "template.phases.required", first["code"])
+	require.Equal(t, "phases", first["field"])
+}
+
 func TestPublishOnboardingTemplate_OK(t *testing.T) {
 	mockSvc := new(MockOnboardingTemplateCreator)
 	h := &OnboardingTemplateHTTP{Svc: mockSvc}

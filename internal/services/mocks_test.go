@@ -165,8 +165,8 @@ func (m *MockClientRepository) GetClientByID(ctx context.Context, actorUserID st
 	return args.Get(0).(data_access.ClientDetails), args.Error(1)
 }
 
-func (m *MockClientRepository) UpdateClient(ctx context.Context, p data_access.UpdateClientParams) (data_access.ClientDetails, error) {
-	args := m.Called(ctx, p)
+func (m *MockClientRepository) UpdateClient(ctx context.Context, actorUserID string, p data_access.UpdateClientParams) (data_access.ClientDetails, error) {
+	args := m.Called(ctx, actorUserID, p)
 	return args.Get(0).(data_access.ClientDetails), args.Error(1)
 }
 

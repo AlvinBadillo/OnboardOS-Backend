@@ -73,13 +73,26 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			wantErrIs:         models.ErrValidation,
 		},
 		{
-			name:              "blocks active onboarding without override",
+			name:              "duplicate active onboarding rejected without override",
 			allow:             true,
 			templatePublished: true,
 			clientExists:      true,
 			hasActive:         true,
 			in:                baseInput,
 			wantErrIs:         models.ErrConflict,
+		},
+		{
+			name:              "duplicate not_started onboarding rejected without override",
+			allow:             true,
+			templatePublished: true,
+			clientExists:      true,
+			hasActive:         true,
+			in: func() CreateOnboardingInstanceInput {
+				in := baseInput
+				in.Status = "not_started"
+				return in
+			}(),
+			wantErrIs: models.ErrConflict,
 		},
 		{
 			name:              "override requires admin",
@@ -110,7 +123,7 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 			wantErrIs: models.ErrValidation,
 		},
 		{
-			name:              "override cancels active then creates",
+			name:              "admin override handles existing active onboarding",
 			allow:             true,
 			templatePublished: true,
 			clientExists:      true,
@@ -123,6 +136,23 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 				return in
 			}(),
 			createResult:       models.OnboardingInstance{InstanceID: "inst-1", Status: "active", StartDate: time.Now()},
+			expectCreateCalled: true,
+		},
+		{
+			name:              "admin override handles existing not_started onboarding",
+			allow:             true,
+			templatePublished: true,
+			clientExists:      true,
+			hasActive:         true,
+			isAdmin:           true,
+			in: func() CreateOnboardingInstanceInput {
+				in := baseInput
+				in.Status = "not_started"
+				in.AdminOverride = true
+				in.OverrideReason = "replace queued onboarding"
+				return in
+			}(),
+			createResult:       models.OnboardingInstance{InstanceID: "inst-3", Status: "not_started", StartDate: time.Now()},
 			expectCreateCalled: true,
 		},
 		{
@@ -163,9 +193,13 @@ func TestOnboardingInstanceService_CreateOnboardingInstance_TableDriven(t *testi
 
 			if tc.expectCreateCalled {
 				repo.On("CreateFromTemplate", ctx, mock.MatchedBy(func(p data_access.CreateOnboardingInstanceParams) bool {
+					wantStatus := strings.TrimSpace(tc.in.Status)
+					if wantStatus == "" {
+						wantStatus = "active"
+					}
 					return p.ClientID == "client-1" &&
 						p.TemplateID == "template-1" &&
-						p.Status == "active" &&
+						p.Status == wantStatus &&
 						p.Responsibility == "client" &&
 						p.AssignedByUserID == actor &&
 						p.OverrideUsed == tc.in.AdminOverride &&
