@@ -45,6 +45,26 @@ func (m *mockUserRepository) CreateUser(ctx context.Context, p data_access.Creat
 	return args.Get(0).(data_access.UserListItem), args.Error(1)
 }
 
+func (m *mockUserRepository) UpdateUserRoles(ctx context.Context, p data_access.UpdateUserRolesParams) (data_access.UserListItem, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.UserListItem), args.Error(1)
+}
+
+func (m *mockUserRepository) SetUserActive(ctx context.Context, p data_access.SetUserActiveParams) (data_access.UserListItem, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.UserListItem), args.Error(1)
+}
+
+func (m *mockUserRepository) GetActiveWorkSummary(ctx context.Context, userID string) (data_access.UserActiveWorkSummary, error) {
+	args := m.Called(ctx, userID)
+	return args.Get(0).(data_access.UserActiveWorkSummary), args.Error(1)
+}
+
+func (m *mockUserRepository) TransferActiveWork(ctx context.Context, p data_access.TransferUserWorkParams) (data_access.TransferUserWorkResult, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.TransferUserWorkResult), args.Error(1)
+}
+
 func TestUserService_ListUsers(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"
@@ -208,4 +228,123 @@ func TestUserService_CreateUser_AdminCanAssignPrivilegedRole(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"onboarding_manager"}, out.User.Roles)
+}
+
+func TestUserService_UpdateUserRoles_AdminSuccess(t *testing.T) {
+	ctx := context.Background()
+	actor := "admin-123"
+	repo := new(mockUserRepository)
+	reason := "coverage rotation"
+
+	repo.On("IsAdmin", ctx, actor).Return(true, nil)
+	repo.On("UpdateUserRoles", ctx, data_access.UpdateUserRolesParams{
+		UserID:          "u-1",
+		ChangedByUserID: actor,
+		Roles:           []string{"viewer", "onboarding_manager"},
+		Reason:          &reason,
+	}).Return(data_access.UserListItem{
+		UserID: "u-1",
+		Roles:  []string{"onboarding_manager", "viewer"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.UpdateUserRoles(ctx, actor, UpdateUserRolesInput{
+		UserID: " u-1 ",
+		Roles:  []string{" viewer ", "onboarding_manager"},
+		Reason: &reason,
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"onboarding_manager", "viewer"}, out.User.Roles)
+}
+
+func TestUserService_UpdateUserRoles_ForbiddenForNonAdmin(t *testing.T) {
+	ctx := context.Background()
+	actor := "manager-123"
+	repo := new(mockUserRepository)
+
+	repo.On("IsAdmin", ctx, actor).Return(false, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.UpdateUserRoles(ctx, actor, UpdateUserRolesInput{UserID: "u-1", Roles: []string{"viewer"}})
+	require.ErrorIs(t, err, models.ErrForbidden)
+	repo.AssertNotCalled(t, "UpdateUserRoles")
+}
+
+func TestUserService_SetUserActive_DeactivateAndReactivate(t *testing.T) {
+	ctx := context.Background()
+	actor := "admin-123"
+	repo := new(mockUserRepository)
+
+	repo.On("IsAdmin", ctx, actor).Return(true, nil).Twice()
+	repo.On("GetActiveWorkSummary", ctx, "u-1").Return(data_access.UserActiveWorkSummary{}, nil)
+	repo.On("SetUserActive", ctx, data_access.SetUserActiveParams{
+		UserID:          "u-1",
+		ChangedByUserID: actor,
+		IsActive:        false,
+	}).Return(data_access.UserListItem{UserID: "u-1", IsActive: false}, nil)
+	repo.On("SetUserActive", ctx, data_access.SetUserActiveParams{
+		UserID:          "u-1",
+		ChangedByUserID: actor,
+		IsActive:        true,
+	}).Return(data_access.UserListItem{UserID: "u-1", IsActive: true}, nil)
+
+	svc := NewUserService(repo)
+	deactivated, err := svc.SetUserActive(ctx, actor, SetUserActiveInput{UserID: "u-1", IsActive: false})
+	require.NoError(t, err)
+	require.False(t, deactivated.User.IsActive)
+
+	reactivated, err := svc.SetUserActive(ctx, actor, SetUserActiveInput{UserID: "u-1", IsActive: true})
+	require.NoError(t, err)
+	require.True(t, reactivated.User.IsActive)
+}
+
+func TestUserService_SetUserActive_BlocksDeactivateWithActiveOwnership(t *testing.T) {
+	ctx := context.Background()
+	actor := "admin-123"
+	repo := new(mockUserRepository)
+
+	repo.On("IsAdmin", ctx, actor).Return(true, nil)
+	repo.On("GetActiveWorkSummary", ctx, "u-1").Return(data_access.UserActiveWorkSummary{
+		ActiveTaskCount:      2,
+		PendingApprovalCount: 1,
+	}, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.SetUserActive(ctx, actor, SetUserActiveInput{UserID: "u-1", IsActive: false})
+	require.ErrorIs(t, err, models.ErrConflict)
+	summary, ok := IsActiveWorkConflict(err)
+	require.True(t, ok)
+	require.Equal(t, 2, summary.ActiveTaskCount)
+	require.Equal(t, 1, summary.PendingApprovalCount)
+	repo.AssertNotCalled(t, "SetUserActive")
+}
+
+func TestUserService_TransferActiveWork(t *testing.T) {
+	ctx := context.Background()
+	actor := "admin-123"
+	repo := new(mockUserRepository)
+	reason := "offboarding"
+
+	repo.On("IsAdmin", ctx, actor).Return(true, nil)
+	repo.On("TransferActiveWork", ctx, data_access.TransferUserWorkParams{
+		FromUserID:      "u-1",
+		ToUserID:        "u-2",
+		ChangedByUserID: actor,
+		Reason:          &reason,
+	}).Return(data_access.TransferUserWorkResult{
+		FromUserID:                  "u-1",
+		ToUserID:                    "u-2",
+		ActiveTasksTransferred:      3,
+		PendingApprovalsTransferred: 1,
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.TransferActiveWork(ctx, actor, TransferUserWorkInput{
+		FromUserID: " u-1 ",
+		ToUserID:   " u-2 ",
+		Reason:     &reason,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, out.Transfer.ActiveTasksTransferred)
+	require.Equal(t, 1, out.Transfer.PendingApprovalsTransferred)
 }
