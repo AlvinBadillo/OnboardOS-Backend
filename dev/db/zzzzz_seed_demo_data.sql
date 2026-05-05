@@ -191,14 +191,16 @@ WITH seed_client_users(role_name, name, email, client_id) AS (
     ('viewer',             'Seed Borealis Ops Viewer',         'seed.client.user.borealis.ops@local.dev',    '10000000-0000-0000-0000-000000000007'),
     ('onboarding_manager', 'Seed Borealis Onboarding Lead',    'seed.client.user.borealis.onboarding@local.dev', '10000000-0000-0000-0000-000000000007')
 )
-INSERT INTO app_user (name, email, is_active, client_id)
+INSERT INTO app_user (name, email, is_active, client_id, password_hash)
 SELECT su.name, su.email, true, su.client_id::uuid
+  , crypt('SeedUser123!', gen_salt('bf'))
 FROM seed_client_users su
 ON CONFLICT (email) DO UPDATE
 SET
   name = EXCLUDED.name,
   is_active = true,
-  client_id = EXCLUDED.client_id;
+  client_id = EXCLUDED.client_id,
+  password_hash = crypt('SeedUser123!', gen_salt('bf'));
 
 WITH seed_client_users(role_name, email) AS (
   VALUES

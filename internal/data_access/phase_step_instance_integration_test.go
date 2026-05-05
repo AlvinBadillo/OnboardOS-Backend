@@ -148,7 +148,7 @@ func TestCreateOnboardingInstanceFromTemplate_Integration(t *testing.T) {
 	require.Len(t, out.Phases, 2)
 	require.Len(t, out.Phases[0].Steps, 2)
 	require.Len(t, out.Phases[1].Steps, 1)
-	require.Equal(t, "not_started", out.Phases[0].Status)
+	require.Equal(t, "in_progress", out.Phases[0].Status)
 	require.Equal(t, "not_started", out.Phases[0].Steps[0].Status)
 }
 

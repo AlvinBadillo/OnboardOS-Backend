@@ -39,6 +39,38 @@ SELECT EXISTS (
 	return ok, nil
 }
 
+func (s *UserStore) CanViewClient(ctx context.Context, userID string, clientID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE ur.user_id = $1::uuid
+    AND r.name IN ('admin','account_manager')
+)
+OR EXISTS (
+  SELECT 1
+  FROM user_role ur
+  JOIN role r ON r.role_id = ur.role_id
+  JOIN client c ON c.client_id = $2::uuid
+  WHERE ur.user_id = $1::uuid
+    AND r.name = 'onboarding_manager'
+    AND (c.onboarding_manager_user_id IS NULL OR c.onboarding_manager_user_id = $1::uuid)
+)
+OR EXISTS (
+  SELECT 1
+  FROM app_user u
+  WHERE u.user_id = $1::uuid
+    AND u.client_id = $2::uuid
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID), strings.TrimSpace(clientID)).Scan(&ok); err != nil {
+		return false, fmt.Errorf("client view role check: %w", err)
+	}
+	return ok, nil
+}
+
 type UserListItem struct {
 	UserID   string   `json:"user_id"`
 	Name     string   `json:"name"`

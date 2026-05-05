@@ -246,6 +246,8 @@ LEFT JOIN LATERAL (
 ) oi ON true
 WHERE c.client_id = $1::uuid
 AND (
+  NULLIF($2,'')::uuid IS NULL
+  OR
   EXISTS (
     SELECT 1
     FROM user_role ur
@@ -254,15 +256,23 @@ AND (
       AND r.name IN ('admin', 'account_manager')
   )
   OR
-  NOT EXISTS (
-    SELECT 1
-    FROM user_role ur
-    JOIN role r ON r.role_id = ur.role_id
-    WHERE ur.user_id = NULLIF($2,'')::uuid
-      AND r.name = 'onboarding_manager'
+  (
+    EXISTS (
+      SELECT 1
+      FROM user_role ur
+      JOIN role r ON r.role_id = ur.role_id
+      WHERE ur.user_id = NULLIF($2,'')::uuid
+        AND r.name = 'onboarding_manager'
+    )
+    AND (c.onboarding_manager_user_id IS NULL OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid)
   )
-  OR c.onboarding_manager_user_id IS NULL
-  OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid
+  OR
+  EXISTS (
+    SELECT 1
+    FROM app_user u
+    WHERE u.user_id = NULLIF($2,'')::uuid
+      AND u.client_id = c.client_id
+  )
 );
 `
 	var out ClientDetails

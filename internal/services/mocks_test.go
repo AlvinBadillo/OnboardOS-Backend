@@ -18,6 +18,11 @@ func (m *MockUserAuthorizer) CanCreateClient(ctx context.Context, userID string)
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockUserAuthorizer) CanViewClient(ctx context.Context, userID string, clientID string) (bool, error) {
+	args := m.Called(ctx, userID, clientID)
+	return args.Bool(0), args.Error(1)
+}
+
 type MockClientRepository struct {
 	mock.Mock
 }
