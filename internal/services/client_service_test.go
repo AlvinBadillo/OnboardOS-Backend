@@ -285,7 +285,7 @@ func TestClientService_UpdateClient(t *testing.T) {
 		CountryRegion:       "PR",
 		Status:              "draft",
 	}, nil)
-	clients.On("UpdateClient", ctx, data_access.UpdateClientParams{
+	clients.On("UpdateClient", ctx, actor, data_access.UpdateClientParams{
 		ClientID:              "client-001",
 		Name:                  "Acme Updated",
 		BusinessEmail:         "biz@acme.com",

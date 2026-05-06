@@ -261,6 +261,80 @@ func TestOnboardingInstanceStore_CreateFromTemplate_WritesCreationAudit_Integrat
 }
 
 func TestOnboardingInstanceStore_CreateFromTemplate_OverrideAuditIncludesReasonAndOldHandling_Integration(t *testing.T) {
+	for _, originalStatus := range []string{"active", "not_started"} {
+		originalStatus := originalStatus
+		t.Run(originalStatus, func(t *testing.T) {
+			ctx := context.Background()
+			pool := integrationPool(t).Pool
+
+			templateStore := NewOnboardingTemplateStore(pool)
+			instanceStore := NewOnboardingInstanceStore(pool)
+
+			tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+				Name:    fmt.Sprintf("Override Audit Integration %s", originalStatus),
+				Version: 1,
+				Status:  "published",
+				Phases: []CreateOnboardingTemplatePhaseParams{{
+					Name: "Phase One",
+					Tasks: []CreateOnboardingTemplateTaskParams{{
+						Name:        "Step One",
+						IsMandatory: true,
+					}},
+				}},
+			})
+			require.NoError(t, err)
+
+			clientID := insertIntegrationClient(t, ctx, pool)
+			actorUserID := insertIntegrationUser(t, ctx, pool, "override-audit-"+originalStatus)
+			assignRoleToUser(t, ctx, pool, actorUserID, "admin")
+
+			original, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+				ClientID:         clientID,
+				TemplateID:       tpl.TemplateID,
+				Status:           originalStatus,
+				StartDate:        time.Now(),
+				Responsibility:   "client",
+				AssignedByUserID: actorUserID,
+			})
+			require.NoError(t, err)
+
+			reason := "customer contract reset"
+			replacement, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+				ClientID:         clientID,
+				TemplateID:       tpl.TemplateID,
+				Status:           "active",
+				StartDate:        time.Now(),
+				Responsibility:   "client",
+				AssignedByUserID: actorUserID,
+				OverrideUsed:     true,
+				OverrideReason:   reason,
+			})
+			require.NoError(t, err)
+			require.NotEqual(t, original.InstanceID, replacement.InstanceID)
+
+			var gotOriginalStatus string
+			require.NoError(t, pool.QueryRow(ctx, `SELECT status::text FROM onboarding_instance WHERE instance_id = $1::uuid`, original.InstanceID).Scan(&gotOriginalStatus))
+			require.Equal(t, "cancelled", gotOriginalStatus)
+
+			createdAudits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, replacement.InstanceID)
+			require.Len(t, createdAudits, 1)
+			require.Equal(t, "onboarding_created", createdAudits[0].Action)
+			require.True(t, createdAudits[0].OverrideUsed)
+			require.Equal(t, reason, createdAudits[0].OverrideReason)
+
+			originalAudits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, original.InstanceID)
+			require.Len(t, originalAudits, 2)
+			latest := originalAudits[1]
+			require.Equal(t, "onboarding_override_cancelled", latest.Action)
+			require.True(t, latest.OverrideUsed)
+			require.Equal(t, reason, latest.OverrideReason)
+			require.NotNil(t, latest.ReplacedInstanceID)
+			require.Equal(t, replacement.InstanceID, *latest.ReplacedInstanceID)
+		})
+	}
+}
+
+func TestOnboardingInstanceStore_CancelActiveOnboardingForClient_CancelsAllLiveStatuses_Integration(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool
 
@@ -268,7 +342,7 @@ func TestOnboardingInstanceStore_CreateFromTemplate_OverrideAuditIncludesReasonA
 	instanceStore := NewOnboardingInstanceStore(pool)
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
-		Name:    "Override Audit Integration",
+		Name:    "Cancel Live Onboarding Integration",
 		Version: 1,
 		Status:  "published",
 		Phases: []CreateOnboardingTemplatePhaseParams{{
@@ -282,51 +356,46 @@ func TestOnboardingInstanceStore_CreateFromTemplate_OverrideAuditIncludesReasonA
 	require.NoError(t, err)
 
 	clientID := insertIntegrationClient(t, ctx, pool)
-	actorUserID := insertIntegrationUser(t, ctx, pool, "override-audit")
-	assignRoleToUser(t, ctx, pool, actorUserID, "admin")
-
-	original, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
-		ClientID:         clientID,
-		TemplateID:       tpl.TemplateID,
-		Status:           "active",
-		StartDate:        time.Now(),
-		Responsibility:   "client",
-		AssignedByUserID: actorUserID,
+	active, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "active",
+		StartDate:      time.Now(),
+		Responsibility: "client",
+	})
+	require.NoError(t, err)
+	notStarted, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "not_started",
+		StartDate:      time.Now(),
+		Responsibility: "client",
 	})
 	require.NoError(t, err)
 
-	reason := "customer contract reset"
-	replacement, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
-		ClientID:         clientID,
-		TemplateID:       tpl.TemplateID,
-		Status:           "active",
-		StartDate:        time.Now(),
-		Responsibility:   "client",
-		AssignedByUserID: actorUserID,
-		OverrideUsed:     true,
-		OverrideReason:   reason,
-	})
+	hasLive, err := instanceStore.HasActiveOnboarding(ctx, clientID)
 	require.NoError(t, err)
-	require.NotEqual(t, original.InstanceID, replacement.InstanceID)
+	require.True(t, hasLive)
 
-	var originalStatus string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT status::text FROM onboarding_instance WHERE instance_id = $1::uuid`, original.InstanceID).Scan(&originalStatus))
-	require.Equal(t, "cancelled", originalStatus)
+	require.NoError(t, instanceStore.CancelActiveOnboardingForClient(ctx, clientID))
 
-	createdAudits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, replacement.InstanceID)
-	require.Len(t, createdAudits, 1)
-	require.Equal(t, "onboarding_created", createdAudits[0].Action)
-	require.True(t, createdAudits[0].OverrideUsed)
-	require.Equal(t, reason, createdAudits[0].OverrideReason)
+	statuses := map[string]string{}
+	rows, err := pool.Query(ctx, `SELECT instance_id::text, status::text FROM onboarding_instance WHERE instance_id IN ($1::uuid, $2::uuid)`, active.InstanceID, notStarted.InstanceID)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var instanceID string
+		var status string
+		require.NoError(t, rows.Scan(&instanceID, &status))
+		statuses[instanceID] = status
+	}
+	require.NoError(t, rows.Err())
+	require.Equal(t, "cancelled", statuses[active.InstanceID])
+	require.Equal(t, "cancelled", statuses[notStarted.InstanceID])
 
-	originalAudits := listOnboardingAssignmentAuditsForInstance(t, ctx, pool, original.InstanceID)
-	require.Len(t, originalAudits, 2)
-	latest := originalAudits[1]
-	require.Equal(t, "onboarding_override_cancelled", latest.Action)
-	require.True(t, latest.OverrideUsed)
-	require.Equal(t, reason, latest.OverrideReason)
-	require.NotNil(t, latest.ReplacedInstanceID)
-	require.Equal(t, replacement.InstanceID, *latest.ReplacedInstanceID)
+	hasLive, err = instanceStore.HasActiveOnboarding(ctx, clientID)
+	require.NoError(t, err)
+	require.False(t, hasLive)
 }
 
 func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
