@@ -95,5 +95,23 @@ func filterStartupSQLFileNames(fileNames []string, baseSchemaExists bool, seedMo
 		filtered = append(filtered, name)
 	}
 	sort.Strings(filtered)
+	sort.SliceStable(filtered, func(i, j int) bool {
+		leftRank := startupSQLFileRank(filtered[i])
+		rightRank := startupSQLFileRank(filtered[j])
+		if leftRank != rightRank {
+			return leftRank < rightRank
+		}
+		return filtered[i] < filtered[j]
+	})
 	return filtered
+}
+
+func startupSQLFileRank(name string) int {
+	if name == "initial_schema.sql" {
+		return 0
+	}
+	if strings.Contains(name, "seed") {
+		return 2
+	}
+	return 1
 }

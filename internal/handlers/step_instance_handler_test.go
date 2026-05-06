@@ -22,6 +22,7 @@ func setupStepInstanceRouter(h *StepInstanceHTTP, withUser bool) *gin.Engine {
 	group.POST("/step-instances", h.CreateStepInstance)
 	group.POST("/phase-instances/:phase_instance_id/steps", h.CreateClientStep)
 	group.PATCH("/step-instances/:step_instance_id/owner", h.AssignStepOwner)
+	group.PATCH("/step-instances/:step_instance_id/notes", h.UpdateStepNotes)
 	group.PATCH("/step-instances/:step_instance_id/status", h.UpdateStepStatus)
 	return r
 }
@@ -294,6 +295,86 @@ func TestAssignStepOwner_ErrorMapping(t *testing.T) {
 			})
 
 			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/owner", body)
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
+func TestUpdateStepNotes_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, false)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/notes",
+		testkit.MustJSON(t, map[string]any{"notes": "Runtime notes"}))
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	mockSvc.AssertNotCalled(t, "UpdateStepNotes")
+}
+
+func TestUpdateStepNotes_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	description := "Original template instructions"
+	notes := " Runtime notes "
+	savedNotes := "Runtime notes"
+	mockSvc.
+		On("UpdateStepNotes", mock.Anything, "user-123", services.UpdateStepNotesInput{
+			StepInstanceID: "step-inst-1",
+			Notes:          &notes,
+		}).
+		Return(services.UpdateStepNotesResult{
+			StepInstance: models.StepInstance{
+				StepInstanceID: "step-inst-1",
+				Description:    &description,
+				Notes:          &savedNotes,
+			},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/notes",
+		testkit.MustJSON(t, map[string]any{"notes": notes}))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "step-inst-1", resp["step_instance_id"])
+	require.Equal(t, description, resp["description"])
+	require.Equal(t, savedNotes, resp["notes"])
+}
+
+func TestUpdateStepNotes_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid step notes payload"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to update step notes"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			notes := "Runtime notes"
+			mockSvc.
+				On("UpdateStepNotes", mock.Anything, "user-123", services.UpdateStepNotesInput{
+					StepInstanceID: "step-inst-1",
+					Notes:          &notes,
+				}).
+				Return(services.UpdateStepNotesResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/notes",
+				testkit.MustJSON(t, map[string]any{"notes": notes}))
 			require.Equal(t, tc.statusCode, w.Code)
 
 			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
