@@ -176,6 +176,19 @@ SET
 -- Demo client-linked users (users tied to seeded client companies)
 WITH seed_client_users(role_name, name, email, client_id) AS (
   VALUES
+    ('client_admin',              'Seed Client Admin',                      'seed.account.manager@local.dev',             '10000000-0000-0000-0000-000000000001'),
+    ('client_admin',              'Seed Client Admin Two',                  'seed.account.manager.2@local.dev',           '10000000-0000-0000-0000-000000000002'),
+    ('client_admin',              'Seed Client Admin Three',                'seed.account.manager.3@local.dev',           '10000000-0000-0000-0000-000000000003'),
+    ('client_admin',              'Seed Client Admin Four',                 'seed.account.manager.4@local.dev',           '10000000-0000-0000-0000-000000000004'),
+    ('client_admin',              'Seed Client Admin Five',                 'seed.account.manager.5@local.dev',           '10000000-0000-0000-0000-000000000005'),
+    ('client_member',             'Seed Client Member',                     'seed.viewer@local.dev',                      '10000000-0000-0000-0000-000000000001'),
+    ('client_member',             'Seed Client Member Two',                 'seed.viewer.2@local.dev',                    '10000000-0000-0000-0000-000000000002'),
+    ('client_member',             'Seed Client Member Three',               'seed.viewer.3@local.dev',                    '10000000-0000-0000-0000-000000000003'),
+    ('client_member',             'Seed Client Member Four',                'seed.viewer.4@local.dev',                    '10000000-0000-0000-0000-000000000004'),
+    ('client_member',             'Seed Client Member Five',                'seed.viewer.5@local.dev',                    '10000000-0000-0000-0000-000000000005'),
+    ('client_member',             'Seed Client Member Six',                 'seed.viewer.6@local.dev',                    '10000000-0000-0000-0000-000000000006'),
+    ('client_member',             'Seed Client Member Seven',               'seed.viewer.7@local.dev',                    '10000000-0000-0000-0000-000000000007'),
+    ('client_member',             'Seed Client Member Eight',               'seed.viewer.8@local.dev',                    '10000000-0000-0000-0000-000000000007'),
     ('client_member',             'Seed Acme Ops Client Member',             'seed.client.user.acme.ops@local.dev',        '10000000-0000-0000-0000-000000000001'),
     ('medido_onboarding_manager', 'Seed Acme Onboarding Lead',        'seed.client.user.acme.onboarding@local.dev', '10000000-0000-0000-0000-000000000001'),
     ('client_member',             'Seed Nimbus Finance Client Member',       'seed.client.user.nimbus.finance@local.dev',  '10000000-0000-0000-0000-000000000002'),
@@ -204,6 +217,19 @@ SET
 
 WITH seed_client_users(role_name, email) AS (
   VALUES
+    ('client_admin',              'seed.account.manager@local.dev'),
+    ('client_admin',              'seed.account.manager.2@local.dev'),
+    ('client_admin',              'seed.account.manager.3@local.dev'),
+    ('client_admin',              'seed.account.manager.4@local.dev'),
+    ('client_admin',              'seed.account.manager.5@local.dev'),
+    ('client_member',             'seed.viewer@local.dev'),
+    ('client_member',             'seed.viewer.2@local.dev'),
+    ('client_member',             'seed.viewer.3@local.dev'),
+    ('client_member',             'seed.viewer.4@local.dev'),
+    ('client_member',             'seed.viewer.5@local.dev'),
+    ('client_member',             'seed.viewer.6@local.dev'),
+    ('client_member',             'seed.viewer.7@local.dev'),
+    ('client_member',             'seed.viewer.8@local.dev'),
     ('client_member',             'seed.client.user.acme.ops@local.dev'),
     ('medido_onboarding_manager', 'seed.client.user.acme.onboarding@local.dev'),
     ('client_member',             'seed.client.user.nimbus.finance@local.dev'),

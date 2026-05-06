@@ -206,6 +206,9 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 			return CreateUserResult{}, models.ErrValidation
 		}
 	}
+	if hasClientLinkedUserRole(roles) && clientID == nil {
+		return CreateUserResult{}, models.ErrValidation
+	}
 
 	if hasPrivilegedUserRole(roles) {
 		actor, err := s.Users.GetUserByID(ctx, actorUserID)
@@ -365,6 +368,15 @@ func canCreateUserRoles(actorRoles []string, targetRoles []string) bool {
 		}
 	}
 	return true
+}
+
+func hasClientLinkedUserRole(roles []string) bool {
+	for _, role := range roles {
+		if role == "client_admin" || role == "client_member" {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeUserRoles(rawRoles []string) ([]string, error) {

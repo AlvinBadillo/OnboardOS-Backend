@@ -141,17 +141,20 @@ func TestUserService_CreateUser(t *testing.T) {
 	repo := new(mockUserRepository)
 
 	active := true
+	clientID := "11111111-1111-1111-1111-111111111111"
 	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
 	repo.On("CreateUser", ctx, data_access.CreateUserParams{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
+		ClientID: &clientID,
 		Roles:    []string{"client_member"},
 	}).Return(data_access.UserListItem{
 		UserID:   "u-1",
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
+		ClientID: &clientID,
 		Roles:    []string{"client_member"},
 	}, nil)
 
@@ -160,10 +163,28 @@ func TestUserService_CreateUser(t *testing.T) {
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: &active,
+		ClientID: &clientID,
 		Roles:    []string{"client_member"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, "u-1", out.User.UserID)
+}
+
+func TestUserService_CreateUser_RejectsClientRoleWithoutClientID(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:  "Jane Doe",
+		Email: "jane@example.com",
+		Roles: []string{"client_member"},
+	})
+	require.ErrorIs(t, err, models.ErrValidation)
+	repo.AssertNotCalled(t, "CreateUser")
 }
 
 func TestUserService_CreateUser_WithClientID(t *testing.T) {
@@ -258,6 +279,7 @@ func TestUserService_CreateUser_OnboardingManagerCanAssignNonAdminRoles(t *testi
 	ctx := context.Background()
 	actor := "manager-123"
 	repo := new(mockUserRepository)
+	clientID := "22222222-2222-2222-2222-222222222222"
 
 	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
 	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
@@ -268,20 +290,23 @@ func TestUserService_CreateUser_OnboardingManagerCanAssignNonAdminRoles(t *testi
 		Name:     "Manager Created",
 		Email:    "manager-created@example.com",
 		IsActive: true,
+		ClientID: &clientID,
 		Roles:    []string{"client_admin"},
 	}).Return(data_access.UserListItem{
 		UserID:   "u-2",
 		Name:     "Manager Created",
 		Email:    "manager-created@example.com",
 		IsActive: true,
+		ClientID: &clientID,
 		Roles:    []string{"client_admin"},
 	}, nil)
 
 	svc := NewUserService(repo)
 	out, err := svc.CreateUser(ctx, actor, CreateUserInput{
-		Name:  "Manager Created",
-		Email: "manager-created@example.com",
-		Roles: []string{"client_admin"},
+		Name:     "Manager Created",
+		Email:    "manager-created@example.com",
+		ClientID: &clientID,
+		Roles:    []string{"client_admin"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"client_admin"}, out.User.Roles)
