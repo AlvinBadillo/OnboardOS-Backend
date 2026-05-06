@@ -20,9 +20,9 @@ func TestClientStore_UpdateClient_ReturnsScopedDetailsWithActorContext_Integrati
 	store := NewClientStore(pool)
 
 	assignedManagerID := insertIntegrationUser(t, ctx, pool, "client-update-owner")
-	assignRoleToUser(t, ctx, pool, assignedManagerID, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, assignedManagerID, "medido_onboarding_manager")
 	otherManagerID := insertIntegrationUser(t, ctx, pool, "client-update-other")
-	assignRoleToUser(t, ctx, pool, otherManagerID, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, otherManagerID, "medido_onboarding_manager")
 
 	clientID := insertScopedUpdateClient(t, ctx, pool, assignedManagerID)
 

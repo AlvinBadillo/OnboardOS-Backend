@@ -31,11 +31,11 @@ func (v rbacUserVerifier) FindAuthenticatedUserByID(ctx context.Context, userID 
 func TestAuthenticatedRoute_RoleForbidden(t *testing.T) {
 	tokens, err := auth.NewTokenManager("test-secret", "test", time.Hour)
 	require.NoError(t, err)
-	token, _, err := tokens.Generate("viewer-123")
+	token, _, err := tokens.Generate("client-member-123")
 	require.NoError(t, err)
 
 	mockSvc := new(mockUserReader)
-	mockSvc.On("ListUsers", mock.Anything, "viewer-123", services.ListUsersInput{
+	mockSvc.On("ListUsers", mock.Anything, "client-member-123", services.ListUsersInput{
 		Search: "",
 		Limit:  50,
 		Offset: 0,
@@ -46,7 +46,7 @@ func TestAuthenticatedRoute_RoleForbidden(t *testing.T) {
 	r.GET("/users", auth.Middleware{
 		Tokens: tokens,
 		Users: rbacUserVerifier{users: map[string]auth.User{
-			"viewer-123": {UserID: "viewer-123", IsActive: true, Roles: []string{"viewer"}},
+			"client-member-123": {UserID: "client-member-123", IsActive: true, Roles: []string{"client_member"}},
 		}},
 		CookieName: "session",
 	}.Require(), h.ListUsers)

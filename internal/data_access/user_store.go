@@ -29,7 +29,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1
-    AND r.name IN ('admin','account_manager','onboarding_manager')
+    AND r.name IN ('medido_admin','client_admin','medido_onboarding_manager')
 );
 `
 	var ok bool
@@ -46,7 +46,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1::uuid
-    AND r.name IN ('admin','account_manager')
+    AND r.name IN ('medido_admin','client_admin')
 )
 OR EXISTS (
   SELECT 1
@@ -54,7 +54,7 @@ OR EXISTS (
   JOIN role r ON r.role_id = ur.role_id
   JOIN client c ON c.client_id = $2::uuid
   WHERE ur.user_id = $1::uuid
-    AND r.name = 'onboarding_manager'
+    AND r.name = 'medido_onboarding_manager'
     AND (c.onboarding_manager_user_id IS NULL OR c.onboarding_manager_user_id = $1::uuid)
 )
 OR EXISTS (
@@ -137,7 +137,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1
-    AND r.name = 'admin'
+    AND r.name = 'medido_admin'
 );
 `
 	var ok bool

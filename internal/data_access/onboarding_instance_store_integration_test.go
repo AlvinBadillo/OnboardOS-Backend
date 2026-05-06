@@ -33,7 +33,7 @@ func TestCanManageOnboardingAndInstanceStores_Integration(t *testing.T) {
 		{name: "step instance", fn: stepStore.CanManageStepInstances},
 	}
 
-	allowedRoles := []string{"admin", "account_manager", "onboarding_manager"}
+	allowedRoles := []string{"medido_admin", "client_admin", "medido_onboarding_manager"}
 	for _, ch := range checkers {
 		ch := ch
 		t.Run(ch.name, func(t *testing.T) {
@@ -49,9 +49,9 @@ func TestCanManageOnboardingAndInstanceStores_Integration(t *testing.T) {
 				})
 			}
 
-			t.Run("denied_viewer", func(t *testing.T) {
-				userID := insertIntegrationUser(t, ctx, pool, "viewer")
-				assignRoleToUser(t, ctx, pool, userID, "viewer")
+			t.Run("denied_client_member", func(t *testing.T) {
+				userID := insertIntegrationUser(t, ctx, pool, "client_member")
+				assignRoleToUser(t, ctx, pool, userID, "client_member")
 
 				ok, err := ch.fn(ctx, userID)
 				require.NoError(t, err)
@@ -239,7 +239,7 @@ func TestOnboardingInstanceStore_CreateFromTemplate_WritesCreationAudit_Integrat
 
 	clientID := insertIntegrationClient(t, ctx, pool)
 	actorUserID := insertIntegrationUser(t, ctx, pool, "assignment-audit")
-	assignRoleToUser(t, ctx, pool, actorUserID, "admin")
+	assignRoleToUser(t, ctx, pool, actorUserID, "medido_admin")
 
 	created, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
 		ClientID:         clientID,
@@ -286,7 +286,7 @@ func TestOnboardingInstanceStore_CreateFromTemplate_OverrideAuditIncludesReasonA
 
 			clientID := insertIntegrationClient(t, ctx, pool)
 			actorUserID := insertIntegrationUser(t, ctx, pool, "override-audit-"+originalStatus)
-			assignRoleToUser(t, ctx, pool, actorUserID, "admin")
+			assignRoleToUser(t, ctx, pool, actorUserID, "medido_admin")
 
 			original, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
 				ClientID:         clientID,
@@ -429,18 +429,18 @@ func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
 	actorUserID := insertIntegrationUser(t, ctx, pool, "actor")
 	ownerOneID := insertIntegrationUser(t, ctx, pool, "owner-one")
 	ownerTwoID := insertIntegrationUser(t, ctx, pool, "owner-two")
-	ownerViewerID := insertIntegrationUser(t, ctx, pool, "owner-viewer")
+	ownerClientMemberID := insertIntegrationUser(t, ctx, pool, "owner-client-member")
 	ownerNoRoleID := insertIntegrationUser(t, ctx, pool, "owner-no-role")
-	assignRoleToUser(t, ctx, pool, actorUserID, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, ownerOneID, "account_manager")
-	assignRoleToUser(t, ctx, pool, ownerTwoID, "admin")
-	assignRoleToUser(t, ctx, pool, ownerViewerID, "viewer")
+	assignRoleToUser(t, ctx, pool, actorUserID, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, ownerOneID, "client_admin")
+	assignRoleToUser(t, ctx, pool, ownerTwoID, "medido_admin")
+	assignRoleToUser(t, ctx, pool, ownerClientMemberID, "client_member")
 
 	assignable, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerOneID)
 	require.NoError(t, err)
 	require.True(t, assignable)
 
-	assignableViewer, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerViewerID)
+	assignableViewer, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerClientMemberID)
 	require.NoError(t, err)
 	require.True(t, assignableViewer)
 
@@ -511,7 +511,7 @@ func TestPhaseInstanceStore_ClientPhaseLifecycle_Integration(t *testing.T) {
 	require.Len(t, inst.Phases, 2)
 
 	actor := insertIntegrationUser(t, ctx, pool, "phase-actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 
 	description := "client-specific requirement"
 	custom, err := phaseStore.CreateClientPhase(ctx, CreateClientPhaseParams{

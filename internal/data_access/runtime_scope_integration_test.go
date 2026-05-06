@@ -13,19 +13,19 @@ import (
 )
 
 type runtimeScopeFixture struct {
-	pool                *pgxpool.Pool
-	adminUserID         string
-	viewerUserID        string
-	assignedManagerID   string
-	otherManagerID      string
-	clientAInstanceID   string
-	clientAPhaseID      string
-	clientAStepID       string
-	clientABlockerID    string
-	clientBInstanceID   string
-	clientBPhaseID      string
-	clientBStepID       string
-	clientBBlockerID    string
+	pool               *pgxpool.Pool
+	adminUserID        string
+	clientMemberUserID string
+	assignedManagerID  string
+	otherManagerID     string
+	clientAInstanceID  string
+	clientAPhaseID     string
+	clientAStepID      string
+	clientABlockerID   string
+	clientBInstanceID  string
+	clientBPhaseID     string
+	clientBStepID      string
+	clientBBlockerID   string
 }
 
 func setupRuntimeScopeFixture(t *testing.T) runtimeScopeFixture {
@@ -36,11 +36,11 @@ func setupRuntimeScopeFixture(t *testing.T) runtimeScopeFixture {
 	adminUserID := insertIntegrationUser(t, ctx, pool, "runtime-admin")
 	assignedManagerID := insertIntegrationUser(t, ctx, pool, "runtime-manager-a")
 	otherManagerID := insertIntegrationUser(t, ctx, pool, "runtime-manager-b")
-	viewerUserID := insertIntegrationUser(t, ctx, pool, "runtime-viewer")
-	assignRoleToUser(t, ctx, pool, adminUserID, "admin")
-	assignRoleToUser(t, ctx, pool, assignedManagerID, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, otherManagerID, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, viewerUserID, "viewer")
+	clientMemberUserID := insertIntegrationUser(t, ctx, pool, "runtime-client-member")
+	assignRoleToUser(t, ctx, pool, adminUserID, "medido_admin")
+	assignRoleToUser(t, ctx, pool, assignedManagerID, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, otherManagerID, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, clientMemberUserID, "client_member")
 
 	templateStore := NewOnboardingTemplateStore(pool)
 	instanceStore := NewOnboardingInstanceStore(pool)
@@ -99,19 +99,19 @@ func setupRuntimeScopeFixture(t *testing.T) runtimeScopeFixture {
 	require.NoError(t, err)
 
 	return runtimeScopeFixture{
-		pool:              pool,
-		adminUserID:       adminUserID,
-		viewerUserID:      viewerUserID,
-		assignedManagerID: assignedManagerID,
-		otherManagerID:    otherManagerID,
-		clientAInstanceID: instA.InstanceID,
-		clientAPhaseID:    instA.Phases[0].PhaseInstanceID,
-		clientAStepID:     instA.Phases[0].Steps[0].StepInstanceID,
-		clientABlockerID:  blockerA.BlockerID,
-		clientBInstanceID: instB.InstanceID,
-		clientBPhaseID:    instB.Phases[0].PhaseInstanceID,
-		clientBStepID:     instB.Phases[0].Steps[0].StepInstanceID,
-		clientBBlockerID:  blockerB.BlockerID,
+		pool:               pool,
+		adminUserID:        adminUserID,
+		clientMemberUserID: clientMemberUserID,
+		assignedManagerID:  assignedManagerID,
+		otherManagerID:     otherManagerID,
+		clientAInstanceID:  instA.InstanceID,
+		clientAPhaseID:     instA.Phases[0].PhaseInstanceID,
+		clientAStepID:      instA.Phases[0].Steps[0].StepInstanceID,
+		clientABlockerID:   blockerA.BlockerID,
+		clientBInstanceID:  instB.InstanceID,
+		clientBPhaseID:     instB.Phases[0].PhaseInstanceID,
+		clientBStepID:      instB.Phases[0].Steps[0].StepInstanceID,
+		clientBBlockerID:   blockerB.BlockerID,
 	}
 }
 
@@ -171,34 +171,34 @@ func TestRuntimeScopeMutation_TargetResourceScoping_Integration(t *testing.T) {
 		assertScopeAllowedForAllRuntimeTargets(t, f.adminUserID, f, true)
 	})
 
-	t.Run("allowed assigned onboarding_manager mutation", func(t *testing.T) {
+	t.Run("allowed assigned medido_onboarding_manager mutation", func(t *testing.T) {
 		assertScopeAllowedForAllRuntimeTargets(t, f.assignedManagerID, f, true)
 	})
 
-	t.Run("blocked cross-client onboarding_manager mutation", func(t *testing.T) {
-	ctx := context.Background()
-	onboardingStore := NewOnboardingInstanceStore(f.pool)
-	phaseStore := NewPhaseInstanceStore(f.pool)
-	stepStore := NewStepInstanceStore(f.pool)
+	t.Run("blocked cross-client medido_onboarding_manager mutation", func(t *testing.T) {
+		ctx := context.Background()
+		onboardingStore := NewOnboardingInstanceStore(f.pool)
+		phaseStore := NewPhaseInstanceStore(f.pool)
+		stepStore := NewStepInstanceStore(f.pool)
 
-	ok, err := onboardingStore.CanMutateOnboardingInstanceRuntime(ctx, f.assignedManagerID, f.clientBInstanceID)
-	require.NoError(t, err)
-	require.False(t, ok)
+		ok, err := onboardingStore.CanMutateOnboardingInstanceRuntime(ctx, f.assignedManagerID, f.clientBInstanceID)
+		require.NoError(t, err)
+		require.False(t, ok)
 
-	ok, err = phaseStore.CanMutatePhaseInstanceRuntime(ctx, f.assignedManagerID, f.clientBPhaseID)
-	require.NoError(t, err)
-	require.False(t, ok)
+		ok, err = phaseStore.CanMutatePhaseInstanceRuntime(ctx, f.assignedManagerID, f.clientBPhaseID)
+		require.NoError(t, err)
+		require.False(t, ok)
 
-	ok, err = stepStore.CanMutateStepInstanceRuntime(ctx, f.assignedManagerID, f.clientBStepID)
-	require.NoError(t, err)
-	require.False(t, ok)
+		ok, err = stepStore.CanMutateStepInstanceRuntime(ctx, f.assignedManagerID, f.clientBStepID)
+		require.NoError(t, err)
+		require.False(t, ok)
 
-	ok, err = stepStore.CanMutateStepBlockerRuntime(ctx, f.assignedManagerID, f.clientBBlockerID)
-	require.NoError(t, err)
-	require.False(t, ok)
+		ok, err = stepStore.CanMutateStepBlockerRuntime(ctx, f.assignedManagerID, f.clientBBlockerID)
+		require.NoError(t, err)
+		require.False(t, ok)
 	})
 
-	t.Run("blocked viewer mutation", func(t *testing.T) {
-		assertScopeAllowedForAllRuntimeTargets(t, f.viewerUserID, f, false)
+	t.Run("blocked client_member mutation", func(t *testing.T) {
+		assertScopeAllowedForAllRuntimeTargets(t, f.clientMemberUserID, f, false)
 	})
 }

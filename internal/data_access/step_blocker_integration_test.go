@@ -76,7 +76,7 @@ func TestStepInstanceStore_CreateStepBlocker_BlocksSourceAndDependentSteps_Integ
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "blocker-create-actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, step1ID, step2ID := buildSinglePhaseTwoStepInstance(t, ctx, pool)
 
 	description := "Waiting for client document"
@@ -102,7 +102,7 @@ func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveThenReopen_Integration
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "blocker-update-actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, step1ID, step2ID := buildSinglePhaseTwoStepInstance(t, ctx, pool)
 
 	blocker, err := store.CreateStepBlocker(ctx, CreateStepBlockerParams{
@@ -152,7 +152,7 @@ func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveWithSiblingBlockerKeep
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "blocker-multi-actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, step1ID, step2ID := buildSinglePhaseTwoStepInstance(t, ctx, pool)
 
 	first, err := store.CreateStepBlocker(ctx, CreateStepBlockerParams{
@@ -189,7 +189,7 @@ func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveRequiresNotes_Integrat
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "blocker-validation-actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, step1ID, _ := buildSinglePhaseTwoStepInstance(t, ctx, pool)
 
 	blocker, err := store.CreateStepBlocker(ctx, CreateStepBlockerParams{

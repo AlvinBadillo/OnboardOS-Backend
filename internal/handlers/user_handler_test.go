@@ -86,7 +86,7 @@ func TestListUsers_OK(t *testing.T) {
 		Offset: 0,
 	}).Return(services.ListUsersResult{
 		Users: []data_access.UserListItem{
-			{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"admin"}},
+			{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"medido_admin"}},
 		},
 	}, nil)
 
@@ -137,7 +137,7 @@ func TestGetUserByID_OK(t *testing.T) {
 			Email:    "john@example.com",
 			IsActive: true,
 			ClientID: &clientID,
-			Roles:    []string{"onboarding_manager"},
+			Roles:    []string{"medido_onboarding_manager"},
 		},
 	}, nil)
 
@@ -170,7 +170,7 @@ func TestCreateUser_Created(t *testing.T) {
 		Email:    "jane@example.com",
 		IsActive: &active,
 		ClientID: &clientID,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	}).Return(services.CreateUserResult{
 		User: data_access.UserListItem{
 			UserID:   "u-2",
@@ -178,7 +178,7 @@ func TestCreateUser_Created(t *testing.T) {
 			Email:    "jane@example.com",
 			IsActive: true,
 			ClientID: &clientID,
-			Roles:    []string{"viewer"},
+			Roles:    []string{"client_member"},
 		},
 	}, nil)
 
@@ -187,7 +187,7 @@ func TestCreateUser_Created(t *testing.T) {
 		"email":     "jane@example.com",
 		"is_active": true,
 		"client_id": clientID,
-		"roles":     []string{"viewer"},
+		"roles":     []string{"client_member"},
 	})
 	w := testkit.DoJSON(t, r, http.MethodPost, "/users", body)
 	require.Equal(t, http.StatusCreated, w.Code)
@@ -218,21 +218,21 @@ func TestUpdateUserRoles_OK(t *testing.T) {
 
 	mockSvc.On("UpdateUserRoles", mock.Anything, "user-123", services.UpdateUserRolesInput{
 		UserID: "u-1",
-		Roles:  []string{"viewer", "onboarding_manager"},
+		Roles:  []string{"client_member", "medido_onboarding_manager"},
 		Reason: &reason,
 	}).Return(services.UpdateUserRolesResult{
-		User: data_access.UserListItem{UserID: "u-1", Roles: []string{"onboarding_manager", "viewer"}, IsActive: true},
+		User: data_access.UserListItem{UserID: "u-1", Roles: []string{"medido_onboarding_manager", "client_member"}, IsActive: true},
 	}, nil)
 
 	body := testkit.MustJSON(t, map[string]any{
-		"roles":  []string{"viewer", "onboarding_manager"},
+		"roles":  []string{"client_member", "medido_onboarding_manager"},
 		"reason": reason,
 	})
 	w := testkit.DoJSON(t, r, http.MethodPatch, "/users/u-1/roles", body)
 	require.Equal(t, http.StatusOK, w.Code)
 	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
 	require.Equal(t, "u-1", resp["user_id"])
-	require.Equal(t, []any{"onboarding_manager", "viewer"}, resp["roles"])
+	require.Equal(t, []any{"medido_onboarding_manager", "client_member"}, resp["roles"])
 }
 
 func TestUpdateUserRoles_Forbidden(t *testing.T) {
@@ -242,10 +242,10 @@ func TestUpdateUserRoles_Forbidden(t *testing.T) {
 
 	mockSvc.On("UpdateUserRoles", mock.Anything, "user-123", services.UpdateUserRolesInput{
 		UserID: "u-1",
-		Roles:  []string{"admin"},
+		Roles:  []string{"medido_admin"},
 	}).Return(services.UpdateUserRolesResult{}, models.ErrForbidden)
 
-	body := testkit.MustJSON(t, map[string]any{"roles": []string{"admin"}})
+	body := testkit.MustJSON(t, map[string]any{"roles": []string{"medido_admin"}})
 	w := testkit.DoJSON(t, r, http.MethodPatch, "/users/u-1/roles", body)
 	require.Equal(t, http.StatusForbidden, w.Code)
 }

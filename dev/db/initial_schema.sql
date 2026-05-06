@@ -68,20 +68,20 @@ CREATE TABLE IF NOT EXISTS role (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT role_name_chk CHECK (
         name IN (
-            'admin',
-            'account_manager',
-            'onboarding_manager',
-            'viewer'
+            'medido_admin',
+            'client_admin',
+            'medido_onboarding_manager',
+            'client_member'
         )
     )
 );
 
 INSERT INTO
     role (name)
-VALUES ('admin'),
-    ('account_manager'),
-    ('onboarding_manager'),
-    ('viewer') ON CONFLICT (name) DO NOTHING;
+VALUES ('medido_admin'),
+    ('client_admin'),
+    ('medido_onboarding_manager'),
+    ('client_member') ON CONFLICT (name) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS user_role (
     user_id uuid NOT NULL REFERENCES app_user (user_id) ON DELETE CASCADE,

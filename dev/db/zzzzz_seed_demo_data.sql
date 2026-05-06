@@ -176,20 +176,20 @@ SET
 -- Demo client-linked users (users tied to seeded client companies)
 WITH seed_client_users(role_name, name, email, client_id) AS (
   VALUES
-    ('viewer',             'Seed Acme Ops Viewer',             'seed.client.user.acme.ops@local.dev',        '10000000-0000-0000-0000-000000000001'),
-    ('onboarding_manager', 'Seed Acme Onboarding Lead',        'seed.client.user.acme.onboarding@local.dev', '10000000-0000-0000-0000-000000000001'),
-    ('viewer',             'Seed Nimbus Finance Viewer',       'seed.client.user.nimbus.finance@local.dev',  '10000000-0000-0000-0000-000000000002'),
-    ('account_manager',    'Seed Nimbus Success Manager',      'seed.client.user.nimbus.cs@local.dev',       '10000000-0000-0000-0000-000000000002'),
-    ('viewer',             'Seed Meridian Ops Viewer',         'seed.client.user.meridian.ops@local.dev',    '10000000-0000-0000-0000-000000000003'),
-    ('onboarding_manager', 'Seed Meridian IT Lead',            'seed.client.user.meridian.it@local.dev',     '10000000-0000-0000-0000-000000000003'),
-    ('viewer',             'Seed Harbor Compliance Viewer',    'seed.client.user.harbor.compliance@local.dev','10000000-0000-0000-0000-000000000004'),
-    ('account_manager',    'Seed Harbor Partner Manager',      'seed.client.user.harbor.partner@local.dev',  '10000000-0000-0000-0000-000000000004'),
-    ('viewer',             'Seed Solstice Executive Viewer',   'seed.client.user.solstice.exec@local.dev',   '10000000-0000-0000-0000-000000000005'),
-    ('admin',              'Seed Solstice Program Owner',      'seed.client.user.solstice.owner@local.dev',  '10000000-0000-0000-0000-000000000005'),
-    ('viewer',             'Seed Atlas Ops Viewer',            'seed.client.user.atlas.ops@local.dev',       '10000000-0000-0000-0000-000000000006'),
-    ('account_manager',    'Seed Atlas Partner Manager',       'seed.client.user.atlas.partner@local.dev',   '10000000-0000-0000-0000-000000000006'),
-    ('viewer',             'Seed Borealis Ops Viewer',         'seed.client.user.borealis.ops@local.dev',    '10000000-0000-0000-0000-000000000007'),
-    ('onboarding_manager', 'Seed Borealis Onboarding Lead',    'seed.client.user.borealis.onboarding@local.dev', '10000000-0000-0000-0000-000000000007')
+    ('client_member',             'Seed Acme Ops Client Member',             'seed.client.user.acme.ops@local.dev',        '10000000-0000-0000-0000-000000000001'),
+    ('medido_onboarding_manager', 'Seed Acme Onboarding Lead',        'seed.client.user.acme.onboarding@local.dev', '10000000-0000-0000-0000-000000000001'),
+    ('client_member',             'Seed Nimbus Finance Client Member',       'seed.client.user.nimbus.finance@local.dev',  '10000000-0000-0000-0000-000000000002'),
+    ('client_admin',    'Seed Nimbus Success Manager',      'seed.client.user.nimbus.cs@local.dev',       '10000000-0000-0000-0000-000000000002'),
+    ('client_member',             'Seed Meridian Ops Client Member',         'seed.client.user.meridian.ops@local.dev',    '10000000-0000-0000-0000-000000000003'),
+    ('medido_onboarding_manager', 'Seed Meridian IT Lead',            'seed.client.user.meridian.it@local.dev',     '10000000-0000-0000-0000-000000000003'),
+    ('client_member',             'Seed Harbor Compliance Client Member',    'seed.client.user.harbor.compliance@local.dev','10000000-0000-0000-0000-000000000004'),
+    ('client_admin',    'Seed Harbor Partner Manager',      'seed.client.user.harbor.partner@local.dev',  '10000000-0000-0000-0000-000000000004'),
+    ('client_member',             'Seed Solstice Executive Client Member',   'seed.client.user.solstice.exec@local.dev',   '10000000-0000-0000-0000-000000000005'),
+    ('medido_admin',              'Seed Solstice Program Owner',      'seed.client.user.solstice.owner@local.dev',  '10000000-0000-0000-0000-000000000005'),
+    ('client_member',             'Seed Atlas Ops Client Member',            'seed.client.user.atlas.ops@local.dev',       '10000000-0000-0000-0000-000000000006'),
+    ('client_admin',    'Seed Atlas Partner Manager',       'seed.client.user.atlas.partner@local.dev',   '10000000-0000-0000-0000-000000000006'),
+    ('client_member',             'Seed Borealis Ops Client Member',         'seed.client.user.borealis.ops@local.dev',    '10000000-0000-0000-0000-000000000007'),
+    ('medido_onboarding_manager', 'Seed Borealis Onboarding Lead',    'seed.client.user.borealis.onboarding@local.dev', '10000000-0000-0000-0000-000000000007')
 )
 INSERT INTO app_user (name, email, is_active, client_id, password_hash)
 SELECT su.name, su.email, true, su.client_id::uuid
@@ -204,20 +204,20 @@ SET
 
 WITH seed_client_users(role_name, email) AS (
   VALUES
-    ('viewer',             'seed.client.user.acme.ops@local.dev'),
-    ('onboarding_manager', 'seed.client.user.acme.onboarding@local.dev'),
-    ('viewer',             'seed.client.user.nimbus.finance@local.dev'),
-    ('account_manager',    'seed.client.user.nimbus.cs@local.dev'),
-    ('viewer',             'seed.client.user.meridian.ops@local.dev'),
-    ('onboarding_manager', 'seed.client.user.meridian.it@local.dev'),
-    ('viewer',             'seed.client.user.harbor.compliance@local.dev'),
-    ('account_manager',    'seed.client.user.harbor.partner@local.dev'),
-    ('viewer',             'seed.client.user.solstice.exec@local.dev'),
-    ('admin',              'seed.client.user.solstice.owner@local.dev'),
-    ('viewer',             'seed.client.user.atlas.ops@local.dev'),
-    ('account_manager',    'seed.client.user.atlas.partner@local.dev'),
-    ('viewer',             'seed.client.user.borealis.ops@local.dev'),
-    ('onboarding_manager', 'seed.client.user.borealis.onboarding@local.dev')
+    ('client_member',             'seed.client.user.acme.ops@local.dev'),
+    ('medido_onboarding_manager', 'seed.client.user.acme.onboarding@local.dev'),
+    ('client_member',             'seed.client.user.nimbus.finance@local.dev'),
+    ('client_admin',    'seed.client.user.nimbus.cs@local.dev'),
+    ('client_member',             'seed.client.user.meridian.ops@local.dev'),
+    ('medido_onboarding_manager', 'seed.client.user.meridian.it@local.dev'),
+    ('client_member',             'seed.client.user.harbor.compliance@local.dev'),
+    ('client_admin',    'seed.client.user.harbor.partner@local.dev'),
+    ('client_member',             'seed.client.user.solstice.exec@local.dev'),
+    ('medido_admin',              'seed.client.user.solstice.owner@local.dev'),
+    ('client_member',             'seed.client.user.atlas.ops@local.dev'),
+    ('client_admin',    'seed.client.user.atlas.partner@local.dev'),
+    ('client_member',             'seed.client.user.borealis.ops@local.dev'),
+    ('medido_onboarding_manager', 'seed.client.user.borealis.onboarding@local.dev')
 )
 INSERT INTO user_role (user_id, role_id)
 SELECT u.user_id, r.role_id

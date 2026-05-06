@@ -853,8 +853,7 @@ paths:
       - Auth
   /clients:
     get:
-      description: Returns clients with optional search and pagination. Admin and
-        account_manager actors can list all clients; onboarding_manager actors can
+      description: Returns clients with optional search and pagination. medido_admin and client_admin actors can list all clients; medido_onboarding_manager actors can
         list unassigned clients and clients assigned to them.
       parameters:
       - description: Filter by client name
@@ -946,8 +945,8 @@ paths:
   /clients/{client_id}:
     get:
       description: Returns full client details for a single client, including latest
-        onboarding metadata when available. Admin and account_manager actors can open
-        any client; onboarding_manager actors can open unassigned clients and clients
+        onboarding metadata when available. medido_admin and client_admin actors can open
+        any client; medido_onboarding_manager actors can open unassigned clients and clients
         assigned to them.
       parameters:
       - description: Client ID
@@ -1074,8 +1073,7 @@ paths:
   /onboarding-instances:
     get:
       description: Returns onboarding instances with computed progress and pagination.
-        Admin and account_manager actors can list all instances; onboarding_manager
-        actors are scoped to unassigned clients and clients assigned to them; client-linked
+        medido_admin and client_admin actors can list all instances; medido_onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked
         users can list only their own client's instances.
       parameters:
       - description: Maximum number of records to return
@@ -1166,7 +1164,7 @@ paths:
       - application/json
       description: 'Permanently deletes an onboarding instance and all nested phase,
         step, blocker, and audit rows via cascading deletes. Allowed management actors:
-        admin, account_manager, onboarding_manager.'
+        medido_admin, client_admin, medido_onboarding_manager.'
       parameters:
       - description: Onboarding instance ID
         in: path
@@ -1212,8 +1210,7 @@ paths:
       - Onboarding Instances
     get:
       description: Returns an onboarding instance with nested phases, steps, blockers,
-        and progress. Admin and account_manager actors can read any instance; onboarding_manager
-        actors are scoped to unassigned clients and clients assigned to them; client-linked
+        and progress. medido_admin and client_admin actors can read any instance; medido_onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked
         users can read only their own client's instances.
       parameters:
       - description: Onboarding instance ID

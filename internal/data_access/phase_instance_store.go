@@ -29,7 +29,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1
-    AND r.name IN ('admin','account_manager','onboarding_manager')
+    AND r.name IN ('medido_admin','client_admin','medido_onboarding_manager')
 );
 `
 	var ok bool
@@ -334,7 +334,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1::uuid
-    AND r.name = 'admin'
+    AND r.name = 'medido_admin'
 );
 `
 	var ok bool

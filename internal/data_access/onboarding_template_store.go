@@ -54,7 +54,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1
-    AND r.name IN ('admin','onboarding_manager')
+    AND r.name IN ('medido_admin','medido_onboarding_manager')
 );
 `
 	var ok bool

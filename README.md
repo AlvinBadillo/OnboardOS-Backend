@@ -34,6 +34,12 @@ Protected routes require a JWT from `POST /auth/login`. Browser clients can rely
 
 For local-only debugging, `DEV_AUTH_ENABLED=true` allows `X-User-Id: <uuid>` after the backend verifies that the referenced user exists and is active. Keep this disabled in production.
 
+### Role Identifiers
+
+- Medido-side roles: `medido_admin`, `medido_onboarding_manager`
+- Client-side roles: `client_admin`, `client_member`
+- Client-side users should be scoped to a client/company with `app_user.client_id` or the existing client relationship model.
+
 ---
 
 ## Overview

@@ -359,7 +359,7 @@ func setupBenchmarkRouter() http.Handler {
 	userHTTP := &UserHTTP{Svc: benchmarkUserService{
 		listResult: services.ListUsersResult{
 			Users: []data_access.UserListItem{
-				{UserID: "user-001", Name: "Bench User", Email: "bench@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"admin"}},
+				{UserID: "user-001", Name: "Bench User", Email: "bench@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"medido_admin"}},
 			},
 		},
 		createResult: services.CreateUserResult{
@@ -369,7 +369,7 @@ func setupBenchmarkRouter() http.Handler {
 				Email:    "new-bench@example.com",
 				IsActive: true,
 				ClientID: &clientID,
-				Roles:    []string{"viewer"},
+				Roles:    []string{"client_member"},
 			},
 		},
 	}}
@@ -537,7 +537,7 @@ func BenchmarkAPIResponseTimes(b *testing.B) {
 		"email":     "new-bench@example.com",
 		"is_active": active,
 		"client_id": "client-bench-001",
-		"roles":     []string{"viewer"},
+		"roles":     []string{"client_member"},
 	})
 	createTemplateBody := testkit.MustJSON(b, map[string]any{
 		"name":     "Enterprise Onboarding",

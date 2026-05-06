@@ -193,7 +193,7 @@ WHERE
       FROM user_role ur
       JOIN role r ON r.role_id = ur.role_id
       WHERE ur.user_id = NULLIF($1,'')::uuid
-        AND r.name IN ('admin', 'account_manager')
+        AND r.name IN ('medido_admin', 'client_admin')
     )
     OR
     NOT EXISTS (
@@ -201,7 +201,7 @@ WHERE
       FROM user_role ur
       JOIN role r ON r.role_id = ur.role_id
       WHERE ur.user_id = NULLIF($1,'')::uuid
-        AND r.name = 'onboarding_manager'
+        AND r.name = 'medido_onboarding_manager'
     )
     OR c.onboarding_manager_user_id IS NULL
     OR c.onboarding_manager_user_id = NULLIF($1,'')::uuid
@@ -269,7 +269,7 @@ AND (
     FROM user_role ur
     JOIN role r ON r.role_id = ur.role_id
     WHERE ur.user_id = NULLIF($2,'')::uuid
-      AND r.name IN ('admin', 'account_manager')
+      AND r.name IN ('medido_admin', 'client_admin')
   )
   OR
   (
@@ -278,7 +278,7 @@ AND (
       FROM user_role ur
       JOIN role r ON r.role_id = ur.role_id
       WHERE ur.user_id = NULLIF($2,'')::uuid
-        AND r.name = 'onboarding_manager'
+        AND r.name = 'medido_onboarding_manager'
     )
     AND (c.onboarding_manager_user_id IS NULL OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid)
   )

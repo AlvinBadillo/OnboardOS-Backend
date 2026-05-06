@@ -32,7 +32,7 @@ func TestAuthService_LoginSuccess(t *testing.T) {
 				Name:     "Admin",
 				Email:    "admin@example.com",
 				IsActive: true,
-				Roles:    []string{"admin"},
+				Roles:    []string{"medido_admin"},
 			},
 			PasswordHash: &hash,
 		},

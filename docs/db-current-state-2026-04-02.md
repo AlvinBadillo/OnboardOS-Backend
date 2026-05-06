@@ -140,10 +140,10 @@ The live DB is not just the seed baseline anymore. Compared with the demo seed s
   - `app_user_email_key`
   - `idx_app_user_client_id`
 - Current data:
-  - `Seed Account Manager`, `seed.account.manager@local.dev`, active, role `account_manager`, no `client_id`
-  - `Seed Admin`, `seed.admin@local.dev`, active, role `admin`, no `client_id`
-  - `Seed Onboarding Manager`, `seed.onboarding.manager@local.dev`, active, role `onboarding_manager`, no `client_id`
-  - `Seed Viewer`, `seed.viewer@local.dev`, active, role `viewer`, no `client_id`
+  - `Seed Client Admin`, `seed.account.manager@local.dev`, active, role `client_admin`, no `client_id`
+  - `Seed Medido Admin`, `seed.admin@local.dev`, active, role `medido_admin`, no `client_id`
+  - `Seed Medido Onboarding Manager`, `seed.onboarding.manager@local.dev`, active, role `medido_onboarding_manager`, no `client_id`
+  - `Seed Client Member`, `seed.viewer@local.dev`, active, role `client_member`, no `client_id`
 
 ### `client`
 
@@ -199,15 +199,15 @@ The live DB is not just the seed baseline anymore. Compared with the demo seed s
 - Constraints:
   - PK: `role_pkey`
   - UNIQUE: `role_name_key`
-  - CHECK: `role_name_chk` allows `admin`, `account_manager`, `onboarding_manager`, `viewer`
+  - CHECK: `role_name_chk` allows `medido_admin`, `client_admin`, `medido_onboarding_manager`, `client_member`
 - Indexes:
   - `role_pkey`
   - `role_name_key`
 - Current data:
-  - `admin`
-  - `account_manager`
-  - `onboarding_manager`
-  - `viewer`
+  - `medido_admin`
+  - `client_admin`
+  - `medido_onboarding_manager`
+  - `client_member`
 
 ### `user_role`
 

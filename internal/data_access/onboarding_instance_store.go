@@ -32,7 +32,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1
-    AND r.name IN ('admin','account_manager','onboarding_manager')
+    AND r.name IN ('medido_admin','client_admin','medido_onboarding_manager')
 );
 `
 	var ok bool
@@ -140,7 +140,7 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = $1::uuid
-    AND r.name = 'admin'
+    AND r.name = 'medido_admin'
 );
 `
 	var ok bool
@@ -183,12 +183,12 @@ SELECT EXISTS (
   FROM user_role ur
   JOIN role r ON r.role_id = ur.role_id
   WHERE ur.user_id = NULLIF($1,'')::uuid
-    AND r.name = 'onboarding_manager'
+    AND r.name = 'medido_onboarding_manager'
 );
 `
 	var actorIsOnboardingManager bool
 	if err := tx.QueryRow(ctx, isOnboardingManagerQ, p.AssignedByUserID).Scan(&actorIsOnboardingManager); err != nil {
-		return models.OnboardingInstance{}, fmt.Errorf("check onboarding_manager role: %w", err)
+		return models.OnboardingInstance{}, fmt.Errorf("check medido_onboarding_manager role: %w", err)
 	}
 
 	if actorIsOnboardingManager {
@@ -516,7 +516,7 @@ AND (
     FROM user_role ur
     JOIN role r ON r.role_id = ur.role_id
     WHERE ur.user_id = NULLIF($2,'')::uuid
-      AND r.name IN ('admin', 'account_manager')
+      AND r.name IN ('medido_admin', 'client_admin')
   )
   OR
   NOT EXISTS (
@@ -524,7 +524,7 @@ AND (
     FROM user_role ur
     JOIN role r ON r.role_id = ur.role_id
     WHERE ur.user_id = NULLIF($2,'')::uuid
-      AND r.name = 'onboarding_manager'
+      AND r.name = 'medido_onboarding_manager'
   )
   OR c.onboarding_manager_user_id IS NULL
   OR c.onboarding_manager_user_id = NULLIF($2,'')::uuid
@@ -749,7 +749,7 @@ WHERE (
     FROM user_role ur
     JOIN role r ON r.role_id = ur.role_id
     WHERE ur.user_id = NULLIF($1,'')::uuid
-      AND r.name IN ('admin', 'account_manager')
+      AND r.name IN ('medido_admin', 'client_admin')
   )
   OR
   NOT EXISTS (
@@ -757,7 +757,7 @@ WHERE (
     FROM user_role ur
     JOIN role r ON r.role_id = ur.role_id
     WHERE ur.user_id = NULLIF($1,'')::uuid
-      AND r.name = 'onboarding_manager'
+      AND r.name = 'medido_onboarding_manager'
   )
   OR c.onboarding_manager_user_id IS NULL
   OR c.onboarding_manager_user_id = NULLIF($1,'')::uuid

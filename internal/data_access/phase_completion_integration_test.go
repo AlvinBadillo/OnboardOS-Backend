@@ -27,9 +27,9 @@ func TestPhaseInstanceStore_IsAdmin_Integration(t *testing.T) {
 	store := NewPhaseInstanceStore(pool)
 
 	adminUserID := insertIntegrationUser(t, ctx, pool, "admin-user")
-	assignRoleToUser(t, ctx, pool, adminUserID, "admin")
+	assignRoleToUser(t, ctx, pool, adminUserID, "medido_admin")
 	managerUserID := insertIntegrationUser(t, ctx, pool, "manager-user")
-	assignRoleToUser(t, ctx, pool, managerUserID, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, managerUserID, "medido_onboarding_manager")
 	noRoleUserID := insertIntegrationUser(t, ctx, pool, "no-role-user")
 
 	ok, err := store.IsAdmin(ctx, adminUserID)
@@ -50,7 +50,7 @@ func TestPhaseInstanceStore_CompletePhase_AllTasksDone_Integration(t *testing.T)
 	pool := integrationPool(t).Pool
 	store := NewPhaseInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	instanceID, phase1ID, phase2ID, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -83,7 +83,7 @@ func TestPhaseInstanceStore_CompletePhase_RejectsIncompleteWithoutOverride_Integ
 	pool := integrationPool(t).Pool
 	store := NewPhaseInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, phase1ID, _, _, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -100,8 +100,8 @@ func TestPhaseInstanceStore_CompletePhase_AdminOverrideWithIncompleteTasks_Integ
 	ctx := context.Background()
 	pool := integrationPool(t).Pool
 	store := NewPhaseInstanceStore(pool)
-	admin := insertIntegrationUser(t, ctx, pool, "admin")
-	assignRoleToUser(t, ctx, pool, admin, "admin")
+	admin := insertIntegrationUser(t, ctx, pool, "medido_admin")
+	assignRoleToUser(t, ctx, pool, admin, "medido_admin")
 	_, phase1ID, phase2ID, _, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -125,7 +125,7 @@ func TestPhaseInstanceStore_CompletePhase_RejectsBlockedWithoutOverride_Integrat
 	pool := integrationPool(t).Pool
 	store := NewPhaseInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, phase1ID, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='blocked' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -144,7 +144,7 @@ func TestPhaseInstanceStore_CompletePhase_RejectsAlreadyCompleted_Integration(t 
 	pool := integrationPool(t).Pool
 	store := NewPhaseInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, phase1ID, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='completed' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -177,7 +177,7 @@ func TestPhaseInstanceStore_CompletePhase_CompletesOnboardingOnLastPhase_Integra
 	store := NewPhaseInstanceStore(pool)
 	stepStore := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	instanceID, phase1ID, phase2ID, step1ID, step2ID := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE instance_id=$1::uuid`, instanceID)

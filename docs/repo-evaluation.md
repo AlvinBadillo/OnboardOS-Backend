@@ -6,7 +6,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 
 - Platform endpoints: `GET /health`, `GET /db-check`
 - Local email/password auth with bcrypt password hashes and JWT session cookies
-- Role model with `admin`, `account_manager`, `onboarding_manager`, `viewer`
+- Role model with `medido_admin`, `client_admin`, `medido_onboarding_manager`, `client_member`
 - User directory and user creation with role assignment
 - Client creation, duplicate detection, list/search, update, and detailed lookup
 - Onboarding template creation, listing, detail lookup, and publish action
@@ -28,11 +28,11 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 ## Important Business Rules
 
 - Protected routes require a verified JWT session cookie or `Authorization: Bearer <token>`. Local-only `X-User-Id` auth is available only when `DEV_AUTH_ENABLED=true`.
-- `admin`, `account_manager`, and `onboarding_manager` can manage clients and onboarding runtime data.
-- Users whose only management role is `onboarding_manager` are scoped to unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor for client and onboarding-instance list/detail reads.
-- `admin`, `account_manager`, and `onboarding_manager` can list users; only `admin` can assign management roles when creating users.
+- `medido_admin`, `client_admin`, and `medido_onboarding_manager` can manage clients and onboarding runtime data.
+- Users whose only management role is `medido_onboarding_manager` are scoped to unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor for client and onboarding-instance list/detail reads.
+- `medido_admin`, `client_admin`, and `medido_onboarding_manager` can list users; only `medido_admin` can assign management roles when creating users.
 - Users linked to a client via `app_user.client_id` can read onboarding dashboards for that same client.
-- Only `admin` and `onboarding_manager` can manage template catalogs.
+- Only `medido_admin` and `medido_onboarding_manager` can manage template catalogs.
 - Client creation checks exact case-insensitive name and business email duplicates.
 - A client can have only one active onboarding instance unless an admin uses override; the preferred replacement flow is explicit deletion followed by reassignment.
 - Onboarding instances can only be created from published templates and existing clients.
@@ -113,7 +113,7 @@ This repository currently implements a Gin + PostgreSQL backend for managing onb
 
 42. Create a step instance from a step template under a compatible phase instance.
 43. Create a custom step inside a client-specific phase.
-44. Assign or reassign step owners to active users with at least one role (including `viewer`).
+44. Assign or reassign step owners to active users with at least one role (including `client_member`).
 45. Move a step through `not_started`, `in_progress`, `completed`, `skipped`, and `blocked`.
 46. Set or clear `closed_at` automatically as completion state changes.
 47. Auto-complete a phase when the last non-skipped step becomes completed.

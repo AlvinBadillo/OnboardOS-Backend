@@ -320,7 +320,7 @@ func (s *UserService) TransferActiveWork(ctx context.Context, actorUserID string
 
 func hasPrivilegedUserRole(roles []string) bool {
 	for _, role := range roles {
-		if role != "viewer" {
+		if role != "client_member" {
 			return true
 		}
 	}

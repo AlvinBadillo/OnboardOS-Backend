@@ -23,19 +23,19 @@ This document describes the backend HTTP APIs currently implemented in this repo
 
 ## Roles
 
-- Client record management: `admin`, `account_manager`, `onboarding_manager`
-- Onboarding instance operations: `admin`, `account_manager`, `onboarding_manager`
-- Onboarding/Phase/Step template read-write routes: `admin`, `onboarding_manager`
-- Runtime onboarding management routes (instances/phases/steps/blockers): `admin`, `account_manager`, `onboarding_manager`
-- Onboarding-manager scoped reads: users whose only management role is `onboarding_manager` can list/open clients and onboarding instances for unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor.
+- Client record management: `medido_admin`, `client_admin`, `medido_onboarding_manager`
+- Onboarding instance operations: `medido_admin`, `client_admin`, `medido_onboarding_manager`
+- Onboarding/Phase/Step template read-write routes: `medido_admin`, `medido_onboarding_manager`
+- Runtime onboarding management routes (instances/phases/steps/blockers): `medido_admin`, `client_admin`, `medido_onboarding_manager`
+- Medido onboarding manager scoped reads: users whose only management role is `medido_onboarding_manager` can list/open clients and onboarding instances for unassigned clients or clients where `client.onboarding_manager_user_id` matches the actor.
 - Client-linked read access: users with `app_user.client_id` can read onboarding dashboards for their own client (`GET /onboarding-instances`, `GET /onboarding-instances/:instance_id`)
-- Viewer role: not allowed to run management mutations, but can read own client onboarding dashboard when client-linked
+- Client Member role: not allowed to run management mutations, but can read own client onboarding dashboard when client-linked
 
-### Viewer Permission Clarification
+### Client Member Permission Clarification
 
-- `viewer` users can authenticate and read onboarding dashboards only for their own linked client (when `app_user.client_id` is set).
-- `viewer` users receive `403` for management mutations.
-- `viewer` users can now be selected as step owners via `PATCH /step-instances/:step_instance_id/owner` if active.
+- `client_member` users can authenticate and read onboarding dashboards only for their own linked client (when `app_user.client_id` is set).
+- `client_member` users receive `403` for management mutations.
+- `client_member` users can now be selected as step owners via `PATCH /step-instances/:step_instance_id/owner` if active.
 
 ## Content Type
 
@@ -144,9 +144,9 @@ Creates an application user independently of client creation.
 
 Allowed actors:
 
-- `admin`, `account_manager`, `onboarding_manager`
-- Only `admin` may assign privileged roles (`admin`, `account_manager`, `onboarding_manager`)
-- Non-admin actors may create users only with no roles or `viewer`
+- `medido_admin`, `client_admin`, `medido_onboarding_manager`
+- Only `medido_admin` may assign privileged roles (`medido_admin`, `client_admin`, `medido_onboarding_manager`)
+- Non-admin actors may create users only with no roles or `client_member`
 
 Required JSON fields:
 
@@ -157,7 +157,7 @@ Optional JSON fields:
 
 - `is_active` (default `true`)
 - `client_id` (nullable UUID, links the user to a specific client/company)
-- `roles` (example: `["viewer"]`)
+- `roles` (example: `["client_member"]`)
 
 Success response (`201`) example:
 
@@ -168,18 +168,18 @@ Success response (`201`) example:
   "email": "jane@example.com",
   "is_active": true,
   "client_id": "uuid",
-  "roles": ["viewer"]
+  "roles": ["client_member"]
 }
 ```
 
 ### `GET /users`
 
 Lists application users for owner-assignment pickers.
-This includes users across roles, including `viewer`.
+This includes users across roles, including `client_member`.
 
 Allowed actors:
 
-- `admin`, `account_manager`, `onboarding_manager`
+- `medido_admin`, `client_admin`, `medido_onboarding_manager`
 
 Optional query params:
 
@@ -197,7 +197,7 @@ Success response (`200`) example:
     "email": "john@example.com",
     "is_active": true,
     "client_id": "uuid",
-    "roles": ["admin"]
+    "roles": ["medido_admin"]
   }
 ]
 ```
@@ -212,8 +212,8 @@ Lists clients with optional search and pagination.
 
 Access:
 
-- `admin`, `account_manager`: can list all clients.
-- `onboarding_manager`: can list unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+- `medido_admin`, `client_admin`: can list all clients.
+- `medido_onboarding_manager`: can list unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
 
 Query params:
 
@@ -245,8 +245,8 @@ Returns full client details.
 
 Access:
 
-- `admin`, `account_manager`: can open any client.
-- `onboarding_manager`: can open unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+- `medido_admin`, `client_admin`: can open any client.
+- `medido_onboarding_manager`: can open unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
 
 Success response (`200`) example:
 
@@ -926,9 +926,9 @@ Success response: `204 No Content`
 
 Lists onboarding instances with onboarding template name and computed progress.
 Access:
-- `admin`, `account_manager`: can list all onboarding instances.
-- `onboarding_manager`: can list instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
-- Client-linked users (including `viewer`): can list only onboarding instances where `onboarding_instance.client_id = app_user.client_id`.
+- `medido_admin`, `client_admin`: can list all onboarding instances.
+- `medido_onboarding_manager`: can list instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+- Client-linked users (including `client_member`): can list only onboarding instances where `onboarding_instance.client_id = app_user.client_id`.
 
 Optional query params:
 
@@ -967,7 +967,7 @@ Behavior:
 - The template must already be `published`.
 - The client only needs to exist; it does not need to be in `draft` status.
 - A client cannot receive a new onboarding instance while it already has a current live instance in `active` or `not_started` status.
-- If `admin_override` is `true`, the actor must be an `admin` and must provide a non-empty `override_reason`.
+- If `admin_override` is `true`, the actor must be a `medido_admin` and must provide a non-empty `override_reason`.
 - When override is used, the current live onboarding instance is cancelled and the override cancellation plus new onboarding creation are both written to assignment audit rows.
 
 Required JSON fields:
@@ -988,9 +988,9 @@ Success response (`201`) returns the created onboarding instance with generated 
 
 Returns onboarding instance details plus calculated progress.
 Access:
-- `admin`, `account_manager`: can read any instance.
-- `onboarding_manager`: can read instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
-- Client-linked users (including `viewer`): can read only instances for their own `app_user.client_id`.
+- `medido_admin`, `client_admin`: can read any instance.
+- `medido_onboarding_manager`: can read instances for unassigned clients and clients where `client.onboarding_manager_user_id` matches the actor.
+- Client-linked users (including `client_member`): can read only instances for their own `app_user.client_id`.
 
 Success response (`200`) shape:
 
@@ -1021,7 +1021,7 @@ Permanently deletes an onboarding instance.
 
 Allowed actors:
 
-- `admin`, `account_manager`, `onboarding_manager`
+- `medido_admin`, `client_admin`, `medido_onboarding_manager`
 
 Behavior:
 
@@ -1120,7 +1120,7 @@ Optional JSON fields:
 Behavior:
 
 - Without override, all non-skipped steps in the phase must already be completed.
-- With override, actor must be an `admin` and `reason` is required.
+- With override, actor must be an `medido_admin` and `reason` is required.
 - Completing a phase may auto-activate the next phase.
 - Completing the last remaining phase may auto-complete the onboarding instance.
 
@@ -1190,8 +1190,8 @@ Success response: `201` with created `step_instance`.
 ### `PATCH /step-instances/:step_instance_id/owner`
 
 Assigns or reassigns a step owner.
-Actor must be one of: `admin`, `account_manager`, `onboarding_manager`.
-Target owner must be an active user with at least one assigned role (including `viewer`).
+Actor must be one of: `medido_admin`, `client_admin`, `medido_onboarding_manager`.
+Target owner must be an active user with at least one assigned role (including `client_member`).
 
 Required JSON fields:
 

@@ -100,7 +100,7 @@ func derefString(v *string) string {
 
 // GetOnboardingInstance godoc
 // @Summary Get onboarding instance by ID
-// @Description Returns an onboarding instance with nested phases, steps, blockers, and progress. Admin and account_manager actors can read any instance; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can read only their own client's instances.
+// @Description Returns an onboarding instance with nested phases, steps, blockers, and progress. medido_admin and client_admin actors can read any instance; medido_onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can read only their own client's instances.
 // @Tags Onboarding Instances
 // @Produce json
 // @Security BearerAuth
@@ -146,7 +146,7 @@ func (h *OnboardingInstanceHTTP) GetOnboardingInstance(c *gin.Context) {
 
 // DeleteOnboardingInstance godoc
 // @Summary Delete onboarding instance
-// @Description Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes. Allowed management actors: admin, account_manager, onboarding_manager.
+// @Description Permanently deletes an onboarding instance and all nested phase, step, blocker, and audit rows via cascading deletes. Allowed management actors: medido_admin, client_admin, medido_onboarding_manager.
 // @Tags Onboarding Instances
 // @Accept json
 // @Produce json
@@ -196,7 +196,7 @@ func (h *OnboardingInstanceHTTP) DeleteOnboardingInstance(c *gin.Context) {
 
 // ListOnboardingInstances godoc
 // @Summary List onboarding instances
-// @Description Returns onboarding instances with computed progress and pagination. Admin and account_manager actors can list all instances; onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can list only their own client's instances.
+// @Description Returns onboarding instances with computed progress and pagination. medido_admin and client_admin actors can list all instances; medido_onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked users can list only their own client's instances.
 // @Tags Onboarding Instances
 // @Produce json
 // @Security BearerAuth

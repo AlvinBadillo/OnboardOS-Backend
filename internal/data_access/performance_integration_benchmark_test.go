@@ -249,7 +249,7 @@ func integrationBenchmarkPool(b testing.TB) *pgxpool.Pool {
 func benchmarkActor(b testing.TB, ctx context.Context, pool *pgxpool.Pool, suffix string) string {
 	b.Helper()
 	userID := benchmarkUser(b, ctx, pool, suffix)
-	benchmarkAssignRole(b, ctx, pool, userID, "onboarding_manager")
+	benchmarkAssignRole(b, ctx, pool, userID, "medido_onboarding_manager")
 	return userID
 }
 

@@ -87,7 +87,7 @@ func TestStepInstanceStore_UpdateStepStatus_BasicTransition_Integration(t *testi
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	result, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
@@ -107,7 +107,7 @@ func TestStepInstanceStore_UpdateStepStatus_CompletingSetsClosedAt_Integration(t
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	result, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
@@ -124,7 +124,7 @@ func TestStepInstanceStore_UpdateStepStatus_RevertingCompletedClearsClosedAt_Int
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
@@ -146,7 +146,7 @@ func TestStepInstanceStore_UpdateStepStatus_RejectsBlockedToCompleted_Integratio
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
@@ -168,7 +168,7 @@ func TestStepInstanceStore_UpdateStepStatus_RejectsSameStatus_Integration(t *tes
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
@@ -195,7 +195,7 @@ func TestStepInstanceStore_UpdateStepStatus_WritesAuditRecord_Integration(t *tes
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, _, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
@@ -218,7 +218,7 @@ func TestStepInstanceStore_UpdateStepStatus_AutoCompletesPhase_Integration(t *te
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, phase1ID, phase2ID, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -245,7 +245,7 @@ func TestStepInstanceStore_UpdateStepStatus_SkippedStepsExcluded_Integration(t *
 	instanceStore := NewOnboardingInstanceStore(pool)
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Skipped Steps Template",
@@ -294,7 +294,7 @@ func TestStepInstanceStore_UpdateStepStatus_ReopensPhaseOnRevert_Integration(t *
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	_, phase1ID, _, step1ID, _ := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE phase_instance_id=$1::uuid`, phase1ID)
@@ -323,7 +323,7 @@ func TestStepInstanceStore_UpdateStepStatus_AutoCompletesOnboarding_Integration(
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 	instanceID, phase1ID, phase2ID, step1ID, step2ID := buildTwoPhaseInstance(t, ctx, pool)
 
 	_, err := pool.Exec(ctx, `UPDATE phase_instance SET status='in_progress' WHERE instance_id=$1::uuid`, instanceID)
@@ -356,8 +356,8 @@ func TestStepApprovalWorkflow_SubmitApproveReject_Integration(t *testing.T) {
 
 	actor := insertIntegrationUser(t, ctx, pool, "submitter")
 	approver := insertIntegrationUser(t, ctx, pool, "approver")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, approver, "admin")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "medido_admin")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Approval Template",
@@ -404,8 +404,8 @@ func TestPhaseComplete_BlockedBySubmittedStep_Integration(t *testing.T) {
 
 	actor := insertIntegrationUser(t, ctx, pool, "phase-submit")
 	approver := insertIntegrationUser(t, ctx, pool, "phase-approver")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, approver, "admin")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "medido_admin")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Phase Submit Guard",
@@ -443,9 +443,9 @@ func TestAssignStepApprover_RequiresAssignedOnboardingManager_Integration(t *tes
 	manager := insertIntegrationUser(t, ctx, pool, "mgr")
 	other := insertIntegrationUser(t, ctx, pool, "other")
 	actor := insertIntegrationUser(t, ctx, pool, "actor")
-	assignRoleToUser(t, ctx, pool, manager, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, other, "admin")
-	assignRoleToUser(t, ctx, pool, actor, "admin")
+	assignRoleToUser(t, ctx, pool, manager, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, other, "medido_admin")
+	assignRoleToUser(t, ctx, pool, actor, "medido_admin")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Approver Assignment Guard",
@@ -481,8 +481,8 @@ func TestStepAttachmentRequired_MissingBlocksProgression_Integration(t *testing.
 	stepStore := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "attach-block")
 	approver := insertIntegrationUser(t, ctx, pool, "attach-approver")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, approver, "admin")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "medido_admin")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Attachment Required Progression",
@@ -509,8 +509,8 @@ func TestStepAttachmentRequired_PresentAllowsProgression_Integration(t *testing.
 	stepStore := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "attach-pass")
 	approver := insertIntegrationUser(t, ctx, pool, "attach-pass-approver")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
-	assignRoleToUser(t, ctx, pool, approver, "admin")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, approver, "medido_admin")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Attachment Present Progression",
@@ -540,7 +540,7 @@ func TestStepAttachmentRequired_MissingBlocksCompletionForNonApprovalStep_Integr
 	instanceStore := NewOnboardingInstanceStore(pool)
 	stepStore := NewStepInstanceStore(pool)
 	actor := insertIntegrationUser(t, ctx, pool, "attach-complete-block")
-	assignRoleToUser(t, ctx, pool, actor, "onboarding_manager")
+	assignRoleToUser(t, ctx, pool, actor, "medido_onboarding_manager")
 
 	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
 		Name:    "Attachment Completion Block",

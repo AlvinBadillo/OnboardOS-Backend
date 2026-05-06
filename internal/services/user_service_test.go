@@ -72,7 +72,7 @@ func TestUserService_ListUsers(t *testing.T) {
 
 	repo.On("CanListUsers", ctx, actor).Return(true, nil)
 	repo.On("ListUsers", ctx, "john", 50, 0).Return([]data_access.UserListItem{
-		{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, Roles: []string{"admin"}},
+		{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, Roles: []string{"medido_admin"}},
 	}, nil)
 
 	svc := NewUserService(repo)
@@ -81,7 +81,7 @@ func TestUserService_ListUsers(t *testing.T) {
 	require.Len(t, out.Users, 1)
 	require.Equal(t, "u-1", out.Users[0].UserID)
 	require.Equal(t, "john@example.com", out.Users[0].Email)
-	require.Equal(t, []string{"admin"}, out.Users[0].Roles)
+	require.Equal(t, []string{"medido_admin"}, out.Users[0].Roles)
 }
 
 func TestUserService_ListUsers_Forbidden(t *testing.T) {
@@ -108,7 +108,7 @@ func TestUserService_GetUserByID(t *testing.T) {
 		Name:     "John Doe",
 		Email:    "john@example.com",
 		IsActive: true,
-		Roles:    []string{"admin"},
+		Roles:    []string{"medido_admin"},
 	}, nil)
 
 	svc := NewUserService(repo)
@@ -128,13 +128,13 @@ func TestUserService_CreateUser(t *testing.T) {
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	}).Return(data_access.UserListItem{
 		UserID:   "u-1",
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	}, nil)
 
 	svc := NewUserService(repo)
@@ -142,7 +142,7 @@ func TestUserService_CreateUser(t *testing.T) {
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: &active,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, "u-1", out.User.UserID)
@@ -161,14 +161,14 @@ func TestUserService_CreateUser_WithClientID(t *testing.T) {
 		Email:    "jane@example.com",
 		IsActive: true,
 		ClientID: &normalizedClientID,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	}).Return(data_access.UserListItem{
 		UserID:   "u-1",
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
 		ClientID: &normalizedClientID,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	}, nil)
 
 	svc := NewUserService(repo)
@@ -176,7 +176,7 @@ func TestUserService_CreateUser_WithClientID(t *testing.T) {
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		ClientID: &rawClientID,
-		Roles:    []string{"viewer"},
+		Roles:    []string{"client_member"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, normalizedClientID, *out.User.ClientID)
@@ -194,7 +194,7 @@ func TestUserService_CreateUser_ForbiddenWhenNonAdminAssignsPrivilegedRole(t *te
 	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
 		Name:  "Jane Doe",
 		Email: "jane@example.com",
-		Roles: []string{"onboarding_manager"},
+		Roles: []string{"medido_onboarding_manager"},
 	})
 	require.ErrorIs(t, err, models.ErrForbidden)
 	repo.AssertNotCalled(t, "CreateUser")
@@ -211,23 +211,23 @@ func TestUserService_CreateUser_AdminCanAssignPrivilegedRole(t *testing.T) {
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
-		Roles:    []string{"onboarding_manager"},
+		Roles:    []string{"medido_onboarding_manager"},
 	}).Return(data_access.UserListItem{
 		UserID:   "u-1",
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
 		IsActive: true,
-		Roles:    []string{"onboarding_manager"},
+		Roles:    []string{"medido_onboarding_manager"},
 	}, nil)
 
 	svc := NewUserService(repo)
 	out, err := svc.CreateUser(ctx, actor, CreateUserInput{
 		Name:  "Jane Doe",
 		Email: "jane@example.com",
-		Roles: []string{"onboarding_manager"},
+		Roles: []string{"medido_onboarding_manager"},
 	})
 	require.NoError(t, err)
-	require.Equal(t, []string{"onboarding_manager"}, out.User.Roles)
+	require.Equal(t, []string{"medido_onboarding_manager"}, out.User.Roles)
 }
 
 func TestUserService_UpdateUserRoles_AdminSuccess(t *testing.T) {
@@ -240,21 +240,21 @@ func TestUserService_UpdateUserRoles_AdminSuccess(t *testing.T) {
 	repo.On("UpdateUserRoles", ctx, data_access.UpdateUserRolesParams{
 		UserID:          "u-1",
 		ChangedByUserID: actor,
-		Roles:           []string{"viewer", "onboarding_manager"},
+		Roles:           []string{"client_member", "medido_onboarding_manager"},
 		Reason:          &reason,
 	}).Return(data_access.UserListItem{
 		UserID: "u-1",
-		Roles:  []string{"onboarding_manager", "viewer"},
+		Roles:  []string{"medido_onboarding_manager", "client_member"},
 	}, nil)
 
 	svc := NewUserService(repo)
 	out, err := svc.UpdateUserRoles(ctx, actor, UpdateUserRolesInput{
 		UserID: " u-1 ",
-		Roles:  []string{" viewer ", "onboarding_manager"},
+		Roles:  []string{" client_member ", "medido_onboarding_manager"},
 		Reason: &reason,
 	})
 	require.NoError(t, err)
-	require.Equal(t, []string{"onboarding_manager", "viewer"}, out.User.Roles)
+	require.Equal(t, []string{"medido_onboarding_manager", "client_member"}, out.User.Roles)
 }
 
 func TestUserService_UpdateUserRoles_ForbiddenForNonAdmin(t *testing.T) {
@@ -265,7 +265,7 @@ func TestUserService_UpdateUserRoles_ForbiddenForNonAdmin(t *testing.T) {
 	repo.On("IsAdmin", ctx, actor).Return(false, nil)
 
 	svc := NewUserService(repo)
-	_, err := svc.UpdateUserRoles(ctx, actor, UpdateUserRolesInput{UserID: "u-1", Roles: []string{"viewer"}})
+	_, err := svc.UpdateUserRoles(ctx, actor, UpdateUserRolesInput{UserID: "u-1", Roles: []string{"client_member"}})
 	require.ErrorIs(t, err, models.ErrForbidden)
 	repo.AssertNotCalled(t, "UpdateUserRoles")
 }

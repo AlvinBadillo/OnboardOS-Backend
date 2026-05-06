@@ -154,7 +154,7 @@ func (h *ClientHTTP) CreateClient(c *gin.Context) {
 
 // ListClients godoc
 // @Summary List clients
-// @Description Returns clients with optional search and pagination. Admin and account_manager actors can list all clients; onboarding_manager actors can list unassigned clients and clients assigned to them.
+// @Description Returns clients with optional search and pagination. medido_admin and client_admin actors can list all clients; medido_onboarding_manager actors can list unassigned clients and clients assigned to them.
 // @Tags Clients
 // @Produce json
 // @Security BearerAuth
@@ -193,10 +193,10 @@ func (h *ClientHTTP) ListClients(c *gin.Context) {
 	}
 
 	out, svcErr := h.Svc.ListClients(c.Request.Context(), actorUserID, services.ListClientsInput{
-		Search: strings.TrimSpace(c.Query("search")),
+		Search:     strings.TrimSpace(c.Query("search")),
 		Assignment: strings.TrimSpace(strings.ToLower(c.Query("assignment"))),
-		Limit:  limit,
-		Offset: offset,
+		Limit:      limit,
+		Offset:     offset,
 	})
 	if svcErr != nil {
 		switch svcErr {
@@ -214,7 +214,7 @@ func (h *ClientHTTP) ListClients(c *gin.Context) {
 
 // GetClientByID godoc
 // @Summary Get client by ID
-// @Description Returns full client details for a single client, including latest onboarding metadata when available. Admin and account_manager actors can open any client; onboarding_manager actors can open unassigned clients and clients assigned to them.
+// @Description Returns full client details for a single client, including latest onboarding metadata when available. medido_admin and client_admin actors can open any client; medido_onboarding_manager actors can open unassigned clients and clients assigned to them.
 // @Tags Clients
 // @Produce json
 // @Security BearerAuth
