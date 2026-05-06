@@ -19,7 +19,9 @@ import (
 const maxAttachmentBytes int64 = 10 * 1024 * 1024
 
 type StepAttachmentRepository interface {
-	CanManageStepInstances(ctx context.Context, userID string) (bool, error)
+	CanAccessStepAttachments(ctx context.Context, userID string, stepInstanceID string) (bool, error)
+	CanAccessStepAttachment(ctx context.Context, userID string, attachmentID string) (bool, error)
+	StepRequiresAttachment(ctx context.Context, stepInstanceID string) (bool, error)
 	CreateStepAttachment(ctx context.Context, p data_access.CreateStepAttachmentParams) (models.StepAttachment, error)
 	ListStepAttachments(ctx context.Context, stepInstanceID string) ([]models.StepAttachment, error)
 	GetStepAttachment(ctx context.Context, attachmentID string) (models.StepAttachment, error)
@@ -85,18 +87,28 @@ func allowedAttachmentByNameAndType(name, ct string) bool {
 }
 
 func (s *StepAttachmentService) CreateStepAttachment(ctx context.Context, actorUserID string, in CreateStepAttachmentInput) (CreateStepAttachmentResult, error) {
-	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
+	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
+	name := filepath.Base(strings.TrimSpace(in.FileName))
+	if stepInstanceID == "" || name == "" {
+		return CreateStepAttachmentResult{}, models.ErrValidation
+	}
+
+	allowed, err := s.Steps.CanAccessStepAttachments(ctx, actorUserID, stepInstanceID)
 	if err != nil {
 		return CreateStepAttachmentResult{}, err
 	}
 	if !allowed {
 		return CreateStepAttachmentResult{}, models.ErrForbidden
 	}
-	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
-	name := filepath.Base(strings.TrimSpace(in.FileName))
-	if stepInstanceID == "" || name == "" {
+
+	requiresAttachment, err := s.Steps.StepRequiresAttachment(ctx, stepInstanceID)
+	if err != nil {
+		return CreateStepAttachmentResult{}, err
+	}
+	if !requiresAttachment {
 		return CreateStepAttachmentResult{}, models.ErrValidation
 	}
+
 	sz := int64(len(in.Bytes))
 	if sz <= 0 || sz > maxAttachmentBytes {
 		return CreateStepAttachmentResult{}, models.ErrValidation
@@ -124,17 +136,19 @@ func (s *StepAttachmentService) CreateStepAttachment(ctx context.Context, actorU
 }
 
 func (s *StepAttachmentService) ListStepAttachments(ctx context.Context, actorUserID string, stepInstanceID string) (ListStepAttachmentsResult, error) {
-	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
+	stepInstanceID = strings.TrimSpace(stepInstanceID)
+	if stepInstanceID == "" {
+		return ListStepAttachmentsResult{}, models.ErrValidation
+	}
+
+	allowed, err := s.Steps.CanAccessStepAttachments(ctx, actorUserID, stepInstanceID)
 	if err != nil {
 		return ListStepAttachmentsResult{}, err
 	}
 	if !allowed {
 		return ListStepAttachmentsResult{}, models.ErrForbidden
 	}
-	stepInstanceID = strings.TrimSpace(stepInstanceID)
-	if stepInstanceID == "" {
-		return ListStepAttachmentsResult{}, models.ErrValidation
-	}
+
 	items, err := s.Steps.ListStepAttachments(ctx, stepInstanceID)
 	if err != nil {
 		return ListStepAttachmentsResult{}, err
@@ -143,17 +157,19 @@ func (s *StepAttachmentService) ListStepAttachments(ctx context.Context, actorUs
 }
 
 func (s *StepAttachmentService) GetStepAttachment(ctx context.Context, actorUserID string, attachmentID string) (GetStepAttachmentResult, error) {
-	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
+	attachmentID = strings.TrimSpace(attachmentID)
+	if attachmentID == "" {
+		return GetStepAttachmentResult{}, models.ErrValidation
+	}
+
+	allowed, err := s.Steps.CanAccessStepAttachment(ctx, actorUserID, attachmentID)
 	if err != nil {
 		return GetStepAttachmentResult{}, err
 	}
 	if !allowed {
 		return GetStepAttachmentResult{}, models.ErrForbidden
 	}
-	attachmentID = strings.TrimSpace(attachmentID)
-	if attachmentID == "" {
-		return GetStepAttachmentResult{}, models.ErrValidation
-	}
+
 	att, err := s.Steps.GetStepAttachment(ctx, attachmentID)
 	if err != nil {
 		return GetStepAttachmentResult{}, err

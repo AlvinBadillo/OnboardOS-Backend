@@ -1458,6 +1458,89 @@ RETURNING attachment_id::text, step_instance_id::text, uploader_user_id::text, f
 	return out, nil
 }
 
+func (s *StepInstanceStore) CanAccessStepAttachments(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM step_instance si
+  JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
+  JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+  WHERE si.step_instance_id = $2::uuid
+    AND (
+      EXISTS (
+        SELECT 1
+        FROM user_role ur
+        JOIN role r ON r.role_id = ur.role_id
+        WHERE ur.user_id = $1::uuid
+          AND r.name IN ('medido_admin', 'client_admin')
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM user_role ur
+        JOIN role r ON r.role_id = ur.role_id
+        JOIN client c ON c.client_id = oi.client_id
+        WHERE ur.user_id = $1::uuid
+          AND r.name = 'medido_onboarding_manager'
+          AND (c.onboarding_manager_user_id IS NULL OR c.onboarding_manager_user_id = $1::uuid)
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM app_user u
+        WHERE u.user_id = $1::uuid
+          AND u.client_id = oi.client_id
+      )
+    )
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID), strings.TrimSpace(stepInstanceID)).Scan(&ok); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("step attachment access check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *StepInstanceStore) CanAccessStepAttachment(ctx context.Context, userID string, attachmentID string) (bool, error) {
+	const q = `
+SELECT si.step_instance_id::text
+FROM step_attachment sa
+JOIN step_instance si ON si.step_instance_id = sa.step_instance_id
+WHERE sa.attachment_id = $1::uuid;
+`
+	var stepInstanceID string
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(attachmentID)).Scan(&stepInstanceID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("resolve attachment step access: %w", err)
+	}
+	return s.CanAccessStepAttachments(ctx, userID, stepInstanceID)
+}
+
+func (s *StepInstanceStore) StepRequiresAttachment(ctx context.Context, stepInstanceID string) (bool, error) {
+	const q = `
+SELECT requires_attachment
+FROM step_instance
+WHERE step_instance_id = $1::uuid;
+`
+	var requiresAttachment bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(stepInstanceID)).Scan(&requiresAttachment); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("step requires attachment check: %w", err)
+	}
+	return requiresAttachment, nil
+}
+
 func (s *StepInstanceStore) ListStepAttachments(ctx context.Context, stepInstanceID string) ([]models.StepAttachment, error) {
 	stepInstanceID = strings.TrimSpace(stepInstanceID)
 	const q = `
