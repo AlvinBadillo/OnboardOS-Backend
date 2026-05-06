@@ -286,37 +286,31 @@ WHERE template_id = $1::uuid;
 	}
 
 	if targetOrder != currentOrder {
-		const parkQ = `
-UPDATE phase_template
-SET phase_order = 0
-WHERE phase_template_id = $1::uuid;
-`
-		if _, err := tx.Exec(ctx, parkQ, editablePhase.PhaseTemplateID); err != nil {
-			return models.OnboardingTemplatePhase{}, fmt.Errorf("park phase template: %w", err)
+		orderedIDs, err := listPhaseTemplateIDsTx(ctx, tx, templateID)
+		if err != nil {
+			return models.OnboardingTemplatePhase{}, err
 		}
 
-		if targetOrder < currentOrder {
-			const shiftDownQ = `
-UPDATE phase_template
-SET phase_order = phase_order + 1
-WHERE template_id = $1::uuid
-  AND phase_order >= $2
-  AND phase_order < $3;
-`
-			if _, err := tx.Exec(ctx, shiftDownQ, templateID, targetOrder, currentOrder); err != nil {
-				return models.OnboardingTemplatePhase{}, fmt.Errorf("shift phases down: %w", err)
+		nextIDs := make([]string, 0, len(orderedIDs))
+		foundMovingPhase := false
+		for _, id := range orderedIDs {
+			if id == editablePhase.PhaseTemplateID {
+				foundMovingPhase = true
+				continue
 			}
-		} else {
-			const shiftUpQ = `
-UPDATE phase_template
-SET phase_order = phase_order - 1
-WHERE template_id = $1::uuid
-  AND phase_order <= $2
-  AND phase_order > $3;
-`
-			if _, err := tx.Exec(ctx, shiftUpQ, templateID, targetOrder, currentOrder); err != nil {
-				return models.OnboardingTemplatePhase{}, fmt.Errorf("shift phases up: %w", err)
-			}
+			nextIDs = append(nextIDs, id)
+		}
+		if !foundMovingPhase || targetOrder > len(orderedIDs) {
+			return models.OnboardingTemplatePhase{}, models.ErrValidation
+		}
+
+		insertAt := targetOrder - 1
+		nextIDs = append(nextIDs, "")
+		copy(nextIDs[insertAt+1:], nextIDs[insertAt:])
+		nextIDs[insertAt] = editablePhase.PhaseTemplateID
+
+		if err := reorderPhaseTemplatesTx(ctx, tx, nextIDs); err != nil {
+			return models.OnboardingTemplatePhase{}, err
 		}
 	}
 
@@ -401,6 +395,74 @@ WHERE template_id = $1::uuid
 	return nil
 }
 
+func listPhaseTemplateIDsTx(ctx context.Context, tx pgx.Tx, templateID string) ([]string, error) {
+	const listCurrentQ = `
+SELECT phase_template_id::text
+FROM phase_template
+WHERE template_id = $1::uuid
+ORDER BY phase_order ASC;
+`
+	rows, err := tx.Query(ctx, listCurrentQ, templateID)
+	if err != nil {
+		return nil, fmt.Errorf("list current phases: %w", err)
+	}
+	defer rows.Close()
+
+	current := make([]string, 0)
+	for rows.Next() {
+		var phaseID string
+		if err := rows.Scan(&phaseID); err != nil {
+			return nil, fmt.Errorf("scan phase id: %w", err)
+		}
+		current = append(current, phaseID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate current phases: %w", err)
+	}
+	return current, nil
+}
+
+func reorderPhaseTemplatesTx(ctx context.Context, tx pgx.Tx, phaseTemplateIDs []string) error {
+	for i, id := range phaseTemplateIDs {
+		const tempQ = `
+UPDATE phase_template
+SET phase_order = $2
+WHERE phase_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, tempQ, id, -(i + 1)); err != nil {
+			if pgErr, ok := err.(*pgconn.PgError); ok {
+				if pgErr.Code == "22P02" {
+					return models.ErrValidation
+				}
+				if pgErr.Code == "23505" {
+					return models.ErrConflict
+				}
+			}
+			return fmt.Errorf("move phase to temp order: %w", err)
+		}
+	}
+
+	for i, id := range phaseTemplateIDs {
+		const finalQ = `
+UPDATE phase_template
+SET phase_order = $2
+WHERE phase_template_id = $1::uuid;
+`
+		if _, err := tx.Exec(ctx, finalQ, id, i+1); err != nil {
+			if pgErr, ok := err.(*pgconn.PgError); ok {
+				if pgErr.Code == "22P02" {
+					return models.ErrValidation
+				}
+				if pgErr.Code == "23505" {
+					return models.ErrConflict
+				}
+			}
+			return fmt.Errorf("set final phase order: %w", err)
+		}
+	}
+	return nil
+}
+
 func (s *PhaseTemplateStore) ReorderPhasesInTemplate(ctx context.Context, p ReorderPhasesInTemplateParams) error {
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -425,30 +487,10 @@ func (s *PhaseTemplateStore) ReorderPhasesInTemplate(ctx context.Context, p Reor
 		}
 	}
 
-	const listCurrentQ = `
-SELECT phase_template_id::text
-FROM phase_template
-WHERE template_id = $1::uuid
-ORDER BY phase_order ASC;
-`
-	rows, err := tx.Query(ctx, listCurrentQ, editableTemplate.TemplateID)
+	current, err := listPhaseTemplateIDsTx(ctx, tx, editableTemplate.TemplateID)
 	if err != nil {
-		return fmt.Errorf("list current phases: %w", err)
+		return err
 	}
-
-	current := make([]string, 0)
-	for rows.Next() {
-		var phaseID string
-		if err := rows.Scan(&phaseID); err != nil {
-			return fmt.Errorf("scan phase id: %w", err)
-		}
-		current = append(current, phaseID)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("iterate current phases: %w", err)
-	}
-	rows.Close()
 	if len(current) != len(targetPhaseIDs) {
 		return models.ErrValidation
 	}
@@ -463,42 +505,8 @@ ORDER BY phase_order ASC;
 		}
 	}
 
-	for i, id := range targetPhaseIDs {
-		const tempQ = `
-UPDATE phase_template
-SET phase_order = $2
-WHERE phase_template_id = $1::uuid;
-`
-		if _, err := tx.Exec(ctx, tempQ, id, -(i + 1)); err != nil {
-			if pgErr, ok := err.(*pgconn.PgError); ok {
-				if pgErr.Code == "22P02" {
-					return models.ErrValidation
-				}
-				if pgErr.Code == "23505" {
-					return models.ErrConflict
-				}
-			}
-			return fmt.Errorf("move phase to temp order: %w", err)
-		}
-	}
-
-	for i, id := range targetPhaseIDs {
-		const finalQ = `
-UPDATE phase_template
-SET phase_order = $2
-WHERE phase_template_id = $1::uuid;
-`
-		if _, err := tx.Exec(ctx, finalQ, id, i+1); err != nil {
-			if pgErr, ok := err.(*pgconn.PgError); ok {
-				if pgErr.Code == "22P02" {
-					return models.ErrValidation
-				}
-				if pgErr.Code == "23505" {
-					return models.ErrConflict
-				}
-			}
-			return fmt.Errorf("set final phase order: %w", err)
-		}
+	if err := reorderPhaseTemplatesTx(ctx, tx, targetPhaseIDs); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(ctx); err != nil {

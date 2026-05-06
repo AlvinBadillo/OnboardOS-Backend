@@ -170,6 +170,141 @@ WHERE pt.phase_template_id = $1::uuid;
 	require.Equal(t, "draft", newTemplateStatus)
 }
 
+func TestPhaseTemplateStore_UpdatePhaseTemplate_CanMovePhaseOrder(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	templateStore := NewOnboardingTemplateStore(pool)
+	phaseStore := NewPhaseTemplateStore(pool)
+
+	created, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:     "Editable Phase Reorder Template",
+		Version:  1,
+		Status:   "draft",
+		Category: "general",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{
+				Name: "Phase 1",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Step 1", IsMandatory: true},
+				},
+			},
+			{
+				Name: "Phase 2",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Step 2", IsMandatory: true},
+				},
+			},
+			{
+				Name: "Phase 3",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Step 3", IsMandatory: true},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	targetOrder := 1
+	updated, err := phaseStore.UpdatePhaseTemplate(ctx, UpdatePhaseTemplateParams{
+		PhaseTemplateID: created.Phases[2].PhaseTemplateID,
+		PhaseOrder:      &targetOrder,
+	})
+	require.NoError(t, err)
+	require.Equal(t, targetOrder, updated.PhaseOrder)
+
+	var phaseNames []string
+	rows, err := pool.Query(ctx, `
+SELECT name
+FROM phase_template
+WHERE template_id = $1::uuid
+ORDER BY phase_order ASC;
+`, created.TemplateID)
+	require.NoError(t, err)
+	defer rows.Close()
+
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		phaseNames = append(phaseNames, name)
+	}
+	require.NoError(t, rows.Err())
+	require.Equal(t, []string{"Phase 3", "Phase 1", "Phase 2"}, phaseNames)
+}
+
+func TestStepTemplateStore_AddAndReuseStep_CanInsertAtMiddleOrder(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	templateStore := NewOnboardingTemplateStore(pool)
+	stepStore := NewStepTemplateStore(pool)
+
+	target, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:     "Editable Step Insert Template",
+		Version:  1,
+		Status:   "draft",
+		Category: "general",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{
+				Name: "Phase",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Step 1", IsMandatory: true},
+					{Name: "Step 2", IsMandatory: true},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	source, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:     "Reusable Step Source Template",
+		Version:  1,
+		Status:   "draft",
+		Category: "general",
+		Phases: []CreateOnboardingTemplatePhaseParams{
+			{
+				Name: "Source Phase",
+				Tasks: []CreateOnboardingTemplateTaskParams{
+					{Name: "Reusable Step", IsMandatory: true, RequiresAttachment: true},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	insertAtTwo := 2
+	_, err = stepStore.AddStepToPhaseTemplate(ctx, AddStepToPhaseTemplateParams{
+		PhaseTemplateID: target.Phases[0].PhaseTemplateID,
+		Name:            "Inserted Step",
+		StepOrder:       &insertAtTwo,
+		IsMandatory:     true,
+	})
+	require.NoError(t, err)
+
+	_, err = stepStore.ReuseStepToPhaseTemplate(ctx, ReuseStepToPhaseTemplateParams{
+		PhaseTemplateID:      target.Phases[0].PhaseTemplateID,
+		SourceStepTemplateID: source.Phases[0].Tasks[0].StepTemplateID,
+		StepOrder:            &insertAtTwo,
+	})
+	require.NoError(t, err)
+
+	var stepNames []string
+	rows, err := pool.Query(ctx, `
+SELECT name
+FROM step_template
+WHERE phase_template_id = $1::uuid
+ORDER BY step_order ASC;
+`, target.Phases[0].PhaseTemplateID)
+	require.NoError(t, err)
+	defer rows.Close()
+
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		stepNames = append(stepNames, name)
+	}
+	require.NoError(t, rows.Err())
+	require.Equal(t, []string{"Step 1", "Reusable Step", "Inserted Step", "Step 2"}, stepNames)
+}
+
 func TestOnboardingTemplateStore_UpdateOnboardingTemplate_DraftUpdatesInPlace(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool

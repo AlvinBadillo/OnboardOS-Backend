@@ -318,6 +318,9 @@ func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {
 		case models.ErrValidation:
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid phase_template update payload"})
 			return
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "failed to place phase at requested order"})
+			return
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update phase_template"})
 			return
