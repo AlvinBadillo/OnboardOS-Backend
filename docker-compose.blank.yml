@@ -1,0 +1,12 @@
+services:
+  db:
+    volumes:
+      - db_blank_data:/var/lib/postgresql/data
+      - ./dev/db-empty-init:/docker-entrypoint-initdb.d
+
+  api:
+    environment:
+      STARTUP_SEED_MODE: "blank"
+
+volumes:
+  db_blank_data:

@@ -73,6 +73,12 @@ Run in detached mode:
 ```
 docker compose up -d
 ```
+Start with a blank-canvas database that contains only one seeded Medido admin:
+```
+docker compose -f docker-compose.yml -f docker-compose.blank.yml up
+```
+This uses a separate `db_blank_data` volume and sets `STARTUP_SEED_MODE=blank` for the API. The login is `seed.admin@local.dev` / `SeedUser123!`.
+
 Stop services:
 ```
 docker compose down
@@ -125,6 +131,9 @@ Secret used to sign JWT sessions. Required when `APP_ENV=production`; use a long
 
 APP_ENV  
 Runtime environment name. Defaults to `development`. Set `APP_ENV=production` for production deployments.
+
+STARTUP_SEED_MODE  
+Controls startup seed data. Defaults to `full`, which keeps the existing demo seed behavior. Set to `blank` to apply schema/migrations plus only `seed.admin@local.dev` as a `medido_admin`.
 
 Optional auth variables:
 

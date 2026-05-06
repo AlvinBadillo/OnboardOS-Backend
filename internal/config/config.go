@@ -17,6 +17,7 @@ type Config struct {
 	Port             string
 	DatabaseURL      string
 	AppEnv           string
+	StartupSeedMode  StartupSeedMode
 	AuthSecret       string
 	AuthTokenTTL     time.Duration
 	AuthCookieName   string
@@ -29,6 +30,7 @@ func Load() Config {
 		Port:             getenv("PORT", "8080"),
 		DatabaseURL:      getenv("DATABASE_URL", ""),
 		AppEnv:           getenv("APP_ENV", "development"),
+		StartupSeedMode:  parseStartupSeedMode(getenv("STARTUP_SEED_MODE", string(StartupSeedModeFull))),
 		AuthSecret:       getenv("AUTH_SECRET", ""),
 		AuthCookieName:   getenv("AUTH_COOKIE_NAME", "onboardos_session"),
 		AuthCookieSecure: false,

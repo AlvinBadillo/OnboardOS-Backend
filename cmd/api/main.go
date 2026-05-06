@@ -80,10 +80,10 @@ func main() {
 	}
 
 	startupSQLDir := filepath.Join("dev", "db")
-	if err := config.ApplyStartupSQLFiles(ctx, dbPool, startupSQLDir); err != nil {
+	if err := config.ApplyStartupSQLFiles(ctx, dbPool, startupSQLDir, cfg.StartupSeedMode); err != nil {
 		log.Fatalf("apply startup sql files: %v", err)
 	}
-	log.Printf("startup sql applied from %s", startupSQLDir)
+	log.Printf("startup sql applied from %s with seed mode %s", startupSQLDir, cfg.StartupSeedMode)
 
 	// Wire stores/services (even if you haven't hooked handlers/routes yet)
 	userStore := data_access.NewUserStore(dbPool)

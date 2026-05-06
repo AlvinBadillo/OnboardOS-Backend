@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,6 +11,30 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type StartupSeedMode string
+
+const (
+	StartupSeedModeFull  StartupSeedMode = "full"
+	StartupSeedModeBlank StartupSeedMode = "blank"
+)
+
+var blankModeSkippedStartupSQLFiles = map[string]struct{}{
+	"z_seed_users.sql":         {},
+	"zzzzz_seed_demo_data.sql": {},
+}
+
+func parseStartupSeedMode(raw string) StartupSeedMode {
+	switch StartupSeedMode(strings.ToLower(strings.TrimSpace(raw))) {
+	case StartupSeedModeFull:
+		return StartupSeedModeFull
+	case StartupSeedModeBlank:
+		return StartupSeedModeBlank
+	default:
+		log.Fatalf("STARTUP_SEED_MODE must be one of: %s, %s", StartupSeedModeFull, StartupSeedModeBlank)
+		return StartupSeedModeFull
+	}
+}
 
 func hasBaseSchema(ctx context.Context, db *pgxpool.Pool) (bool, error) {
 	var exists bool
@@ -21,7 +46,7 @@ func hasBaseSchema(ctx context.Context, db *pgxpool.Pool) (bool, error) {
 
 // ApplyStartupSQLFiles reruns the repo's idempotent SQL bootstrap files on every
 // API start so older local Docker volumes pick up new schema changes.
-func ApplyStartupSQLFiles(ctx context.Context, db *pgxpool.Pool, dir string) error {
+func ApplyStartupSQLFiles(ctx context.Context, db *pgxpool.Pool, dir string, seedMode StartupSeedMode) error {
 	baseSchemaExists, err := hasBaseSchema(ctx, db)
 	if err != nil {
 		return fmt.Errorf("detect base schema: %w", err)
@@ -39,13 +64,9 @@ func ApplyStartupSQLFiles(ctx context.Context, db *pgxpool.Pool, dir string) err
 		}
 		fileNames = append(fileNames, entry.Name())
 	}
-	sort.Strings(fileNames)
+	fileNames = filterStartupSQLFileNames(fileNames, baseSchemaExists, seedMode)
 
 	for _, name := range fileNames {
-		if name == "initial_schema.sql" && baseSchemaExists {
-			continue
-		}
-
 		path := filepath.Join(dir, name)
 		sqlBytes, err := os.ReadFile(path)
 		if err != nil {
@@ -58,4 +79,21 @@ func ApplyStartupSQLFiles(ctx context.Context, db *pgxpool.Pool, dir string) err
 	}
 
 	return nil
+}
+
+func filterStartupSQLFileNames(fileNames []string, baseSchemaExists bool, seedMode StartupSeedMode) []string {
+	filtered := make([]string, 0, len(fileNames))
+	for _, name := range fileNames {
+		if name == "initial_schema.sql" && baseSchemaExists {
+			continue
+		}
+		if seedMode == StartupSeedModeBlank {
+			if _, skip := blankModeSkippedStartupSQLFiles[name]; skip {
+				continue
+			}
+		}
+		filtered = append(filtered, name)
+	}
+	sort.Strings(filtered)
+	return filtered
 }
