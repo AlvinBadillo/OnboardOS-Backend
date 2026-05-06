@@ -58,6 +58,7 @@ var userEmailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 // @Produce json
 // @Security BearerAuth
 // @Param search query string false "Filter by user name or email"
+// @Param client_id query string false "Filter by assigned client ID"
 // @Param limit query int false "Maximum number of records to return"
 // @Param offset query int false "Number of records to skip"
 // @Success 200 {array} data_access.UserListItem
@@ -92,9 +93,10 @@ func (h *UserHTTP) ListUsers(c *gin.Context) {
 	}
 
 	out, svcErr := h.Svc.ListUsers(c.Request.Context(), actorUserID, services.ListUsersInput{
-		Search: strings.TrimSpace(c.Query("search")),
-		Limit:  limit,
-		Offset: offset,
+		Search:   strings.TrimSpace(c.Query("search")),
+		ClientID: strings.TrimSpace(c.Query("client_id")),
+		Limit:    limit,
+		Offset:   offset,
 	})
 	if svcErr != nil {
 		switch svcErr {

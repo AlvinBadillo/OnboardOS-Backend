@@ -13,7 +13,7 @@ type UserRepository interface {
 	CanListUsers(ctx context.Context, userID string) (bool, error)
 	CanCreateUsers(ctx context.Context, userID string) (bool, error)
 	IsAdmin(ctx context.Context, userID string) (bool, error)
-	ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error)
+	ListUsers(ctx context.Context, search string, clientID string, limit int, offset int) ([]data_access.UserListItem, error)
 	GetUserByID(ctx context.Context, userID string) (data_access.UserListItem, error)
 	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
 	UpdateUserRoles(ctx context.Context, p data_access.UpdateUserRolesParams) (data_access.UserListItem, error)
@@ -31,9 +31,10 @@ func NewUserService(users UserRepository) *UserService {
 }
 
 type ListUsersInput struct {
-	Search string
-	Limit  int
-	Offset int
+	Search   string
+	ClientID string
+	Limit    int
+	Offset   int
 }
 
 type ListUsersResult struct {
@@ -120,7 +121,7 @@ func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in List
 		offset = 0
 	}
 
-	users, err := s.Users.ListUsers(ctx, in.Search, limit, offset)
+	users, err := s.Users.ListUsers(ctx, in.Search, in.ClientID, limit, offset)
 	if err != nil {
 		return ListUsersResult{}, err
 	}
