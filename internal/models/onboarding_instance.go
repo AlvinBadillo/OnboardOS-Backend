@@ -30,6 +30,8 @@ type StepInstance struct {
 	StepInstanceID     string        `json:"step_instance_id"`
 	StepTemplateID     string        `json:"step_template_id"`
 	Name               string        `json:"name"`
+	Description        *string       `json:"description,omitempty"`
+	Notes              *string       `json:"notes,omitempty"`
 	StepOrder          int           `json:"step_order"`
 	Status             string        `json:"status"`
 	RequiresApproval   bool          `json:"requires_approval"`

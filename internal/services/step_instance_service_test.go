@@ -15,6 +15,7 @@ func TestStepInstanceService_CreateStepInstance_TableDriven(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"
 	owner := "owner-1"
+	notes := "Initial task notes"
 
 	baseInput := CreateStepInstanceInput{
 		PhaseInstanceID: "phase-inst-1",
@@ -22,6 +23,7 @@ func TestStepInstanceService_CreateStepInstance_TableDriven(t *testing.T) {
 		Status:          "",
 		Responsibility:  "",
 		OwnerUserID:     &owner,
+		Notes:           &notes,
 	}
 
 	cases := []struct {
@@ -109,6 +111,7 @@ func TestStepInstanceService_CreateStepInstance_TableDriven(t *testing.T) {
 					Status:          "not_started",
 					Responsibility:  "client",
 					OwnerUserID:     &owner,
+					Notes:           &notes,
 				}).Return(tc.createResult, tc.createErr)
 			}
 
@@ -136,6 +139,7 @@ func TestStepInstanceService_CreateStepInstance_TableDriven(t *testing.T) {
 					Status:          "not_started",
 					Responsibility:  "client",
 					OwnerUserID:     &owner,
+					Notes:           &notes,
 				})
 			} else {
 				repo.AssertNotCalled(t, "CreateStepInstance")
@@ -494,6 +498,33 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStepInstanceService_UpdateStepNotes(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	notes := "Resolved after customer supplied the worksheet."
+
+	repo := new(MockStepInstanceRepository)
+	repo.On("CanManageStepInstances", ctx, actor).Return(true, nil)
+	repo.On("UpdateStepNotes", ctx, data_access.UpdateStepNotesParams{
+		StepInstanceID:  "step-1",
+		Notes:           &notes,
+		ChangedByUserID: actor,
+	}).Return(models.StepInstance{
+		StepInstanceID: "step-1",
+		Description:    ptrString("Original instructions"),
+		Notes:          &notes,
+	}, nil)
+
+	svc := NewStepInstanceService(repo)
+	out, err := svc.UpdateStepNotes(ctx, actor, UpdateStepNotesInput{
+		StepInstanceID: "step-1",
+		Notes:          &notes,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Original instructions", *out.StepInstance.Description)
+	require.Equal(t, notes, *out.StepInstance.Notes)
 }
 
 func ptrString(v string) *string {

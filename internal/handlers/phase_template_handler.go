@@ -89,6 +89,7 @@ func (h *PhaseTemplateHTTP) AddPhaseToOnboardingTemplate(c *gin.Context) {
 		}
 		tasks = append(tasks, services.CreateOnboardingTemplateTaskInput{
 			Name:               task.Name,
+			Description:        task.Description,
 			IsMandatory:        isMandatory,
 			RequiresApproval:   task.RequiresApproval,
 			RequiresAttachment: task.RequiresAttachment,

@@ -16,6 +16,7 @@ type StepInstanceCreator interface {
 	CreateStepInstance(ctx context.Context, actorUserID string, in services.CreateStepInstanceInput) (services.CreateStepInstanceResult, error)
 	CreateClientStep(ctx context.Context, actorUserID string, in services.CreateClientStepInput) (services.CreateStepInstanceResult, error)
 	AssignStepOwner(ctx context.Context, actorUserID string, in services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error)
+	UpdateStepNotes(ctx context.Context, actorUserID string, in services.UpdateStepNotesInput) (services.UpdateStepNotesResult, error)
 	UpdateStepStatus(ctx context.Context, actorUserID string, in services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error)
 	AssignStepApprover(ctx context.Context, actorUserID string, in services.AssignStepApproverInput) (services.AssignStepApproverResult, error)
 	SubmitStepForApproval(ctx context.Context, actorUserID string, in services.SubmitStepForApprovalInput) (services.SubmitStepForApprovalResult, error)
@@ -33,14 +34,17 @@ type CreateStepInstanceRequest struct {
 	Status          *string `json:"status"`
 	Responsibility  *string `json:"responsibility"`
 	OwnerUserID     *string `json:"owner_user_id"`
+	Notes           *string `json:"notes"`
 }
 
 type CreateClientStepRequest struct {
 	Name           string  `json:"name" binding:"required"`
+	Description    *string `json:"description"`
 	StepOrder      *int    `json:"step_order"`
 	Status         *string `json:"status"`
 	Responsibility *string `json:"responsibility"`
 	OwnerUserID    *string `json:"owner_user_id"`
+	Notes          *string `json:"notes"`
 }
 
 type AssignStepOwnerRequest struct {
@@ -51,6 +55,10 @@ type AssignStepOwnerRequest struct {
 type UpdateStepStatusRequest struct {
 	Status           string  `json:"status" binding:"required"`
 	CompletionMethod *string `json:"completion_method"`
+}
+
+type UpdateStepNotesRequest struct {
+	Notes *string `json:"notes"`
 }
 
 type AssignStepApproverRequest struct {
@@ -113,6 +121,7 @@ func (h *StepInstanceHTTP) CreateStepInstance(c *gin.Context) {
 		Status:          status,
 		Responsibility:  responsibility,
 		OwnerUserID:     ownerUserID,
+		Notes:           req.Notes,
 	})
 	if err != nil {
 		log.Printf("CreateStepInstance error: %v", err)
@@ -253,10 +262,12 @@ func (h *StepInstanceHTTP) CreateClientStep(c *gin.Context) {
 	out, err := h.Svc.CreateClientStep(c.Request.Context(), actorUserID, services.CreateClientStepInput{
 		PhaseInstanceID: phaseInstanceID,
 		Name:            strings.TrimSpace(req.Name),
+		Description:     req.Description,
 		StepOrder:       req.StepOrder,
 		Status:          status,
 		Responsibility:  responsibility,
 		OwnerUserID:     ownerUserID,
+		Notes:           req.Notes,
 	})
 	if err != nil {
 		log.Printf("CreateClientStep error: %v", err)
@@ -274,6 +285,63 @@ func (h *StepInstanceHTTP) CreateClientStep(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, out.StepInstance)
+}
+
+// UpdateStepNotes godoc
+// @Summary Update step notes
+// @Description Updates runtime notes for a step instance without changing its template description snapshot.
+// @Tags Step Instances
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param step_instance_id path string true "Step instance ID"
+// @Param request body UpdateStepNotesRequest true "Step notes payload"
+// @Success 200 {object} models.StepInstance
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /step-instances/{step_instance_id}/notes [patch]
+func (h *StepInstanceHTTP) UpdateStepNotes(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	stepInstanceID := strings.TrimSpace(c.Param("step_instance_id"))
+	if stepInstanceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step_instance_id"})
+		return
+	}
+
+	var req UpdateStepNotesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	out, err := h.Svc.UpdateStepNotes(c.Request.Context(), actorUserID, services.UpdateStepNotesInput{
+		StepInstanceID: stepInstanceID,
+		Notes:          req.Notes,
+	})
+	if err != nil {
+		log.Printf("UpdateStepNotes error: %v", err)
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid step notes payload"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "step instance not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update step notes"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, out.StepInstance)
 }
 
 // UpdateStepStatus godoc

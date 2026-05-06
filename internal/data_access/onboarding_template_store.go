@@ -23,6 +23,7 @@ func NewOnboardingTemplateStore(db *pgxpool.Pool) *OnboardingTemplateStore {
 
 type CreateOnboardingTemplateTaskParams struct {
 	Name               string
+	Description        *string
 	IsMandatory        bool
 	RequiresApproval   bool
 	RequiresAttachment bool
@@ -117,11 +118,11 @@ RETURNING phase_template_id::text, phase_order, name;
 
 	const insertStepTemplateQ = `
 INSERT INTO step_template (
-  phase_template_id, step_order, name,
+  phase_template_id, step_order, name, description,
   is_mandatory, requires_approval, requires_attachment
 )
-VALUES ($1::uuid, $2, $3, $4, $5, $6)
-RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+RETURNING step_template_id::text, step_order, name, description, is_mandatory, requires_approval, requires_attachment;
 `
 
 	out.Phases = make([]models.OnboardingTemplatePhase, 0, len(p.Phases))
@@ -146,6 +147,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 				createdPhase.PhaseTemplateID,
 				stepOrder,
 				task.Name,
+				task.Description,
 				task.IsMandatory,
 				task.RequiresApproval,
 				task.RequiresAttachment,
@@ -153,6 +155,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 				&createdStep.StepTemplateID,
 				&createdStep.StepOrder,
 				&createdStep.Name,
+				&createdStep.Description,
 				&createdStep.IsMandatory,
 				&createdStep.RequiresApproval,
 				&createdStep.RequiresAttachment,
@@ -245,7 +248,7 @@ ORDER BY phase_order ASC;
 	}
 
 	const stepQ = `
-SELECT phase_template_id::text, step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment
+SELECT phase_template_id::text, step_template_id::text, step_order, name, description, is_mandatory, requires_approval, requires_attachment
 FROM step_template
 WHERE phase_template_id = $1::uuid
 ORDER BY step_order ASC;
@@ -264,6 +267,7 @@ ORDER BY step_order ASC;
 				&step.StepTemplateID,
 				&step.StepOrder,
 				&step.Name,
+				&step.Description,
 				&step.IsMandatory,
 				&step.RequiresApproval,
 				&step.RequiresAttachment,

@@ -36,8 +36,16 @@ func TestOnboardingTemplateService_CreateOnboardingTemplate_TableDriven(t *testi
 		for _, ph := range in.Phases {
 			tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(ph.Tasks))
 			for _, tk := range ph.Tasks {
+				var description *string
+				if tk.Description != nil {
+					trimmed := strings.TrimSpace(*tk.Description)
+					if trimmed != "" {
+						description = &trimmed
+					}
+				}
 				tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
 					Name:               strings.TrimSpace(tk.Name),
+					Description:        description,
 					IsMandatory:        tk.IsMandatory,
 					RequiresApproval:   tk.RequiresApproval,
 					RequiresAttachment: tk.RequiresAttachment,

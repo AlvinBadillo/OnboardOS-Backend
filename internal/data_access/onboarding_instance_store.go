@@ -305,14 +305,14 @@ VALUES ($1::uuid, $2::uuid, $3, $4, $5, false)
 RETURNING phase_instance_id::text, phase_order, name, status::text, phase_template_id::text;
 `
 	const stepQ = `
-SELECT step_template_id::text, step_order, name, requires_approval, requires_attachment
+SELECT step_template_id::text, step_order, name, description, requires_approval, requires_attachment
 FROM step_template
 WHERE phase_template_id = $1::uuid
 ORDER BY step_order ASC;
 `
 	const insertStepInstanceQ = `
 INSERT INTO step_instance (
-  phase_instance_id, step_template_id, name, step_order, status, responsibility, requires_approval, requires_attachment, approver_user_id, owner_user_id, opened_at, closed_at
+  phase_instance_id, step_template_id, name, description, notes, step_order, status, responsibility, requires_approval, requires_attachment, approver_user_id, owner_user_id, opened_at, closed_at
 )
 VALUES (
   $1::uuid,
@@ -323,8 +323,10 @@ VALUES (
   $6,
   $7,
   $8,
+  $9,
+  $10,
   CASE
-    WHEN $8 THEN (
+    WHEN $9 THEN (
       SELECT c.onboarding_manager_user_id
       FROM phase_instance pi
       JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
@@ -374,6 +376,7 @@ RETURNING step_instance_id::text, opened_at;
 			id                 string
 			order              int
 			name               string
+			description        *string
 			requiresApproval   bool
 			requiresAttachment bool
 		}
@@ -387,7 +390,7 @@ RETURNING step_instance_id::text, opened_at;
 
 		for stepRows.Next() {
 			var st stepT
-			if err := stepRows.Scan(&st.id, &st.order, &st.name, &st.requiresApproval, &st.requiresAttachment); err != nil {
+			if err := stepRows.Scan(&st.id, &st.order, &st.name, &st.description, &st.requiresApproval, &st.requiresAttachment); err != nil {
 				stepRows.Close()
 				return models.OnboardingInstance{}, fmt.Errorf("scan step_template: %w", err)
 			}
@@ -416,6 +419,8 @@ RETURNING step_instance_id::text, opened_at;
 				phaseInstanceID,
 				st.id,
 				st.name,
+				st.description,
+				nil,
 				st.order,
 				"not_started",
 				p.Responsibility,
@@ -430,6 +435,8 @@ RETURNING step_instance_id::text, opened_at;
 				StepInstanceID:     stepInstanceID,
 				StepTemplateID:     st.id,
 				Name:               st.name,
+				Description:        st.description,
+				Notes:              nil,
 				StepOrder:          st.order,
 				Status:             "not_started",
 				RequiresApproval:   st.requiresApproval,
@@ -595,6 +602,8 @@ SELECT
   si.step_instance_id::text,
   COALESCE(si.step_template_id::text, ''),
   si.name,
+  si.description,
+  si.notes,
   si.step_order,
   si.status::text,
   si.requires_approval,
@@ -620,6 +629,8 @@ ORDER BY si.step_order ASC;
 				&st.StepInstanceID,
 				&st.StepTemplateID,
 				&st.Name,
+				&st.Description,
+				&st.Notes,
 				&st.StepOrder,
 				&st.Status,
 				&st.RequiresApproval,

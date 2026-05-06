@@ -2566,6 +2566,82 @@ const docTemplate = `{
                 }
             }
         },
+        "/step-instances/{step_instance_id}/notes": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Updates runtime notes for a step instance without changing its template description snapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Step Instances"
+                ],
+                "summary": "Update step notes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Step instance ID",
+                        "name": "step_instance_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Step notes payload",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.UpdateStepNotesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.StepInstance"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/step-instances/{step_instance_id}/owner": {
             "patch": {
                 "security": [
@@ -2993,6 +3069,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "Filter by assigned client ID",
+                        "name": "client_id",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Maximum number of records to return",
                         "name": "limit",
@@ -3108,6 +3190,70 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/users/{user_id}": {
+            "get": {
+                "security": [
+                    {
+                        "DevUserIDAuth": []
+                    }
+                ],
+                "description": "Returns a single user by user_id.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Get user by ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/data_access.UserListItem"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -3205,6 +3351,9 @@ const docTemplate = `{
         "data_access.CreatedClient": {
             "type": "object",
             "properties": {
+                "assignment_label": {
+                    "type": "string"
+                },
                 "client_id": {
                     "type": "string"
                 },
@@ -3306,6 +3455,9 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "is_mandatory": {
                     "type": "boolean"
                 },
@@ -3462,7 +3614,13 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "name": {
+                    "type": "string"
+                },
+                "notes": {
                     "type": "string"
                 },
                 "owner_user_id": {
@@ -3490,6 +3648,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "client_id": {
+                    "type": "string"
+                },
+                "override_reason": {
                     "type": "string"
                 },
                 "responsibility": {
@@ -3551,6 +3712,9 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "is_mandatory": {
                     "type": "boolean"
                 },
@@ -3604,6 +3768,9 @@ const docTemplate = `{
                 "step_template_id"
             ],
             "properties": {
+                "notes": {
+                    "type": "string"
+                },
                 "owner_user_id": {
                     "type": "string"
                 },
@@ -3878,6 +4045,14 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.UpdateStepNotesRequest": {
+            "type": "object",
+            "properties": {
+                "notes": {
+                    "type": "string"
+                }
+            }
+        },
         "handlers.UpdateStepStatusRequest": {
             "type": "object",
             "required": [
@@ -3895,6 +4070,9 @@ const docTemplate = `{
         "handlers.UpdateStepTemplateRequest": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "is_mandatory": {
                     "type": "boolean"
                 },
@@ -3987,6 +4165,9 @@ const docTemplate = `{
         "models.OnboardingTemplateStep": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "is_mandatory": {
                     "type": "boolean"
                 },
@@ -4115,6 +4296,9 @@ const docTemplate = `{
         "models.StepInstance": {
             "type": "object",
             "properties": {
+                "approver_user_id": {
+                    "type": "string"
+                },
                 "blockers": {
                     "type": "array",
                     "items": {
@@ -4124,7 +4308,13 @@ const docTemplate = `{
                 "closed_at": {
                     "type": "string"
                 },
+                "description": {
+                    "type": "string"
+                },
                 "name": {
+                    "type": "string"
+                },
+                "notes": {
                     "type": "string"
                 },
                 "opened_at": {
@@ -4132,6 +4322,12 @@ const docTemplate = `{
                 },
                 "owner_user_id": {
                     "type": "string"
+                },
+                "requires_approval": {
+                    "type": "boolean"
+                },
+                "requires_attachment": {
+                    "type": "boolean"
                 },
                 "responsibility": {
                     "type": "string"
@@ -4153,6 +4349,9 @@ const docTemplate = `{
         "models.StepTemplateCatalogItem": {
             "type": "object",
             "properties": {
+                "description": {
+                    "type": "string"
+                },
                 "is_mandatory": {
                     "type": "boolean"
                 },

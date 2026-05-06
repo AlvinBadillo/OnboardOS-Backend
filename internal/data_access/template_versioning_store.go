@@ -228,6 +228,7 @@ SELECT
   st.phase_template_id::text,
   st.step_order,
   st.name,
+  st.description,
   st.is_mandatory,
   st.requires_approval,
   st.requires_attachment
@@ -246,6 +247,7 @@ ORDER BY pt.phase_order ASC, st.step_order ASC;
 		oldPhaseID         string
 		stepOrder          int
 		stepName           string
+		description        *string
 		isMandatory        bool
 		requiresApproval   bool
 		requiresAttachment bool
@@ -258,6 +260,7 @@ ORDER BY pt.phase_order ASC, st.step_order ASC;
 			&step.oldPhaseID,
 			&step.stepOrder,
 			&step.stepName,
+			&step.description,
 			&step.isMandatory,
 			&step.requiresApproval,
 			&step.requiresAttachment,
@@ -275,10 +278,10 @@ ORDER BY pt.phase_order ASC, st.step_order ASC;
 
 	const insertStepQ = `
 INSERT INTO step_template (
-  phase_template_id, step_order, name,
+  phase_template_id, step_order, name, description,
   is_mandatory, requires_approval, requires_attachment
 )
-VALUES ($1::uuid, $2, $3, $4, $5, $6)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
 RETURNING step_template_id::text;
 `
 	stepMap := make(map[string]string)
@@ -295,6 +298,7 @@ RETURNING step_template_id::text;
 			newPhaseID,
 			step.stepOrder,
 			step.stepName,
+			step.description,
 			step.isMandatory,
 			step.requiresApproval,
 			step.requiresAttachment,

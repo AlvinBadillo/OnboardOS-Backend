@@ -171,6 +171,7 @@ func main() {
 		protected.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
 		protected.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 		protected.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
+		protected.PATCH("/step-instances/:step_instance_id/notes", stepInstanceHTTP.UpdateStepNotes)
 		protected.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
 		protected.POST("/step-instances/:step_instance_id/blockers", stepBlockerHTTP.CreateStepBlocker)
 		protected.POST("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.UploadStepAttachment)

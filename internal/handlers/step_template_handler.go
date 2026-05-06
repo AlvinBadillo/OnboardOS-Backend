@@ -26,11 +26,12 @@ type StepTemplateHTTP struct {
 }
 
 type AddStepToPhaseTemplateRequest struct {
-	Name               string `json:"name" binding:"required"`
-	StepOrder          *int   `json:"step_order"`
-	IsMandatory        *bool  `json:"is_mandatory"`
-	RequiresApproval   bool   `json:"requires_approval"`
-	RequiresAttachment bool   `json:"requires_attachment"`
+	Name               string  `json:"name" binding:"required"`
+	Description        *string `json:"description"`
+	StepOrder          *int    `json:"step_order"`
+	IsMandatory        *bool   `json:"is_mandatory"`
+	RequiresApproval   bool    `json:"requires_approval"`
+	RequiresAttachment bool    `json:"requires_attachment"`
 }
 
 type ReuseStepToPhaseTemplateRequest struct {
@@ -40,6 +41,7 @@ type ReuseStepToPhaseTemplateRequest struct {
 
 type UpdateStepTemplateRequest struct {
 	Name               *string `json:"name"`
+	Description        *string `json:"description"`
 	IsMandatory        *bool   `json:"is_mandatory"`
 	RequiresApproval   *bool   `json:"requires_approval"`
 	RequiresAttachment *bool   `json:"requires_attachment"`
@@ -93,6 +95,7 @@ func (h *StepTemplateHTTP) AddStepToPhaseTemplate(c *gin.Context) {
 	out, err := h.Svc.AddStepToPhaseTemplate(c.Request.Context(), actorUserID, services.AddStepToPhaseTemplateInput{
 		PhaseTemplateID:    phaseTemplateID,
 		Name:               req.Name,
+		Description:        req.Description,
 		StepOrder:          req.StepOrder,
 		IsMandatory:        isMandatory,
 		RequiresApproval:   req.RequiresApproval,
@@ -300,6 +303,7 @@ func (h *StepTemplateHTTP) UpdateStepTemplate(c *gin.Context) {
 	out, err := h.Svc.UpdateStepTemplate(c.Request.Context(), actorUserID, services.UpdateStepTemplateInput{
 		StepTemplateID:     stepTemplateID,
 		Name:               req.Name,
+		Description:        req.Description,
 		IsMandatory:        req.IsMandatory,
 		RequiresApproval:   req.RequiresApproval,
 		RequiresAttachment: req.RequiresAttachment,

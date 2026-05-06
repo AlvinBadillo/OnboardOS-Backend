@@ -40,8 +40,16 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 	expectedParamsFor := func(in AddPhaseToOnboardingTemplateInput) data_access.AddPhaseToOnboardingTemplateParams {
 		tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(in.Tasks))
 		for _, task := range in.Tasks {
+			var description *string
+			if task.Description != nil {
+				trimmed := strings.TrimSpace(*task.Description)
+				if trimmed != "" {
+					description = &trimmed
+				}
+			}
 			tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
 				Name:               strings.TrimSpace(task.Name),
+				Description:        description,
 				IsMandatory:        task.IsMandatory,
 				RequiresApproval:   task.RequiresApproval,
 				RequiresAttachment: task.RequiresAttachment,

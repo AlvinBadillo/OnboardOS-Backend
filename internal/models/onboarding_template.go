@@ -3,12 +3,13 @@ package models
 import "time"
 
 type OnboardingTemplateStep struct {
-	StepTemplateID     string `json:"step_template_id"`
-	StepOrder          int    `json:"step_order"`
-	Name               string `json:"name"`
-	IsMandatory        bool   `json:"is_mandatory"`
-	RequiresApproval   bool   `json:"requires_approval"`
-	RequiresAttachment bool   `json:"requires_attachment"`
+	StepTemplateID     string  `json:"step_template_id"`
+	StepOrder          int     `json:"step_order"`
+	Name               string  `json:"name"`
+	Description        *string `json:"description,omitempty"`
+	IsMandatory        bool    `json:"is_mandatory"`
+	RequiresApproval   bool    `json:"requires_approval"`
+	RequiresAttachment bool    `json:"requires_attachment"`
 }
 
 type OnboardingTemplatePhase struct {

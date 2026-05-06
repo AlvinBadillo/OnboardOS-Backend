@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS step_template (
     phase_template_id uuid NOT NULL REFERENCES phase_template (phase_template_id) ON DELETE CASCADE,
     step_order int NOT NULL,
     name text NOT NULL,
+    description text NULL,
     is_mandatory boolean NOT NULL DEFAULT true,
     requires_approval boolean NOT NULL DEFAULT false,
     requires_attachment boolean NOT NULL DEFAULT false,
@@ -214,6 +215,8 @@ CREATE TABLE IF NOT EXISTS step_instance (
     phase_instance_id uuid NOT NULL REFERENCES phase_instance (phase_instance_id) ON DELETE CASCADE,
     step_template_id uuid NULL REFERENCES step_template (step_template_id) ON DELETE SET NULL,
     name text NOT NULL DEFAULT '',
+    description text NULL,
+    notes text NULL,
     step_order int NOT NULL DEFAULT 1,
     status text NOT NULL,
     responsibility text NOT NULL,
@@ -248,6 +251,17 @@ ALTER TABLE step_instance
 ALTER TABLE step_instance
     ADD COLUMN IF NOT EXISTS approver_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_step_instance_approver ON step_instance (approver_user_id);
+
+CREATE TABLE IF NOT EXISTS step_instance_notes_audit (
+    audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    previous_notes text NULL,
+    new_notes text NULL,
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_instance_notes_audit_step ON step_instance_notes_audit (step_instance_id);
 
 CREATE INDEX idx_onboarding_instance_status ON onboarding_instance (status);
 

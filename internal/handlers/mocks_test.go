@@ -65,6 +65,11 @@ func (m *MockStepInstanceCreator) AssignStepOwner(ctx context.Context, actorUser
 	return args.Get(0).(services.AssignStepOwnerResult), args.Error(1)
 }
 
+func (m *MockStepInstanceCreator) UpdateStepNotes(ctx context.Context, actorUserID string, in services.UpdateStepNotesInput) (services.UpdateStepNotesResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateStepNotesResult), args.Error(1)
+}
+
 func (m *MockStepInstanceCreator) UpdateStepStatus(ctx context.Context, actorUserID string, in services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.UpdateStepStatusResult), args.Error(1)

@@ -32,6 +32,7 @@ func NewOnboardingTemplateService(auth OnboardingTemplateAuthorizer, repo Onboar
 
 type CreateOnboardingTemplateTaskInput struct {
 	Name               string
+	Description        *string
 	IsMandatory        bool
 	RequiresApproval   bool
 	RequiresAttachment bool
@@ -134,8 +135,16 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 	for _, phase := range in.Phases {
 		tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(phase.Tasks))
 		for _, task := range phase.Tasks {
+			var description *string
+			if task.Description != nil {
+				trimmed := strings.TrimSpace(*task.Description)
+				if trimmed != "" {
+					description = &trimmed
+				}
+			}
 			tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
 				Name:               strings.TrimSpace(task.Name),
+				Description:        description,
 				IsMandatory:        task.IsMandatory,
 				RequiresApproval:   task.RequiresApproval,
 				RequiresAttachment: task.RequiresAttachment,

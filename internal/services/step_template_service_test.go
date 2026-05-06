@@ -15,6 +15,7 @@ func TestStepTemplateService_AddStepToPhaseTemplate_TableDriven(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"
 	order := 2
+	description := "Collect the signed kickoff acknowledgement."
 
 	cases := []struct {
 		name string
@@ -47,9 +48,9 @@ func TestStepTemplateService_AddStepToPhaseTemplate_TableDriven(t *testing.T) {
 		{
 			name:         "success",
 			allow:        true,
-			in:           AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A", StepOrder: &order, IsMandatory: true},
+			in:           AddStepToPhaseTemplateInput{PhaseTemplateID: "phase-1", Name: "Task A", Description: &description, StepOrder: &order, IsMandatory: true},
 			expectCreate: true,
-			repoResult:   models.OnboardingTemplateStep{StepTemplateID: "step-001", StepOrder: 2, Name: "Task A"},
+			repoResult:   models.OnboardingTemplateStep{StepTemplateID: "step-001", StepOrder: 2, Name: "Task A", Description: &description},
 		},
 		{
 			name:         "repo error bubbles up",
@@ -81,6 +82,7 @@ func TestStepTemplateService_AddStepToPhaseTemplate_TableDriven(t *testing.T) {
 			expected := data_access.AddStepToPhaseTemplateParams{
 				PhaseTemplateID:    "phase-1",
 				Name:               "Task A",
+				Description:        tc.in.Description,
 				StepOrder:          tc.in.StepOrder,
 				IsMandatory:        tc.in.IsMandatory,
 				RequiresApproval:   tc.in.RequiresApproval,
@@ -153,6 +155,7 @@ func TestStepTemplateService_UpdateStepTemplate(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"
 	name := "Updated Task"
+	description := "Updated task instructions"
 	required := false
 
 	auth := new(MockStepTemplateAuthorizer)
@@ -161,10 +164,13 @@ func TestStepTemplateService_UpdateStepTemplate(t *testing.T) {
 	repo.On("UpdateStepTemplate", ctx, data_access.UpdateStepTemplateParams{
 		StepTemplateID: "step-1",
 		Name:           &name,
+		Description:    &description,
+		DescriptionSet: true,
 		IsMandatory:    &required,
 	}).Return(models.OnboardingTemplateStep{
 		StepTemplateID: "step-1",
 		Name:           "Updated Task",
+		Description:    &description,
 		StepOrder:      1,
 	}, nil)
 
@@ -172,6 +178,7 @@ func TestStepTemplateService_UpdateStepTemplate(t *testing.T) {
 	out, err := svc.UpdateStepTemplate(ctx, actor, UpdateStepTemplateInput{
 		StepTemplateID: "step-1",
 		Name:           &name,
+		Description:    &description,
 		IsMandatory:    &required,
 	})
 	require.NoError(t, err)

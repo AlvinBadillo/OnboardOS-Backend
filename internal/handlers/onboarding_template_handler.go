@@ -27,10 +27,11 @@ type OnboardingTemplateHTTP struct {
 }
 
 type CreateOnboardingTemplateTaskRequest struct {
-	Name               string `json:"name" binding:"required"`
-	IsMandatory        *bool  `json:"is_mandatory"`
-	RequiresApproval   bool   `json:"requires_approval"`
-	RequiresAttachment bool   `json:"requires_attachment"`
+	Name               string  `json:"name" binding:"required"`
+	Description        *string `json:"description"`
+	IsMandatory        *bool   `json:"is_mandatory"`
+	RequiresApproval   bool    `json:"requires_approval"`
+	RequiresAttachment bool    `json:"requires_attachment"`
 }
 
 type CreateOnboardingTemplatePhaseRequest struct {
@@ -97,6 +98,7 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 			}
 			tasks = append(tasks, services.CreateOnboardingTemplateTaskInput{
 				Name:               task.Name,
+				Description:        task.Description,
 				IsMandatory:        isMandatory,
 				RequiresApproval:   task.RequiresApproval,
 				RequiresAttachment: task.RequiresAttachment,

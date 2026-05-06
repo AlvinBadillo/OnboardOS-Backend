@@ -62,6 +62,8 @@ definitions:
     type: object
   data_access.CreatedClient:
     properties:
+      assignment_label:
+        type: string
       client_id:
         type: string
       created_at:
@@ -126,6 +128,8 @@ definitions:
     type: object
   handlers.AddStepToPhaseTemplateRequest:
     properties:
+      description:
+        type: string
       is_mandatory:
         type: boolean
       name:
@@ -230,7 +234,11 @@ definitions:
     type: object
   handlers.CreateClientStepRequest:
     properties:
+      description:
+        type: string
       name:
+        type: string
+      notes:
         type: string
       owner_user_id:
         type: string
@@ -248,6 +256,8 @@ definitions:
       admin_override:
         type: boolean
       client_id:
+        type: string
+      override_reason:
         type: string
       responsibility:
         type: string
@@ -289,6 +299,8 @@ definitions:
     type: object
   handlers.CreateOnboardingTemplateTaskRequest:
     properties:
+      description:
+        type: string
       is_mandatory:
         type: boolean
       name:
@@ -323,6 +335,8 @@ definitions:
     type: object
   handlers.CreateStepInstanceRequest:
     properties:
+      notes:
+        type: string
       owner_user_id:
         type: string
       phase_instance_id:
@@ -505,6 +519,11 @@ definitions:
     required:
     - status
     type: object
+  handlers.UpdateStepNotesRequest:
+    properties:
+      notes:
+        type: string
+    type: object
   handlers.UpdateStepStatusRequest:
     properties:
       completion_method:
@@ -516,6 +535,8 @@ definitions:
     type: object
   handlers.UpdateStepTemplateRequest:
     properties:
+      description:
+        type: string
       is_mandatory:
         type: boolean
       name:
@@ -576,6 +597,8 @@ definitions:
     type: object
   models.OnboardingTemplateStep:
     properties:
+      description:
+        type: string
       is_mandatory:
         type: boolean
       name:
@@ -660,18 +683,28 @@ definitions:
     type: object
   models.StepInstance:
     properties:
+      approver_user_id:
+        type: string
       blockers:
         items:
           $ref: '#/definitions/models.StepBlocker'
         type: array
       closed_at:
         type: string
+      description:
+        type: string
       name:
+        type: string
+      notes:
         type: string
       opened_at:
         type: string
       owner_user_id:
         type: string
+      requires_approval:
+        type: boolean
+      requires_attachment:
+        type: boolean
       responsibility:
         type: string
       status:
@@ -685,6 +718,8 @@ definitions:
     type: object
   models.StepTemplateCatalogItem:
     properties:
+      description:
+        type: string
       is_mandatory:
         type: boolean
       name:
@@ -853,8 +888,9 @@ paths:
       - Auth
   /clients:
     get:
-      description: Returns clients with optional search and pagination. medido_admin and client_admin actors can list all clients; medido_onboarding_manager actors can
-        list unassigned clients and clients assigned to them.
+      description: Returns clients with optional search and pagination. medido_admin
+        and client_admin actors can list all clients; medido_onboarding_manager actors
+        can list unassigned clients and clients assigned to them.
       parameters:
       - description: Filter by client name
         in: query
@@ -945,9 +981,9 @@ paths:
   /clients/{client_id}:
     get:
       description: Returns full client details for a single client, including latest
-        onboarding metadata when available. medido_admin and client_admin actors can open
-        any client; medido_onboarding_manager actors can open unassigned clients and clients
-        assigned to them.
+        onboarding metadata when available. medido_admin and client_admin actors can
+        open any client; medido_onboarding_manager actors can open unassigned clients
+        and clients assigned to them.
       parameters:
       - description: Client ID
         in: path
@@ -1073,7 +1109,8 @@ paths:
   /onboarding-instances:
     get:
       description: Returns onboarding instances with computed progress and pagination.
-        medido_admin and client_admin actors can list all instances; medido_onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked
+        medido_admin and client_admin actors can list all instances; medido_onboarding_manager
+        actors are scoped to unassigned clients and clients assigned to them; client-linked
         users can list only their own client's instances.
       parameters:
       - description: Maximum number of records to return
@@ -1210,8 +1247,9 @@ paths:
       - Onboarding Instances
     get:
       description: Returns an onboarding instance with nested phases, steps, blockers,
-        and progress. medido_admin and client_admin actors can read any instance; medido_onboarding_manager actors are scoped to unassigned clients and clients assigned to them; client-linked
-        users can read only their own client's instances.
+        and progress. medido_admin and client_admin actors can read any instance;
+        medido_onboarding_manager actors are scoped to unassigned clients and clients
+        assigned to them; client-linked users can read only their own client's instances.
       parameters:
       - description: Onboarding instance ID
         in: path
@@ -2450,6 +2488,56 @@ paths:
       summary: Create step blocker
       tags:
       - Step Blockers
+  /step-instances/{step_instance_id}/notes:
+    patch:
+      consumes:
+      - application/json
+      description: Updates runtime notes for a step instance without changing its
+        template description snapshot.
+      parameters:
+      - description: Step instance ID
+        in: path
+        name: step_instance_id
+        required: true
+        type: string
+      - description: Step notes payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateStepNotesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.StepInstance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update step notes
+      tags:
+      - Step Instances
   /step-instances/{step_instance_id}/owner:
     patch:
       consumes:
@@ -2719,6 +2807,10 @@ paths:
         in: query
         name: search
         type: string
+      - description: Filter by assigned client ID
+        in: query
+        name: client_id
+        type: string
       - description: Maximum number of records to return
         in: query
         name: limit
@@ -2799,6 +2891,47 @@ paths:
       security:
       - BearerAuth: []
       summary: Create user
+      tags:
+      - Users
+  /users/{user_id}:
+    get:
+      description: Returns a single user by user_id.
+      parameters:
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/data_access.UserListItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - DevUserIDAuth: []
+      summary: Get user by ID
       tags:
       - Users
 securityDefinitions:

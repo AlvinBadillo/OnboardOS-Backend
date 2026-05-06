@@ -44,15 +44,18 @@ type CreateStepInstanceParams struct {
 	Status          string
 	Responsibility  string
 	OwnerUserID     *string
+	Notes           *string
 }
 
 type CreateClientStepParams struct {
 	PhaseInstanceID string
 	Name            string
+	Description     *string
 	StepOrder       *int
 	Status          string
 	Responsibility  string
 	OwnerUserID     *string
+	Notes           *string
 }
 
 type CreateStepBlockerParams struct {
@@ -81,6 +84,12 @@ type UpdateStepStatusParams struct {
 	NewStatus        string
 	ChangedByUserID  string
 	CompletionMethod string
+}
+
+type UpdateStepNotesParams struct {
+	StepInstanceID  string
+	Notes           *string
+	ChangedByUserID string
 }
 
 type UpdateStepStatusStoreResult struct {
@@ -165,12 +174,21 @@ func (s *StepInstanceStore) CreateStepInstance(ctx context.Context, p CreateStep
 	if p.OwnerUserID != nil {
 		ownerUserID = strings.TrimSpace(*p.OwnerUserID)
 	}
+	var notes *string
+	if p.Notes != nil {
+		trimmed := strings.TrimSpace(*p.Notes)
+		if trimmed != "" {
+			notes = &trimmed
+		}
+	}
 
 	const insertQ = `
 INSERT INTO step_instance (
   phase_instance_id,
   step_template_id,
   name,
+  description,
+  notes,
   step_order,
   status,
   responsibility,
@@ -185,6 +203,8 @@ SELECT
   pi.phase_instance_id,
   st.step_template_id,
   st.name,
+  st.description,
+  $6,
   st.step_order,
   $3,
   $4,
@@ -201,14 +221,16 @@ JOIN step_template st
 JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
 JOIN client c ON c.client_id = oi.client_id
 WHERE pi.phase_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
-	if err := s.DB.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.StepTemplateID, p.Status, p.Responsibility, ownerUserID).Scan(
+	if err := s.DB.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.StepTemplateID, p.Status, p.Responsibility, ownerUserID, notes).Scan(
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -239,6 +261,20 @@ func (s *StepInstanceStore) CreateClientStep(ctx context.Context, p CreateClient
 	ownerUserID := ""
 	if p.OwnerUserID != nil {
 		ownerUserID = strings.TrimSpace(*p.OwnerUserID)
+	}
+	var description *string
+	if p.Description != nil {
+		trimmed := strings.TrimSpace(*p.Description)
+		if trimmed != "" {
+			description = &trimmed
+		}
+	}
+	var notes *string
+	if p.Notes != nil {
+		trimmed := strings.TrimSpace(*p.Notes)
+		if trimmed != "" {
+			notes = &trimmed
+		}
 	}
 
 	tx, err := s.DB.Begin(ctx)
@@ -300,6 +336,8 @@ INSERT INTO step_instance (
   phase_instance_id,
   step_template_id,
   name,
+  description,
+  notes,
   step_order,
   status,
   responsibility,
@@ -314,6 +352,8 @@ VALUES (
   $1::uuid,
   NULL,
   $2,
+  $7,
+  $8,
   $3,
   $4,
   $5,
@@ -324,14 +364,16 @@ VALUES (
   now(),
   NULL
 )
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
-	if err := tx.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.Name, targetOrder, p.Status, p.Responsibility, ownerUserID).Scan(
+	if err := tx.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.Name, targetOrder, p.Status, p.Responsibility, ownerUserID, description, notes).Scan(
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -819,7 +861,7 @@ WHERE step_instance_id = $1::uuid;
 UPDATE step_instance
 SET owner_user_id = $2::uuid
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
@@ -827,6 +869,8 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -866,6 +910,86 @@ VALUES (
 	}
 	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, prevOwner, p.NewOwnerUserID, p.ChangedByUserID, reason); err != nil {
 		return models.StepInstance{}, fmt.Errorf("insert step owner audit: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.StepInstance{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
+}
+
+func (s *StepInstanceStore) UpdateStepNotes(ctx context.Context, p UpdateStepNotesParams) (models.StepInstance, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)
+
+	var notes *string
+	if p.Notes != nil {
+		trimmed := strings.TrimSpace(*p.Notes)
+		if trimmed != "" {
+			notes = &trimmed
+		}
+	}
+
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return models.StepInstance{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const currentQ = `
+SELECT notes
+FROM step_instance
+WHERE step_instance_id = $1::uuid
+FOR UPDATE;
+`
+	var previousNotes *string
+	if err := tx.QueryRow(ctx, currentQ, p.StepInstanceID).Scan(&previousNotes); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.StepInstance{}, models.ErrValidation
+		}
+		return models.StepInstance{}, fmt.Errorf("select step notes: %w", err)
+	}
+
+	const updateQ = `
+UPDATE step_instance
+SET notes = $2
+WHERE step_instance_id = $1::uuid
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+`
+	var out models.StepInstance
+	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, notes).Scan(
+		&out.StepInstanceID,
+		&out.StepTemplateID,
+		&out.Name,
+		&out.Description,
+		&out.Notes,
+		&out.StepOrder,
+		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
+		&out.Responsibility,
+		&out.OwnerUserID,
+		&out.ApproverUserID,
+		&out.OpenedAt,
+		&out.ClosedAt,
+	); err != nil {
+		return models.StepInstance{}, fmt.Errorf("update step notes: %w", err)
+	}
+
+	const auditQ = `
+INSERT INTO step_instance_notes_audit (
+  step_instance_id,
+  previous_notes,
+  new_notes,
+  changed_by_user_id
+)
+VALUES ($1::uuid, $2, $3, NULLIF($4,'')::uuid);
+`
+	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, previousNotes, notes, p.ChangedByUserID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert step notes audit: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -954,7 +1078,7 @@ SET status = $2,
         ELSE closed_at
     END
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order,
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order,
           status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
@@ -962,6 +1086,8 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -1176,13 +1302,15 @@ WHERE si.step_instance_id = $1::uuid;
 UPDATE step_instance
 SET approver_user_id = $2::uuid
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
 	if err := s.DB.QueryRow(ctx, q, p.StepInstanceID, p.ApproverUserID).Scan(
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -1305,11 +1433,11 @@ UPDATE step_instance
 SET status = 'submitted',
     closed_at = NULL
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
 	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID).Scan(
-		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
+		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.Description, &out.Notes, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
 	); err != nil {
 		return models.StepInstance{}, fmt.Errorf("update submitted status: %w", err)
 	}
@@ -1408,10 +1536,10 @@ UPDATE step_instance
 SET status = $2,
     closed_at = CASE WHEN $2 = 'completed' THEN now() ELSE NULL END
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;`
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;`
 	var out models.StepInstance
 	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, newStepStatus).Scan(
-		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
+		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.Description, &out.Notes, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
 	); err != nil {
 		return models.StepInstance{}, fmt.Errorf("update step decision status: %w", err)
 	}

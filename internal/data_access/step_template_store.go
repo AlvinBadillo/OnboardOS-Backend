@@ -22,6 +22,7 @@ func NewStepTemplateStore(db *pgxpool.Pool) *StepTemplateStore {
 type AddStepToPhaseTemplateParams struct {
 	PhaseTemplateID    string
 	Name               string
+	Description        *string
 	StepOrder          *int
 	IsMandatory        bool
 	RequiresApproval   bool
@@ -37,6 +38,8 @@ type ReuseStepToPhaseTemplateParams struct {
 type UpdateStepTemplateParams struct {
 	StepTemplateID     string
 	Name               *string
+	Description        *string
+	DescriptionSet     bool
 	IsMandatory        *bool
 	RequiresApproval   *bool
 	RequiresAttachment *bool
@@ -76,7 +79,7 @@ func (s *StepTemplateStore) AddStepToPhaseTemplate(ctx context.Context, p AddSte
 		return models.OnboardingTemplateStep{}, err
 	}
 
-	step, err := insertStepTx(ctx, tx, editablePhase.PhaseTemplateID, p.Name, p.StepOrder, p.IsMandatory, p.RequiresApproval, p.RequiresAttachment)
+	step, err := insertStepTx(ctx, tx, editablePhase.PhaseTemplateID, p.Name, p.Description, p.StepOrder, p.IsMandatory, p.RequiresApproval, p.RequiresAttachment)
 	if err != nil {
 		return models.OnboardingTemplateStep{}, err
 	}
@@ -100,16 +103,17 @@ func (s *StepTemplateStore) ReuseStepToPhaseTemplate(ctx context.Context, p Reus
 	}
 
 	const sourceStepQ = `
-SELECT name, is_mandatory, requires_approval, requires_attachment
+SELECT name, description, is_mandatory, requires_approval, requires_attachment
 FROM step_template
 WHERE step_template_id = $1::uuid;
 `
 	var name string
+	var description *string
 	var isMandatory bool
 	var requiresApproval bool
 	var requiresAttachment bool
 	if err := tx.QueryRow(ctx, sourceStepQ, p.SourceStepTemplateID).Scan(
-		&name, &isMandatory, &requiresApproval, &requiresAttachment,
+		&name, &description, &isMandatory, &requiresApproval, &requiresAttachment,
 	); err != nil {
 		if err == pgx.ErrNoRows {
 			return models.OnboardingTemplateStep{}, models.ErrNotFound
@@ -120,7 +124,7 @@ WHERE step_template_id = $1::uuid;
 		return models.OnboardingTemplateStep{}, fmt.Errorf("get source step template: %w", err)
 	}
 
-	step, err := insertStepTx(ctx, tx, editablePhase.PhaseTemplateID, name, p.StepOrder, isMandatory, requiresApproval, requiresAttachment)
+	step, err := insertStepTx(ctx, tx, editablePhase.PhaseTemplateID, name, description, p.StepOrder, isMandatory, requiresApproval, requiresAttachment)
 	if err != nil {
 		return models.OnboardingTemplateStep{}, err
 	}
@@ -142,6 +146,7 @@ SELECT
   pt.name,
   st.step_order,
   st.name,
+  st.description,
   st.is_mandatory,
   st.requires_approval,
   st.requires_attachment
@@ -168,6 +173,7 @@ ORDER BY ot.name ASC, pt.phase_order ASC, st.step_order ASC;
 			&item.PhaseName,
 			&item.StepOrder,
 			&item.Name,
+			&item.Description,
 			&item.IsMandatory,
 			&item.RequiresApproval,
 			&item.RequiresAttachment,
@@ -190,6 +196,7 @@ SELECT
   pt.name,
   st.step_order,
   st.name,
+  st.description,
   st.is_mandatory,
   st.requires_approval,
   st.requires_attachment
@@ -208,6 +215,7 @@ WHERE st.step_template_id = $1::uuid;
 		&item.PhaseName,
 		&item.StepOrder,
 		&item.Name,
+		&item.Description,
 		&item.IsMandatory,
 		&item.RequiresApproval,
 		&item.RequiresAttachment,
@@ -236,16 +244,18 @@ func (s *StepTemplateStore) UpdateStepTemplate(ctx context.Context, p UpdateStep
 	}
 
 	const currentQ = `
-SELECT name, is_mandatory, requires_approval, requires_attachment
+SELECT name, description, is_mandatory, requires_approval, requires_attachment
 FROM step_template
 WHERE step_template_id = $1::uuid;
 `
 	var currentName string
+	var currentDescription *string
 	var currentMandatory bool
 	var currentRequiresApproval bool
 	var currentRequiresAttachment bool
 	if err := tx.QueryRow(ctx, currentQ, editableStep.StepTemplateID).Scan(
 		&currentName,
+		&currentDescription,
 		&currentMandatory,
 		&currentRequiresApproval,
 		&currentRequiresAttachment,
@@ -260,12 +270,16 @@ WHERE step_template_id = $1::uuid;
 	}
 
 	targetName := currentName
+	targetDescription := currentDescription
 	targetMandatory := currentMandatory
 	targetRequiresApproval := currentRequiresApproval
 	targetRequiresAttachment := currentRequiresAttachment
 
 	if p.Name != nil {
 		targetName = *p.Name
+	}
+	if p.DescriptionSet {
+		targetDescription = p.Description
 	}
 	if p.IsMandatory != nil {
 		targetMandatory = *p.IsMandatory
@@ -280,11 +294,12 @@ WHERE step_template_id = $1::uuid;
 	const updateQ = `
 UPDATE step_template
 SET name = $2,
-    is_mandatory = $3,
-    requires_approval = $4,
-    requires_attachment = $5
+    description = $3,
+    is_mandatory = $4,
+    requires_approval = $5,
+    requires_attachment = $6
 WHERE step_template_id = $1::uuid
-	RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
+	RETURNING step_template_id::text, step_order, name, description, is_mandatory, requires_approval, requires_attachment;
 `
 	var out models.OnboardingTemplateStep
 	if err := tx.QueryRow(
@@ -292,6 +307,7 @@ WHERE step_template_id = $1::uuid
 		updateQ,
 		editableStep.StepTemplateID,
 		targetName,
+		targetDescription,
 		targetMandatory,
 		targetRequiresApproval,
 		targetRequiresAttachment,
@@ -299,6 +315,7 @@ WHERE step_template_id = $1::uuid
 		&out.StepTemplateID,
 		&out.StepOrder,
 		&out.Name,
+		&out.Description,
 		&out.IsMandatory,
 		&out.RequiresApproval,
 		&out.RequiresAttachment,
@@ -483,6 +500,7 @@ func insertStepTx(
 	tx pgx.Tx,
 	phaseTemplateID string,
 	name string,
+	description *string,
 	stepOrder *int,
 	isMandatory bool,
 	requiresApproval bool,
@@ -530,11 +548,11 @@ WHERE phase_template_id = $1::uuid
 
 	const insertStepQ = `
 INSERT INTO step_template (
-  phase_template_id, step_order, name,
+  phase_template_id, step_order, name, description,
   is_mandatory, requires_approval, requires_attachment
 )
-VALUES ($1::uuid, $2, $3, $4, $5, $6)
-RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+RETURNING step_template_id::text, step_order, name, description, is_mandatory, requires_approval, requires_attachment;
 `
 	var out models.OnboardingTemplateStep
 	if err := tx.QueryRow(
@@ -543,6 +561,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 		phaseTemplateID,
 		targetOrder,
 		name,
+		description,
 		isMandatory,
 		requiresApproval,
 		requiresAttachment,
@@ -550,6 +569,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 		&out.StepTemplateID,
 		&out.StepOrder,
 		&out.Name,
+		&out.Description,
 		&out.IsMandatory,
 		&out.RequiresApproval,
 		&out.RequiresAttachment,

@@ -113,7 +113,7 @@ WHERE phase_template_id = $1::uuid;
 	}
 
 	const sourceStepsQ = `
-SELECT name, is_mandatory, requires_approval, requires_attachment
+SELECT name, description, is_mandatory, requires_approval, requires_attachment
 FROM step_template
 WHERE phase_template_id = $1::uuid
 ORDER BY step_order ASC;
@@ -130,7 +130,7 @@ ORDER BY step_order ASC;
 	tasks := make([]CreateOnboardingTemplateTaskParams, 0)
 	for rows.Next() {
 		var task CreateOnboardingTemplateTaskParams
-		if err := rows.Scan(&task.Name, &task.IsMandatory, &task.RequiresApproval, &task.RequiresAttachment); err != nil {
+		if err := rows.Scan(&task.Name, &task.Description, &task.IsMandatory, &task.RequiresApproval, &task.RequiresAttachment); err != nil {
 			return models.OnboardingTemplatePhase{}, fmt.Errorf("scan source step template: %w", err)
 		}
 		tasks = append(tasks, task)
@@ -588,11 +588,11 @@ RETURNING phase_template_id::text, phase_order, name;
 
 	const insertStepTemplateQ = `
 INSERT INTO step_template (
-  phase_template_id, step_order, name,
+  phase_template_id, step_order, name, description,
   is_mandatory, requires_approval, requires_attachment
 )
-VALUES ($1::uuid, $2, $3, $4, $5, $6)
-RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+RETURNING step_template_id::text, step_order, name, description, is_mandatory, requires_approval, requires_attachment;
 `
 
 	createdPhase.Tasks = make([]models.OnboardingTemplateStep, 0, len(tasks))
@@ -605,6 +605,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 			createdPhase.PhaseTemplateID,
 			stepOrder,
 			task.Name,
+			task.Description,
 			task.IsMandatory,
 			task.RequiresApproval,
 			task.RequiresAttachment,
@@ -612,6 +613,7 @@ RETURNING step_template_id::text, step_order, name, is_mandatory, requires_appro
 			&createdStep.StepTemplateID,
 			&createdStep.StepOrder,
 			&createdStep.Name,
+			&createdStep.Description,
 			&createdStep.IsMandatory,
 			&createdStep.RequiresApproval,
 			&createdStep.RequiresAttachment,

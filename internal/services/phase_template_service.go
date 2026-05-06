@@ -102,8 +102,16 @@ func (s *PhaseTemplateService) AddPhaseToOnboardingTemplate(ctx context.Context,
 		if taskName == "" {
 			return AddPhaseToOnboardingTemplateResult{}, models.ErrValidation
 		}
+		var description *string
+		if task.Description != nil {
+			trimmed := strings.TrimSpace(*task.Description)
+			if trimmed != "" {
+				description = &trimmed
+			}
+		}
 		tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
 			Name:               taskName,
+			Description:        description,
 			IsMandatory:        task.IsMandatory,
 			RequiresApproval:   task.RequiresApproval,
 			RequiresAttachment: task.RequiresAttachment,

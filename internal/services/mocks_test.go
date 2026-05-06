@@ -110,6 +110,11 @@ func (m *MockStepInstanceRepository) AssignStepOwner(ctx context.Context, p data
 	return args.Get(0).(models.StepInstance), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) UpdateStepNotes(ctx context.Context, p data_access.UpdateStepNotesParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
 func (m *MockStepInstanceRepository) UpdateStepStatus(ctx context.Context, p data_access.UpdateStepStatusParams) (data_access.UpdateStepStatusStoreResult, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(data_access.UpdateStepStatusStoreResult), args.Error(1)
