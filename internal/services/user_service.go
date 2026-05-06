@@ -201,12 +201,18 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 		roles = append(roles, role)
 	}
 
+	for _, role := range roles {
+		if !isKnownUserRole(role) {
+			return CreateUserResult{}, models.ErrValidation
+		}
+	}
+
 	if hasPrivilegedUserRole(roles) {
-		isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+		actor, err := s.Users.GetUserByID(ctx, actorUserID)
 		if err != nil {
 			return CreateUserResult{}, err
 		}
-		if !isAdmin {
+		if !canCreateUserRoles(actor.Roles, roles) {
 			return CreateUserResult{}, models.ErrForbidden
 		}
 	}
@@ -326,6 +332,39 @@ func hasPrivilegedUserRole(roles []string) bool {
 		}
 	}
 	return false
+}
+
+func isKnownUserRole(role string) bool {
+	switch role {
+	case "medido_admin", "medido_onboarding_manager", "client_admin", "client_member":
+		return true
+	default:
+		return false
+	}
+}
+
+func canCreateUserRoles(actorRoles []string, targetRoles []string) bool {
+	actorRoleSet := make(map[string]struct{}, len(actorRoles))
+	for _, role := range actorRoles {
+		actorRoleSet[strings.TrimSpace(strings.ToLower(role))] = struct{}{}
+	}
+	if _, ok := actorRoleSet["medido_admin"]; ok {
+		return true
+	}
+	if _, ok := actorRoleSet["medido_onboarding_manager"]; ok {
+		for _, role := range targetRoles {
+			if role == "medido_admin" {
+				return false
+			}
+		}
+		return true
+	}
+	for _, role := range targetRoles {
+		if role != "client_member" {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeUserRoles(rawRoles []string) ([]string, error) {

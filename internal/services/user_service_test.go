@@ -206,7 +206,10 @@ func TestUserService_CreateUser_ForbiddenWhenNonAdminAssignsPrivilegedRole(t *te
 	repo := new(mockUserRepository)
 
 	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
-	repo.On("IsAdmin", ctx, actor).Return(false, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID: actor,
+		Roles:  []string{"client_admin"},
+	}, nil)
 
 	svc := NewUserService(repo)
 	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
@@ -224,7 +227,10 @@ func TestUserService_CreateUser_AdminCanAssignPrivilegedRole(t *testing.T) {
 	repo := new(mockUserRepository)
 
 	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
-	repo.On("IsAdmin", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID: actor,
+		Roles:  []string{"medido_admin"},
+	}, nil)
 	repo.On("CreateUser", ctx, data_access.CreateUserParams{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
@@ -246,6 +252,77 @@ func TestUserService_CreateUser_AdminCanAssignPrivilegedRole(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"medido_onboarding_manager"}, out.User.Roles)
+}
+
+func TestUserService_CreateUser_OnboardingManagerCanAssignNonAdminRoles(t *testing.T) {
+	ctx := context.Background()
+	actor := "manager-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID: actor,
+		Roles:  []string{"medido_onboarding_manager"},
+	}, nil)
+	repo.On("CreateUser", ctx, data_access.CreateUserParams{
+		Name:     "Manager Created",
+		Email:    "manager-created@example.com",
+		IsActive: true,
+		Roles:    []string{"client_admin"},
+	}).Return(data_access.UserListItem{
+		UserID:   "u-2",
+		Name:     "Manager Created",
+		Email:    "manager-created@example.com",
+		IsActive: true,
+		Roles:    []string{"client_admin"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:  "Manager Created",
+		Email: "manager-created@example.com",
+		Roles: []string{"client_admin"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"client_admin"}, out.User.Roles)
+}
+
+func TestUserService_CreateUser_OnboardingManagerCannotAssignAdminRole(t *testing.T) {
+	ctx := context.Background()
+	actor := "manager-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID: actor,
+		Roles:  []string{"medido_onboarding_manager"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:  "Blocked Admin",
+		Email: "blocked-admin@example.com",
+		Roles: []string{"medido_admin"},
+	})
+	require.ErrorIs(t, err, models.ErrForbidden)
+	repo.AssertNotCalled(t, "CreateUser")
+}
+
+func TestUserService_CreateUser_RejectsUnknownRole(t *testing.T) {
+	ctx := context.Background()
+	actor := "admin-123"
+	repo := new(mockUserRepository)
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:  "Broken User",
+		Email: "broken@example.com",
+		Roles: []string{"not_a_real_role"},
+	})
+	require.ErrorIs(t, err, models.ErrValidation)
+	repo.AssertNotCalled(t, "CreateUser")
 }
 
 func TestUserService_UpdateUserRoles_AdminSuccess(t *testing.T) {
