@@ -267,7 +267,7 @@ RETURNING instance_id::text;
 
 	// 2) fetch phase_templates + step_templates for template
 	const phaseQ = `
-SELECT phase_template_id::text, phase_order, name
+SELECT phase_template_id::text, phase_order, name, description
 FROM phase_template
 WHERE template_id = $1::uuid
 ORDER BY phase_order ASC;
@@ -279,14 +279,15 @@ ORDER BY phase_order ASC;
 	defer phaseRows.Close()
 
 	type phaseT struct {
-		id    string
-		order int
-		name  string
+		id          string
+		order       int
+		name        string
+		description *string
 	}
 	phases := []phaseT{}
 	for phaseRows.Next() {
 		var ph phaseT
-		if err := phaseRows.Scan(&ph.id, &ph.order, &ph.name); err != nil {
+		if err := phaseRows.Scan(&ph.id, &ph.order, &ph.name, &ph.description); err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("scan phase_template: %w", err)
 		}
 		phases = append(phases, ph)
@@ -300,9 +301,9 @@ ORDER BY phase_order ASC;
 
 	// 3) create phase_instances and step_instances
 	const insertPhaseInstanceQ = `
-INSERT INTO phase_instance (instance_id, phase_template_id, phase_order, name, status, is_client_specific)
-VALUES ($1::uuid, $2::uuid, $3, $4, $5, false)
-RETURNING phase_instance_id::text, phase_order, name, status::text, phase_template_id::text;
+INSERT INTO phase_instance (instance_id, phase_template_id, phase_order, name, description, status, is_client_specific)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, false)
+RETURNING phase_instance_id::text, phase_order, name, description, status::text, phase_template_id::text;
 `
 	const stepQ = `
 SELECT step_template_id::text, step_order, name, description, requires_approval, requires_attachment
@@ -352,13 +353,14 @@ RETURNING step_instance_id::text, opened_at;
 		var phaseInstanceID string
 		var phaseOrder int
 		var phaseName string
+		var phaseDescription *string
 		var phaseStatus string
 		var phaseTemplateID *string
 		phaseInitialStatus := "not_started"
 		if ph.order == 1 {
 			phaseInitialStatus = firstPhaseStatus
 		}
-		if err := tx.QueryRow(ctx, insertPhaseInstanceQ, inst.InstanceID, ph.id, ph.order, ph.name, phaseInitialStatus).Scan(&phaseInstanceID, &phaseOrder, &phaseName, &phaseStatus, &phaseTemplateID); err != nil {
+		if err := tx.QueryRow(ctx, insertPhaseInstanceQ, inst.InstanceID, ph.id, ph.order, ph.name, ph.description, phaseInitialStatus).Scan(&phaseInstanceID, &phaseOrder, &phaseName, &phaseDescription, &phaseStatus, &phaseTemplateID); err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("insert phase_instance: %w", err)
 		}
 
@@ -366,6 +368,7 @@ RETURNING step_instance_id::text, opened_at;
 			PhaseInstanceID:  phaseInstanceID,
 			PhaseTemplateID:  phaseTemplateID,
 			Name:             phaseName,
+			Description:      phaseDescription,
 			PhaseOrder:       phaseOrder,
 			Status:           phaseStatus,
 			IsClientSpecific: false,

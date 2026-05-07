@@ -16,6 +16,7 @@ type OnboardingTemplatePhase struct {
 	PhaseTemplateID string                   `json:"phase_template_id"`
 	PhaseOrder      int                      `json:"phase_order"`
 	Name            string                   `json:"name"`
+	Description     *string                  `json:"description,omitempty"`
 	Tasks           []OnboardingTemplateStep `json:"tasks"`
 }
 

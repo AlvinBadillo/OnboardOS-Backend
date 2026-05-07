@@ -32,10 +32,11 @@ func NewPhaseTemplateService(auth PhaseTemplateAuthorizer, repo PhaseTemplateRep
 }
 
 type AddPhaseToOnboardingTemplateInput struct {
-	TemplateID string
-	Name       string
-	PhaseOrder *int
-	Tasks      []CreateOnboardingTemplateTaskInput
+	TemplateID  string
+	Name        string
+	Description *string
+	PhaseOrder  *int
+	Tasks       []CreateOnboardingTemplateTaskInput
 }
 
 type AddPhaseToOnboardingTemplateResult struct {
@@ -63,6 +64,7 @@ type GetPhaseTemplateByIDResult struct {
 type UpdatePhaseTemplateInput struct {
 	PhaseTemplateID string
 	Name            *string
+	Description     *string
 	PhaseOrder      *int
 }
 
@@ -96,6 +98,14 @@ func (s *PhaseTemplateService) AddPhaseToOnboardingTemplate(ctx context.Context,
 		return AddPhaseToOnboardingTemplateResult{}, models.ErrValidation
 	}
 
+	var phaseDescription *string
+	if in.Description != nil {
+		trimmed := strings.TrimSpace(*in.Description)
+		if trimmed != "" {
+			phaseDescription = &trimmed
+		}
+	}
+
 	tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(in.Tasks))
 	for _, task := range in.Tasks {
 		taskName := strings.TrimSpace(task.Name)
@@ -119,10 +129,11 @@ func (s *PhaseTemplateService) AddPhaseToOnboardingTemplate(ctx context.Context,
 	}
 
 	added, err := s.Repo.AddPhaseToOnboardingTemplate(ctx, data_access.AddPhaseToOnboardingTemplateParams{
-		TemplateID: templateID,
-		Name:       name,
-		PhaseOrder: in.PhaseOrder,
-		Tasks:      tasks,
+		TemplateID:  templateID,
+		Name:        name,
+		Description: phaseDescription,
+		PhaseOrder:  in.PhaseOrder,
+		Tasks:       tasks,
 	})
 	if err != nil {
 		return AddPhaseToOnboardingTemplateResult{}, err
@@ -210,7 +221,7 @@ func (s *PhaseTemplateService) UpdatePhaseTemplate(ctx context.Context, actorUse
 	if phaseTemplateID == "" {
 		return UpdatePhaseTemplateResult{}, models.ErrValidation
 	}
-	if in.Name == nil && in.PhaseOrder == nil {
+	if in.Name == nil && in.Description == nil && in.PhaseOrder == nil {
 		return UpdatePhaseTemplateResult{}, models.ErrValidation
 	}
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
@@ -225,10 +236,20 @@ func (s *PhaseTemplateService) UpdatePhaseTemplate(ctx context.Context, actorUse
 		trimmed := strings.TrimSpace(*in.Name)
 		name = &trimmed
 	}
+	var description *string
+	descriptionSet := in.Description != nil
+	if in.Description != nil {
+		trimmed := strings.TrimSpace(*in.Description)
+		if trimmed != "" {
+			description = &trimmed
+		}
+	}
 
 	phase, err := s.Repo.UpdatePhaseTemplate(ctx, data_access.UpdatePhaseTemplateParams{
 		PhaseTemplateID: phaseTemplateID,
 		Name:            name,
+		Description:     description,
+		DescriptionSet:  descriptionSet,
 		PhaseOrder:      in.PhaseOrder,
 	})
 	if err != nil {

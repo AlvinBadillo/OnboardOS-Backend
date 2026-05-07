@@ -39,8 +39,9 @@ type CreateOnboardingTemplateTaskInput struct {
 }
 
 type CreateOnboardingTemplatePhaseInput struct {
-	Name  string
-	Tasks []CreateOnboardingTemplateTaskInput
+	Name        string
+	Description *string
+	Tasks       []CreateOnboardingTemplateTaskInput
 }
 
 type CreateOnboardingTemplateInput struct {
@@ -133,6 +134,13 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 
 	phases := make([]data_access.CreateOnboardingTemplatePhaseParams, 0, len(in.Phases))
 	for _, phase := range in.Phases {
+		var phaseDescription *string
+		if phase.Description != nil {
+			trimmed := strings.TrimSpace(*phase.Description)
+			if trimmed != "" {
+				phaseDescription = &trimmed
+			}
+		}
 		tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(phase.Tasks))
 		for _, task := range phase.Tasks {
 			var description *string
@@ -151,8 +159,9 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 			})
 		}
 		phases = append(phases, data_access.CreateOnboardingTemplatePhaseParams{
-			Name:  strings.TrimSpace(phase.Name),
-			Tasks: tasks,
+			Name:        strings.TrimSpace(phase.Name),
+			Description: phaseDescription,
+			Tasks:       tasks,
 		})
 	}
 

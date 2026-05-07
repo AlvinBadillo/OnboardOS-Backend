@@ -20,10 +20,11 @@ func NewPhaseTemplateStore(db *pgxpool.Pool) *PhaseTemplateStore {
 }
 
 type AddPhaseToOnboardingTemplateParams struct {
-	TemplateID string
-	Name       string
-	PhaseOrder *int
-	Tasks      []CreateOnboardingTemplateTaskParams
+	TemplateID  string
+	Name        string
+	Description *string
+	PhaseOrder  *int
+	Tasks       []CreateOnboardingTemplateTaskParams
 }
 
 type ReusePhaseToOnboardingTemplateParams struct {
@@ -35,6 +36,8 @@ type ReusePhaseToOnboardingTemplateParams struct {
 type UpdatePhaseTemplateParams struct {
 	PhaseTemplateID string
 	Name            *string
+	Description     *string
+	DescriptionSet  bool
 	PhaseOrder      *int
 }
 
@@ -72,7 +75,7 @@ func (s *PhaseTemplateStore) AddPhaseToOnboardingTemplate(ctx context.Context, p
 		return models.OnboardingTemplatePhase{}, err
 	}
 
-	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, editableTemplate.TemplateID, p.Name, p.PhaseOrder, p.Tasks)
+	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, editableTemplate.TemplateID, p.Name, p.Description, p.PhaseOrder, p.Tasks)
 	if err != nil {
 		return models.OnboardingTemplatePhase{}, err
 	}
@@ -97,12 +100,13 @@ func (s *PhaseTemplateStore) ReusePhaseToOnboardingTemplate(ctx context.Context,
 	}
 
 	const sourcePhaseQ = `
-SELECT name
+SELECT name, description
 FROM phase_template
 WHERE phase_template_id = $1::uuid;
 `
 	var sourceName string
-	if err := tx.QueryRow(ctx, sourcePhaseQ, p.SourcePhaseTemplateID).Scan(&sourceName); err != nil {
+	var sourceDescription *string
+	if err := tx.QueryRow(ctx, sourcePhaseQ, p.SourcePhaseTemplateID).Scan(&sourceName, &sourceDescription); err != nil {
 		if err == pgx.ErrNoRows {
 			return models.OnboardingTemplatePhase{}, models.ErrNotFound
 		}
@@ -142,7 +146,7 @@ ORDER BY step_order ASC;
 		return models.OnboardingTemplatePhase{}, models.ErrValidation
 	}
 
-	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, editableTemplate.TemplateID, sourceName, p.PhaseOrder, tasks)
+	createdPhase, err := insertPhaseWithTasksTx(ctx, tx, editableTemplate.TemplateID, sourceName, sourceDescription, p.PhaseOrder, tasks)
 	if err != nil {
 		return models.OnboardingTemplatePhase{}, err
 	}
@@ -163,11 +167,12 @@ SELECT
   ot.version,
   pt.phase_order,
   pt.name,
+  pt.description,
   COUNT(st.step_template_id)::int
 FROM phase_template pt
 JOIN onboarding_template ot ON ot.template_id = pt.template_id
 LEFT JOIN step_template st ON st.phase_template_id = pt.phase_template_id
-GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name
+GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name, pt.description
 ORDER BY ot.name ASC, pt.phase_order ASC;
 `
 	rows, err := s.DB.Query(ctx, q)
@@ -186,6 +191,7 @@ ORDER BY ot.name ASC, pt.phase_order ASC;
 			&item.TemplateVersion,
 			&item.PhaseOrder,
 			&item.Name,
+			&item.Description,
 			&item.StepCount,
 		); err != nil {
 			return nil, fmt.Errorf("scan phase template catalog item: %w", err)
@@ -204,12 +210,13 @@ SELECT
   ot.version,
   pt.phase_order,
   pt.name,
+  pt.description,
   COUNT(st.step_template_id)::int
 FROM phase_template pt
 JOIN onboarding_template ot ON ot.template_id = pt.template_id
 LEFT JOIN step_template st ON st.phase_template_id = pt.phase_template_id
 WHERE pt.phase_template_id = $1::uuid
-GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name;
+GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_order, pt.name, pt.description;
 `
 	var item models.PhaseTemplateCatalogItem
 	if err := s.DB.QueryRow(ctx, q, phaseTemplateID).Scan(
@@ -219,6 +226,7 @@ GROUP BY pt.phase_template_id, ot.template_id, ot.name, ot.version, pt.phase_ord
 		&item.TemplateVersion,
 		&item.PhaseOrder,
 		&item.Name,
+		&item.Description,
 		&item.StepCount,
 	); err != nil {
 		if err == pgx.ErrNoRows {
@@ -245,14 +253,15 @@ func (s *PhaseTemplateStore) UpdatePhaseTemplate(ctx context.Context, p UpdatePh
 	}
 
 	const currentPhaseQ = `
-SELECT template_id::text, phase_order, name
+SELECT template_id::text, phase_order, name, description
 FROM phase_template
 WHERE phase_template_id = $1::uuid;
 `
 	var templateID string
 	var currentOrder int
 	var currentName string
-	if err := tx.QueryRow(ctx, currentPhaseQ, editablePhase.PhaseTemplateID).Scan(&templateID, &currentOrder, &currentName); err != nil {
+	var currentDescription *string
+	if err := tx.QueryRow(ctx, currentPhaseQ, editablePhase.PhaseTemplateID).Scan(&templateID, &currentOrder, &currentName, &currentDescription); err != nil {
 		if err == pgx.ErrNoRows {
 			return models.OnboardingTemplatePhase{}, models.ErrNotFound
 		}
@@ -265,6 +274,10 @@ WHERE phase_template_id = $1::uuid;
 	targetName := currentName
 	if p.Name != nil {
 		targetName = *p.Name
+	}
+	targetDescription := currentDescription
+	if p.DescriptionSet {
+		targetDescription = p.Description
 	}
 
 	targetOrder := currentOrder
@@ -316,15 +329,16 @@ WHERE template_id = $1::uuid;
 
 	const updateQ = `
 UPDATE phase_template
-SET name = $2, phase_order = $3
+SET name = $2, phase_order = $3, description = $4
 WHERE phase_template_id = $1::uuid
-RETURNING phase_template_id::text, phase_order, name;
+RETURNING phase_template_id::text, phase_order, name, description;
 `
 	var out models.OnboardingTemplatePhase
-	if err := tx.QueryRow(ctx, updateQ, editablePhase.PhaseTemplateID, targetName, targetOrder).Scan(
+	if err := tx.QueryRow(ctx, updateQ, editablePhase.PhaseTemplateID, targetName, targetOrder, targetDescription).Scan(
 		&out.PhaseTemplateID,
 		&out.PhaseOrder,
 		&out.Name,
+		&out.Description,
 	); err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
 			return models.OnboardingTemplatePhase{}, models.ErrValidation
@@ -520,6 +534,7 @@ func insertPhaseWithTasksTx(
 	tx pgx.Tx,
 	templateID string,
 	phaseName string,
+	phaseDescription *string,
 	phaseOrder *int,
 	tasks []CreateOnboardingTemplateTaskParams,
 ) (models.OnboardingTemplatePhase, error) {
@@ -565,15 +580,16 @@ WHERE template_id = $1::uuid
 	}
 
 	const insertPhaseTemplateQ = `
-INSERT INTO phase_template (template_id, phase_order, name)
-VALUES ($1::uuid, $2, $3)
-RETURNING phase_template_id::text, phase_order, name;
+INSERT INTO phase_template (template_id, phase_order, name, description)
+VALUES ($1::uuid, $2, $3, $4)
+RETURNING phase_template_id::text, phase_order, name, description;
 `
 	var createdPhase models.OnboardingTemplatePhase
-	if err := tx.QueryRow(ctx, insertPhaseTemplateQ, templateID, targetOrder, phaseName).Scan(
+	if err := tx.QueryRow(ctx, insertPhaseTemplateQ, templateID, targetOrder, phaseName, phaseDescription).Scan(
 		&createdPhase.PhaseTemplateID,
 		&createdPhase.PhaseOrder,
 		&createdPhase.Name,
+		&createdPhase.Description,
 	); err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok {
 			if pgErr.Code == "23505" {

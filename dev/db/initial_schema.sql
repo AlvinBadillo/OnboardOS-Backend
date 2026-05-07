@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS phase_template (
     template_id uuid NOT NULL REFERENCES onboarding_template (template_id) ON DELETE CASCADE,
     phase_order int NOT NULL,
     name text NOT NULL,
+    description text NULL,
     UNIQUE (template_id, phase_order)
 );
 

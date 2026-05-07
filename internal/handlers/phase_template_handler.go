@@ -26,9 +26,10 @@ type PhaseTemplateHTTP struct {
 }
 
 type AddPhaseToOnboardingTemplateRequest struct {
-	Name       string                                `json:"name" binding:"required"`
-	PhaseOrder *int                                  `json:"phase_order"`
-	Tasks      []CreateOnboardingTemplateTaskRequest `json:"tasks" binding:"required"`
+	Name        string                                `json:"name" binding:"required"`
+	Description *string                               `json:"description"`
+	PhaseOrder  *int                                  `json:"phase_order"`
+	Tasks       []CreateOnboardingTemplateTaskRequest `json:"tasks" binding:"required"`
 }
 
 type ReusePhaseToOnboardingTemplateRequest struct {
@@ -37,8 +38,9 @@ type ReusePhaseToOnboardingTemplateRequest struct {
 }
 
 type UpdatePhaseTemplateRequest struct {
-	Name       *string `json:"name"`
-	PhaseOrder *int    `json:"phase_order"`
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	PhaseOrder  *int    `json:"phase_order"`
 }
 
 type ReorderPhasesInTemplateRequest struct {
@@ -97,10 +99,11 @@ func (h *PhaseTemplateHTTP) AddPhaseToOnboardingTemplate(c *gin.Context) {
 	}
 
 	out, err := h.Svc.AddPhaseToOnboardingTemplate(c.Request.Context(), actorUserID, services.AddPhaseToOnboardingTemplateInput{
-		TemplateID: templateID,
-		Name:       req.Name,
-		PhaseOrder: req.PhaseOrder,
-		Tasks:      tasks,
+		TemplateID:  templateID,
+		Name:        req.Name,
+		Description: req.Description,
+		PhaseOrder:  req.PhaseOrder,
+		Tasks:       tasks,
 	})
 	if err != nil {
 		switch err {
@@ -306,6 +309,7 @@ func (h *PhaseTemplateHTTP) UpdatePhaseTemplate(c *gin.Context) {
 	out, err := h.Svc.UpdatePhaseTemplate(c.Request.Context(), actorUserID, services.UpdatePhaseTemplateInput{
 		PhaseTemplateID: phaseTemplateID,
 		Name:            req.Name,
+		Description:     req.Description,
 		PhaseOrder:      req.PhaseOrder,
 	})
 	if err != nil {

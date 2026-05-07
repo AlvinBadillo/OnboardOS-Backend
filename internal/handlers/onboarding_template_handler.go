@@ -35,8 +35,9 @@ type CreateOnboardingTemplateTaskRequest struct {
 }
 
 type CreateOnboardingTemplatePhaseRequest struct {
-	Name  string                                `json:"name" binding:"required"`
-	Tasks []CreateOnboardingTemplateTaskRequest `json:"tasks" binding:"required"`
+	Name        string                                `json:"name" binding:"required"`
+	Description *string                               `json:"description"`
+	Tasks       []CreateOnboardingTemplateTaskRequest `json:"tasks" binding:"required"`
 }
 
 type CreateOnboardingTemplateRequest struct {
@@ -105,8 +106,9 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 			})
 		}
 		phases = append(phases, services.CreateOnboardingTemplatePhaseInput{
-			Name:  phase.Name,
-			Tasks: tasks,
+			Name:        phase.Name,
+			Description: phase.Description,
+			Tasks:       tasks,
 		})
 	}
 

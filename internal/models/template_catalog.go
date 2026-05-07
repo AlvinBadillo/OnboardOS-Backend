@@ -1,13 +1,14 @@
 package models
 
 type PhaseTemplateCatalogItem struct {
-	PhaseTemplateID string `json:"phase_template_id"`
-	TemplateID      string `json:"template_id"`
-	TemplateName    string `json:"template_name"`
-	TemplateVersion int    `json:"template_version"`
-	PhaseOrder      int    `json:"phase_order"`
-	Name            string `json:"name"`
-	StepCount       int    `json:"step_count"`
+	PhaseTemplateID string  `json:"phase_template_id"`
+	TemplateID      string  `json:"template_id"`
+	TemplateName    string  `json:"template_name"`
+	TemplateVersion int     `json:"template_version"`
+	PhaseOrder      int     `json:"phase_order"`
+	Name            string  `json:"name"`
+	Description     *string `json:"description,omitempty"`
+	StepCount       int     `json:"step_count"`
 }
 
 type StepTemplateCatalogItem struct {

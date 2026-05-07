@@ -178,7 +178,7 @@ RETURNING template_id::text;
 	}
 
 	const sourcePhasesQ = `
-SELECT phase_template_id::text, phase_order, name
+SELECT phase_template_id::text, phase_order, name, description
 FROM phase_template
 WHERE template_id = $1::uuid
 ORDER BY phase_order ASC;
@@ -189,14 +189,15 @@ ORDER BY phase_order ASC;
 	}
 
 	type sourcePhase struct {
-		oldPhaseID string
-		phaseOrder int
-		phaseName  string
+		oldPhaseID  string
+		phaseOrder  int
+		phaseName   string
+		description *string
 	}
 	sourcePhases := make([]sourcePhase, 0)
 	for sourcePhaseRows.Next() {
 		var phase sourcePhase
-		if err := sourcePhaseRows.Scan(&phase.oldPhaseID, &phase.phaseOrder, &phase.phaseName); err != nil {
+		if err := sourcePhaseRows.Scan(&phase.oldPhaseID, &phase.phaseOrder, &phase.phaseName, &phase.description); err != nil {
 			sourcePhaseRows.Close()
 			return "", nil, nil, fmt.Errorf("scan source phase for clone: %w", err)
 		}
@@ -209,14 +210,14 @@ ORDER BY phase_order ASC;
 	sourcePhaseRows.Close()
 
 	const insertPhaseQ = `
-INSERT INTO phase_template (template_id, phase_order, name)
-VALUES ($1::uuid, $2, $3)
+INSERT INTO phase_template (template_id, phase_order, name, description)
+VALUES ($1::uuid, $2, $3, $4)
 RETURNING phase_template_id::text;
 `
 	phaseMap := make(map[string]string)
 	for _, phase := range sourcePhases {
 		var newPhaseID string
-		if err := tx.QueryRow(ctx, insertPhaseQ, clonedTemplateID, phase.phaseOrder, phase.phaseName).Scan(&newPhaseID); err != nil {
+		if err := tx.QueryRow(ctx, insertPhaseQ, clonedTemplateID, phase.phaseOrder, phase.phaseName, phase.description).Scan(&newPhaseID); err != nil {
 			return "", nil, nil, fmt.Errorf("insert cloned phase template: %w", err)
 		}
 		phaseMap[phase.oldPhaseID] = newPhaseID

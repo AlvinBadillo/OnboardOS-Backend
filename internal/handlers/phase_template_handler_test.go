@@ -90,6 +90,7 @@ func TestAddPhaseToOnboardingTemplate_Created_201(t *testing.T) {
 		PhaseTemplateID: "phase-001",
 		PhaseOrder:      3,
 		Name:            "New Phase",
+		Description:     func() *string { s := "Phase instructions"; return &s }(),
 	}
 
 	mockSvc.
@@ -98,7 +99,7 @@ func TestAddPhaseToOnboardingTemplate_Created_201(t *testing.T) {
 			mock.Anything,
 			"user-123",
 			mock.MatchedBy(func(in services.AddPhaseToOnboardingTemplateInput) bool {
-				if in.TemplateID != "template-123" || in.Name != "New Phase" || in.PhaseOrder == nil || *in.PhaseOrder != 2 {
+				if in.TemplateID != "template-123" || in.Name != "New Phase" || in.Description == nil || *in.Description != "Phase instructions" || in.PhaseOrder == nil || *in.PhaseOrder != 2 {
 					return false
 				}
 				if len(in.Tasks) != 1 {
@@ -111,6 +112,7 @@ func TestAddPhaseToOnboardingTemplate_Created_201(t *testing.T) {
 
 	body := testkit.MustJSON(t, map[string]any{
 		"name":        "New Phase",
+		"description": "Phase instructions",
 		"phase_order": 2,
 		"tasks": []any{
 			map[string]any{"name": "Task 1"},
@@ -123,6 +125,7 @@ func TestAddPhaseToOnboardingTemplate_Created_201(t *testing.T) {
 	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
 	require.Equal(t, "phase-001", resp["phase_template_id"])
 	require.Equal(t, "New Phase", resp["name"])
+	require.Equal(t, "Phase instructions", resp["description"])
 	require.Equal(t, float64(3), resp["phase_order"])
 }
 
@@ -186,12 +189,18 @@ func TestUpdatePhaseTemplate_OK(t *testing.T) {
 		On("UpdatePhaseTemplate", mock.Anything, "user-123", services.UpdatePhaseTemplateInput{
 			PhaseTemplateID: "phase-001",
 			Name:            func() *string { s := "Renamed"; return &s }(),
+			Description:     func() *string { s := "Updated description"; return &s }(),
 		}).
 		Return(services.UpdatePhaseTemplateResult{
-			Phase: models.OnboardingTemplatePhase{PhaseTemplateID: "phase-001", Name: "Renamed", PhaseOrder: 1},
+			Phase: models.OnboardingTemplatePhase{
+				PhaseTemplateID: "phase-001",
+				Name:            "Renamed",
+				Description:     func() *string { s := "Updated description"; return &s }(),
+				PhaseOrder:      1,
+			},
 		}, nil)
 
-	body := testkit.MustJSON(t, map[string]any{"name": "Renamed"})
+	body := testkit.MustJSON(t, map[string]any{"name": "Renamed", "description": "Updated description"})
 	w := testkit.DoJSON(t, r, http.MethodPatch, "/phase-templates/phase-001", body)
 	require.Equal(t, http.StatusOK, w.Code)
 }

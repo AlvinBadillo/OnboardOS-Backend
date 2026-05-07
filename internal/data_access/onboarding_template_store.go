@@ -30,8 +30,9 @@ type CreateOnboardingTemplateTaskParams struct {
 }
 
 type CreateOnboardingTemplatePhaseParams struct {
-	Name  string
-	Tasks []CreateOnboardingTemplateTaskParams
+	Name        string
+	Description *string
+	Tasks       []CreateOnboardingTemplateTaskParams
 }
 
 type CreateOnboardingTemplateParams struct {
@@ -111,9 +112,9 @@ RETURNING template_id::text, name, version, status::text, category, created_at;
 	}
 
 	const insertPhaseTemplateQ = `
-INSERT INTO phase_template (template_id, phase_order, name)
-VALUES ($1::uuid, $2, $3)
-RETURNING phase_template_id::text, phase_order, name;
+INSERT INTO phase_template (template_id, phase_order, name, description)
+VALUES ($1::uuid, $2, $3, $4)
+RETURNING phase_template_id::text, phase_order, name, description;
 `
 
 	const insertStepTemplateQ = `
@@ -129,10 +130,11 @@ RETURNING step_template_id::text, step_order, name, description, is_mandatory, r
 	for i, phase := range p.Phases {
 		phaseOrder := i + 1
 		var createdPhase models.OnboardingTemplatePhase
-		if err := tx.QueryRow(ctx, insertPhaseTemplateQ, out.TemplateID, phaseOrder, phase.Name).Scan(
+		if err := tx.QueryRow(ctx, insertPhaseTemplateQ, out.TemplateID, phaseOrder, phase.Name, phase.Description).Scan(
 			&createdPhase.PhaseTemplateID,
 			&createdPhase.PhaseOrder,
 			&createdPhase.Name,
+			&createdPhase.Description,
 		); err != nil {
 			return models.OnboardingTemplate{}, fmt.Errorf("insert phase template: %w", err)
 		}
@@ -219,7 +221,7 @@ WHERE template_id = $1::uuid;
 	}
 
 	const phaseQ = `
-SELECT phase_template_id::text, phase_order, name
+SELECT phase_template_id::text, phase_order, name, description
 FROM phase_template
 WHERE template_id = $1::uuid
 ORDER BY phase_order ASC;
@@ -235,7 +237,7 @@ ORDER BY phase_order ASC;
 	phaseIndexByID := make(map[string]int)
 	for phaseRows.Next() {
 		var phase models.OnboardingTemplatePhase
-		if err := phaseRows.Scan(&phase.PhaseTemplateID, &phase.PhaseOrder, &phase.Name); err != nil {
+		if err := phaseRows.Scan(&phase.PhaseTemplateID, &phase.PhaseOrder, &phase.Name, &phase.Description); err != nil {
 			return models.OnboardingTemplate{}, fmt.Errorf("scan phase template row: %w", err)
 		}
 		phase.Tasks = []models.OnboardingTemplateStep{}
