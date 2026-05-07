@@ -82,6 +82,46 @@ func countStepStatusAudits(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 	return c
 }
 
+func TestStepInstanceStore_CanUpdateAssignedStepStatus_ClientMemberOwnerOnly_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+	store := NewStepInstanceStore(pool)
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Assigned Client Member Status Template",
+		Version: 1,
+		Phases:  []CreateOnboardingTemplatePhaseParams{{Name: "Phase One", Tasks: []CreateOnboardingTemplateTaskParams{{Name: "Assigned Task", IsMandatory: true}}}},
+	})
+	require.NoError(t, err)
+	clientID := insertIntegrationClient(t, ctx, pool)
+	inst, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID: clientID, TemplateID: tpl.TemplateID, Status: "active", StartDate: time.Now(), Responsibility: "client",
+	})
+	require.NoError(t, err)
+	stepID := inst.Phases[0].Steps[0].StepInstanceID
+
+	ownerID := insertIntegrationUser(t, ctx, pool, "assigned-status-owner")
+	otherID := insertIntegrationUser(t, ctx, pool, "assigned-status-other")
+	assignRoleToUser(t, ctx, pool, ownerID, "client_member")
+	assignRoleToUser(t, ctx, pool, otherID, "client_member")
+	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, ownerID, clientID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, otherID, clientID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE step_instance SET owner_user_id = $2::uuid WHERE step_instance_id = $1::uuid`, stepID, ownerID)
+	require.NoError(t, err)
+
+	ok, err := store.CanUpdateAssignedStepStatus(ctx, ownerID, stepID)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	ok, err = store.CanUpdateAssignedStepStatus(ctx, otherID, stepID)
+	require.NoError(t, err)
+	require.False(t, ok)
+}
+
 func TestStepInstanceStore_UpdateStepStatus_BasicTransition_Integration(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool

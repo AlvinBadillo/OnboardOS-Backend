@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"onboarding-backend/internal/data_access"
@@ -390,16 +391,21 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 	cases := []struct {
 		name string
 
-		allow    bool
-		allowErr error
+		allow         bool
+		allowErr      error
+		assignedAllow bool
+		assignedErr   error
 
 		in UpdateStepStatusInput
 
-		storeResult data_access.UpdateStepStatusStoreResult
-		storeErr    error
+		storeResult  data_access.UpdateStepStatusStoreResult
+		storeErr     error
+		submitResult models.StepInstance
+		submitErr    error
 
-		wantErrIs         error
-		expectStoreCalled bool
+		wantErrIs          error
+		expectStoreCalled  bool
+		expectSubmitCalled bool
 	}{
 		{
 			name:      "forbidden when actor lacks role",
@@ -441,6 +447,26 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 			expectStoreCalled: true,
 		},
 		{
+			name:          "assigned client member can update assigned status",
+			allow:         false,
+			assignedAllow: true,
+			in:            UpdateStepStatusInput{StepInstanceID: "step-1", Status: "in_progress"},
+			storeResult: data_access.UpdateStepStatusStoreResult{
+				StepInstance: models.StepInstance{StepInstanceID: "step-1", Status: "in_progress"},
+			},
+			expectStoreCalled: true,
+		},
+		{
+			name:  "submitted uses approval submission workflow",
+			allow: true,
+			in:    UpdateStepStatusInput{StepInstanceID: "step-1", Status: "submitted"},
+			submitResult: models.StepInstance{
+				StepInstanceID: "step-1",
+				Status:         "submitted",
+			},
+			expectSubmitCalled: true,
+		},
+		{
 			name:  "success returns phase flags",
 			allow: true,
 			in:    UpdateStepStatusInput{StepInstanceID: "step-1", Status: "completed", CompletionMethod: "system"},
@@ -466,10 +492,16 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := new(MockStepInstanceRepository)
 
-			if tc.allowErr != nil {
-				repo.On("CanManageStepInstances", ctx, actor).Return(false, tc.allowErr)
-			} else {
-				repo.On("CanManageStepInstances", ctx, actor).Return(tc.allow, nil)
+			if strings.TrimSpace(tc.in.StepInstanceID) != "" && strings.TrimSpace(tc.in.Status) != "bad" {
+				if tc.allowErr != nil {
+					repo.On("CanManageStepInstances", ctx, actor).Return(false, tc.allowErr)
+				} else {
+					repo.On("CanManageStepInstances", ctx, actor).Return(tc.allow, nil)
+				}
+				if tc.allowErr == nil && !tc.allow {
+					repo.On("CanUpdateAssignedStepStatus", ctx, actor, strings.TrimSpace(tc.in.StepInstanceID)).
+						Return(tc.assignedAllow, tc.assignedErr)
+				}
 			}
 
 			if tc.expectStoreCalled {
@@ -484,6 +516,12 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 					CompletionMethod: method,
 				}).Return(tc.storeResult, tc.storeErr)
 			}
+			if tc.expectSubmitCalled {
+				repo.On("SubmitStepForApproval", ctx, data_access.SubmitStepForApprovalParams{
+					StepInstanceID:    "step-1",
+					SubmittedByUserID: actor,
+				}).Return(tc.submitResult, tc.submitErr)
+			}
 
 			svc := NewStepInstanceService(repo)
 			out, err := svc.UpdateStepStatus(ctx, actor, tc.in)
@@ -493,8 +531,12 @@ func TestStepInstanceService_UpdateStepStatus_TableDriven(t *testing.T) {
 				require.ErrorIs(t, err, tc.wantErrIs)
 			} else {
 				require.NoError(t, err)
-				require.Equal(t, tc.storeResult.PhaseAutoCompleted, out.PhaseAutoCompleted)
-				require.Equal(t, tc.storeResult.NextPhaseActivated, out.NextPhaseActivated)
+				if tc.expectSubmitCalled {
+					require.Equal(t, tc.submitResult.Status, out.StepInstance.Status)
+				} else {
+					require.Equal(t, tc.storeResult.PhaseAutoCompleted, out.PhaseAutoCompleted)
+					require.Equal(t, tc.storeResult.NextPhaseActivated, out.NextPhaseActivated)
+				}
 			}
 		})
 	}

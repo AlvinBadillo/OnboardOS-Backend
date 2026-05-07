@@ -10,6 +10,7 @@ import (
 
 type StepInstanceRepository interface {
 	CanManageStepInstances(ctx context.Context, userID string) (bool, error)
+	CanUpdateAssignedStepStatus(ctx context.Context, userID string, stepInstanceID string) (bool, error)
 	CreateStepInstance(ctx context.Context, p data_access.CreateStepInstanceParams) (models.StepInstance, error)
 	CreateClientStep(ctx context.Context, p data_access.CreateClientStepParams) (models.StepInstance, error)
 	CanAssignStepOwners(ctx context.Context, userID string) (bool, error)
@@ -265,20 +266,11 @@ func (s *StepInstanceService) AssignStepApprover(ctx context.Context, actorUserI
 }
 
 func (s *StepInstanceService) SubmitStepForApproval(ctx context.Context, actorUserID string, in SubmitStepForApprovalInput) (SubmitStepForApprovalResult, error) {
-	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
-	if err != nil {
-		return SubmitStepForApprovalResult{}, err
-	}
-	if !allowed {
-		return SubmitStepForApprovalResult{}, models.ErrForbidden
-	}
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
 	if stepInstanceID == "" {
 		return SubmitStepForApprovalResult{}, models.ErrValidation
 	}
-	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
-		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
-	}); err != nil {
+	if err := s.canUpdateStepStatus(ctx, actorUserID, stepInstanceID); err != nil {
 		return SubmitStepForApprovalResult{}, err
 	}
 	out, err := s.Steps.SubmitStepForApproval(ctx, data_access.SubmitStepForApprovalParams{
@@ -449,29 +441,19 @@ func (s *StepInstanceService) UpdateStepNotes(ctx context.Context, actorUserID s
 }
 
 func (s *StepInstanceService) UpdateStepStatus(ctx context.Context, actorUserID string, in UpdateStepStatusInput) (UpdateStepStatusResult, error) {
-	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
-	if err != nil {
-		return UpdateStepStatusResult{}, err
-	}
-	if !allowed {
-		return UpdateStepStatusResult{}, models.ErrForbidden
-	}
-
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
 	if stepInstanceID == "" {
 		return UpdateStepStatusResult{}, models.ErrValidation
 	}
-	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
-		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
-	}); err != nil {
-		return UpdateStepStatusResult{}, err
-	}
 
 	status := strings.TrimSpace(in.Status)
 	switch status {
-	case "not_started", "in_progress", "completed", "skipped", "blocked":
+	case "not_started", "in_progress", "submitted", "completed", "skipped", "blocked":
 	default:
 		return UpdateStepStatusResult{}, models.ErrValidation
+	}
+	if err := s.canUpdateStepStatus(ctx, actorUserID, stepInstanceID); err != nil {
+		return UpdateStepStatusResult{}, err
 	}
 
 	completionMethod := strings.TrimSpace(in.CompletionMethod)
@@ -482,6 +464,17 @@ func (s *StepInstanceService) UpdateStepStatus(ctx context.Context, actorUserID 
 	case "manual", "system":
 	default:
 		return UpdateStepStatusResult{}, models.ErrValidation
+	}
+
+	if status == "submitted" {
+		out, err := s.Steps.SubmitStepForApproval(ctx, data_access.SubmitStepForApprovalParams{
+			StepInstanceID:    stepInstanceID,
+			SubmittedByUserID: strings.TrimSpace(actorUserID),
+		})
+		if err != nil {
+			return UpdateStepStatusResult{}, err
+		}
+		return UpdateStepStatusResult{StepInstance: out}, nil
 	}
 
 	storeResult, err := s.Steps.UpdateStepStatus(ctx, data_access.UpdateStepStatusParams{
@@ -500,4 +493,26 @@ func (s *StepInstanceService) UpdateStepStatus(ctx context.Context, actorUserID 
 		PhaseReopened:      storeResult.PhaseReopened,
 		NextPhaseActivated: storeResult.NextPhaseActivated,
 	}, nil
+}
+
+func (s *StepInstanceService) canUpdateStepStatus(ctx context.Context, actorUserID, stepInstanceID string) error {
+	actorUserID = strings.TrimSpace(actorUserID)
+	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if allowed {
+		return requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
+			return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
+		})
+	}
+
+	assigned, err := s.Steps.CanUpdateAssignedStepStatus(ctx, actorUserID, stepInstanceID)
+	if err != nil {
+		return err
+	}
+	if !assigned {
+		return models.ErrForbidden
+	}
+	return nil
 }

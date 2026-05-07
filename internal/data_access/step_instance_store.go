@@ -38,6 +38,33 @@ SELECT EXISTS (
 	return ok, nil
 }
 
+func (s *StepInstanceStore) CanUpdateAssignedStepStatus(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM step_instance si
+  JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
+  JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+  JOIN app_user u ON u.user_id = $1::uuid
+  JOIN user_role ur ON ur.user_id = u.user_id
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE si.step_instance_id = $2::uuid
+    AND si.owner_user_id = u.user_id
+    AND u.is_active = true
+    AND u.client_id = oi.client_id
+    AND r.name = 'client_member'
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID), strings.TrimSpace(stepInstanceID)).Scan(&ok); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("assigned step status check: %w", err)
+	}
+	return ok, nil
+}
+
 type CreateStepInstanceParams struct {
 	PhaseInstanceID string
 	StepTemplateID  string

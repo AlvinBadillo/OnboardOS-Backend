@@ -36,6 +36,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `client_member` users can authenticate and read onboarding dashboards only for their own linked client (when `app_user.client_id` is set).
 - `client_member` users receive `403` for management mutations.
 - `client_member` users can now be selected as step owners via `PATCH /step-instances/:step_instance_id/owner` if active.
+- `client_member` users can update status only for step instances assigned to them inside their linked client.
 
 ## Content Type
 
@@ -1245,7 +1246,7 @@ Path params:
 
 Required JSON fields:
 
-- `status` (`not_started`, `in_progress`, `completed`, `skipped`, `blocked`)
+- `status` (`not_started`, `in_progress`, `submitted`, `completed`, `skipped`, `blocked`)
 
 Optional JSON fields:
 
@@ -1255,6 +1256,7 @@ Validation/behavior notes:
 
 - Blocked steps cannot be manually progressed to other statuses.
 - Transition to `in_progress` or `completed` is rejected when the step has active blockers.
+- Transition to `submitted` uses the approval submission workflow and creates a pending approval request.
 - Prior or subsequent steps in the same phase are not treated as task dependencies.
 - Transitioning to `completed` sets `closed_at`.
 - Reverting from `completed` clears `closed_at`.

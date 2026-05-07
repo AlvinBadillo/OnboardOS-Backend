@@ -85,6 +85,11 @@ func (m *MockStepInstanceRepository) CanManageStepInstances(ctx context.Context,
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) CanUpdateAssignedStepStatus(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	args := m.Called(ctx, userID, stepInstanceID)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *MockStepInstanceRepository) CreateStepInstance(ctx context.Context, p data_access.CreateStepInstanceParams) (models.StepInstance, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.StepInstance), args.Error(1)
