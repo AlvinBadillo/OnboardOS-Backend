@@ -1254,8 +1254,8 @@ Optional JSON fields:
 Validation/behavior notes:
 
 - Blocked steps cannot be manually progressed to other statuses.
-- Transition to `in_progress` or `completed` is rejected when dependencies are unmet.
-- Dependency checks include active blockers and incomplete prerequisite steps in the same phase.
+- Transition to `in_progress` or `completed` is rejected when the step has active blockers.
+- Prior or subsequent steps in the same phase are not treated as task dependencies.
 - Transitioning to `completed` sets `closed_at`.
 - Reverting from `completed` clears `closed_at`.
 - Completing all non-skipped steps auto-completes the phase.
@@ -1303,7 +1303,8 @@ Optional JSON fields:
 Behavior notes:
 
 - Newly created blockers default to `open`.
-- Source step and dependent steps can be auto-transitioned to `blocked` by domain logic.
+- The affected step can be auto-transitioned to `blocked` by domain logic.
+- Subsequent steps are not blocked by this blocker.
 
 Success response (`201`) example:
 
@@ -1341,7 +1342,7 @@ Optional JSON fields:
 
 Behavior notes:
 
-- Resolving or reopening blockers triggers automatic blocking/unblocking reevaluation for affected steps.
+- Resolving or reopening blockers triggers automatic blocking/unblocking reevaluation for the affected step only.
 
 Success response: `200` with updated blocker object.
 

@@ -71,7 +71,7 @@ ORDER BY changed_at ASC
 	return actions
 }
 
-func TestStepInstanceStore_CreateStepBlocker_BlocksSourceAndDependentSteps_Integration(t *testing.T) {
+func TestStepInstanceStore_CreateStepBlocker_BlocksOnlyAffectedStep_Integration(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool
 	store := NewStepInstanceStore(pool)
@@ -90,11 +90,21 @@ func TestStepInstanceStore_CreateStepBlocker_BlocksSourceAndDependentSteps_Integ
 	require.Equal(t, "open", blocker.Status)
 	require.Equal(t, step1ID, blocker.StepInstanceID)
 	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step1ID))
-	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step2ID))
+	require.Equal(t, "not_started", getStepStatus(t, ctx, pool, step2ID))
 
 	actions := listBlockerAuditActions(t, ctx, pool, blocker.BlockerID)
 	require.Equal(t, []string{"created"}, actions)
-	require.Equal(t, 2, countStepStatusAudits(t, ctx, pool, step1ID)+countStepStatusAudits(t, ctx, pool, step2ID))
+	require.Equal(t, 1, countStepStatusAudits(t, ctx, pool, step1ID))
+	require.Equal(t, 0, countStepStatusAudits(t, ctx, pool, step2ID))
+
+	updated, err := store.UpdateStepStatus(ctx, UpdateStepStatusParams{
+		StepInstanceID:   step2ID,
+		NewStatus:        "in_progress",
+		ChangedByUserID:  actor,
+		CompletionMethod: "manual",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "in_progress", updated.StepInstance.Status)
 }
 
 func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveThenReopen_Integration(t *testing.T) {
@@ -112,7 +122,7 @@ func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveThenReopen_Integration
 	})
 	require.NoError(t, err)
 	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step1ID))
-	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step2ID))
+	require.Equal(t, "not_started", getStepStatus(t, ctx, pool, step2ID))
 
 	resolutionNotes := "Vendor delivered dependency"
 	resolved, err := store.UpdateStepBlockerStatus(ctx, UpdateStepBlockerStatusParams{
@@ -141,7 +151,7 @@ func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveThenReopen_Integration
 	require.Nil(t, reopened.ResolutionNotes)
 	require.Nil(t, reopened.ResolvedAt)
 	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step1ID))
-	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step2ID))
+	require.Equal(t, "not_started", getStepStatus(t, ctx, pool, step2ID))
 
 	actions := listBlockerAuditActions(t, ctx, pool, blocker.BlockerID)
 	require.Equal(t, []string{"created", "closed", "reopened"}, actions)
@@ -179,9 +189,9 @@ func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveWithSiblingBlockerKeep
 	})
 	require.NoError(t, err)
 
-	// Second blocker is still active, so source/dependent steps remain blocked.
+	// Second blocker is still active, so the affected step remains blocked.
 	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step1ID))
-	require.Equal(t, "blocked", getStepStatus(t, ctx, pool, step2ID))
+	require.Equal(t, "not_started", getStepStatus(t, ctx, pool, step2ID))
 }
 
 func TestStepInstanceStore_UpdateStepBlockerStatus_ResolveRequiresNotes_Integration(t *testing.T) {

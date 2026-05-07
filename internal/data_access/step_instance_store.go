@@ -410,14 +410,13 @@ func (s *StepInstanceStore) CreateStepBlocker(ctx context.Context, p CreateStepB
 	defer tx.Rollback(ctx)
 
 	const sourceStepQ = `
-SELECT step_instance_id::text, phase_instance_id::text, step_order, status::text
+SELECT step_instance_id::text, status::text
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;
 `
-	var sourceStepID, sourcePhaseID, sourceStatus string
-	var sourceStepOrder int
-	if err := tx.QueryRow(ctx, sourceStepQ, p.StepInstanceID).Scan(&sourceStepID, &sourcePhaseID, &sourceStepOrder, &sourceStatus); err != nil {
+	var sourceStepID, sourceStatus string
+	if err := tx.QueryRow(ctx, sourceStepQ, p.StepInstanceID).Scan(&sourceStepID, &sourceStatus); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepBlocker{}, models.ErrNotFound
 		}
@@ -521,35 +520,6 @@ VALUES ($1::uuid, $2, 'blocked', NULLIF($3,'')::uuid, 'system');
 		}
 	}
 
-	const blockDependentsQ = `
-WITH targets AS (
-  SELECT step_instance_id, status::text AS previous_status
-  FROM step_instance
-  WHERE phase_instance_id = $1::uuid
-    AND step_order > $2
-    AND status IN ('not_started', 'in_progress')
-  FOR UPDATE
-), upd AS (
-  UPDATE step_instance si
-  SET status = 'blocked'
-  FROM targets t
-  WHERE si.step_instance_id = t.step_instance_id
-  RETURNING si.step_instance_id, t.previous_status
-)
-INSERT INTO step_status_change_audit (
-  step_instance_id,
-  previous_status,
-  new_status,
-  changed_by_user_id,
-  completion_method
-)
-SELECT u.step_instance_id, u.previous_status, 'blocked', NULLIF($3,'')::uuid, 'system'
-FROM upd u;
-`
-	if _, err := tx.Exec(ctx, blockDependentsQ, sourcePhaseID, sourceStepOrder, p.CreatedByUserID); err != nil {
-		return models.StepBlocker{}, fmt.Errorf("block dependent steps: %w", err)
-	}
-
 	if err := tx.Commit(ctx); err != nil {
 		return models.StepBlocker{}, fmt.Errorf("commit tx: %w", err)
 	}
@@ -581,22 +551,17 @@ SELECT
   sb.blocker_id::text,
   sb.step_instance_id::text,
   sb.status::text,
-  si.phase_instance_id::text,
-  si.step_order,
   si.status::text
 FROM step_blocker sb
 JOIN step_instance si ON si.step_instance_id = sb.step_instance_id
 WHERE sb.blocker_id = $1::uuid
 FOR UPDATE;
 `
-	var blockerID, stepInstanceID, currentStatus, phaseInstanceID, sourceStepStatus string
-	var sourceStepOrder int
+	var blockerID, stepInstanceID, currentStatus, sourceStepStatus string
 	if err := tx.QueryRow(ctx, fetchQ, p.BlockerID).Scan(
 		&blockerID,
 		&stepInstanceID,
 		&currentStatus,
-		&phaseInstanceID,
-		&sourceStepOrder,
 		&sourceStepStatus,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -719,51 +684,6 @@ VALUES ($1::uuid, 'blocked', 'not_started', NULLIF($2,'')::uuid, 'system');
 			}
 		}
 
-		const unblockDependentsQ = `
-WITH blocked_steps AS (
-  SELECT step_instance_id, step_order
-  FROM step_instance
-  WHERE phase_instance_id = $1::uuid
-    AND step_order > $2
-    AND status = 'blocked'
-  FOR UPDATE
-), eligible AS (
-  SELECT bs.step_instance_id
-  FROM blocked_steps bs
-  WHERE NOT EXISTS (
-    SELECT 1
-    FROM step_blocker sb
-    WHERE sb.step_instance_id = bs.step_instance_id
-      AND sb.status IN ('open','in_progress')
-  )
-  AND NOT EXISTS (
-    SELECT 1
-    FROM step_instance prereq
-    JOIN step_blocker sbp ON sbp.step_instance_id = prereq.step_instance_id
-    WHERE prereq.phase_instance_id = $1::uuid
-      AND prereq.step_order < bs.step_order
-      AND sbp.status IN ('open','in_progress')
-  )
-), upd AS (
-  UPDATE step_instance si
-  SET status = 'not_started'
-  FROM eligible e
-  WHERE si.step_instance_id = e.step_instance_id
-  RETURNING si.step_instance_id
-)
-INSERT INTO step_status_change_audit (
-  step_instance_id,
-  previous_status,
-  new_status,
-  changed_by_user_id,
-  completion_method
-)
-SELECT u.step_instance_id, 'blocked', 'not_started', NULLIF($3,'')::uuid, 'system'
-FROM upd u;
-`
-		if _, err := tx.Exec(ctx, unblockDependentsQ, phaseInstanceID, sourceStepOrder, p.ChangedByUserID); err != nil {
-			return models.StepBlocker{}, fmt.Errorf("unblock dependent steps: %w", err)
-		}
 	} else {
 		if sourceStepStatus != "completed" && sourceStepStatus != "skipped" && sourceStepStatus != "blocked" {
 			const blockSourceQ = `
@@ -789,35 +709,6 @@ VALUES ($1::uuid, $2, 'blocked', NULLIF($3,'')::uuid, 'system');
 			if _, err := tx.Exec(ctx, sourceStatusAuditQ, stepInstanceID, sourceStepStatus, p.ChangedByUserID); err != nil {
 				return models.StepBlocker{}, fmt.Errorf("insert source step re-blocked audit: %w", err)
 			}
-		}
-
-		const blockDependentsQ = `
-WITH targets AS (
-  SELECT step_instance_id, status::text AS previous_status
-  FROM step_instance
-  WHERE phase_instance_id = $1::uuid
-    AND step_order > $2
-    AND status IN ('not_started', 'in_progress')
-  FOR UPDATE
-), upd AS (
-  UPDATE step_instance si
-  SET status = 'blocked'
-  FROM targets t
-  WHERE si.step_instance_id = t.step_instance_id
-  RETURNING si.step_instance_id, t.previous_status
-)
-INSERT INTO step_status_change_audit (
-  step_instance_id,
-  previous_status,
-  new_status,
-  changed_by_user_id,
-  completion_method
-)
-SELECT u.step_instance_id, u.previous_status, 'blocked', NULLIF($3,'')::uuid, 'system'
-FROM upd u;
-`
-		if _, err := tx.Exec(ctx, blockDependentsQ, phaseInstanceID, sourceStepOrder, p.ChangedByUserID); err != nil {
-			return models.StepBlocker{}, fmt.Errorf("re-block dependent steps: %w", err)
 		}
 	}
 
@@ -1011,15 +902,14 @@ func (s *StepInstanceStore) UpdateStepStatus(ctx context.Context, p UpdateStepSt
 	defer tx.Rollback(ctx)
 
 	const fetchQ = `
-SELECT status::text, phase_instance_id::text, step_order, requires_approval, requires_attachment
+SELECT status::text, phase_instance_id::text, requires_approval, requires_attachment
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;
 `
 	var currentStatus, phaseInstanceID string
-	var currentStepOrder int
 	var requiresApproval, requiresAttachment bool
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID, &currentStepOrder, &requiresApproval, &requiresAttachment); err != nil {
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID, &requiresApproval, &requiresAttachment); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return UpdateStepStatusStoreResult{}, models.ErrNotFound
 		}
@@ -1052,19 +942,13 @@ SELECT EXISTS (
   FROM step_blocker sb
   WHERE sb.step_instance_id = $1::uuid
     AND sb.status IN ('open','in_progress')
-) OR EXISTS (
-  SELECT 1
-  FROM step_instance prereq
-  WHERE prereq.phase_instance_id = $2::uuid
-    AND prereq.step_order < $3
-    AND prereq.status NOT IN ('completed','skipped')
 );
 `
-		var hasUnmetDependencies bool
-		if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID, phaseInstanceID, currentStepOrder).Scan(&hasUnmetDependencies); err != nil {
-			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate step dependencies: %w", err)
+		var hasActiveBlockers bool
+		if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID).Scan(&hasActiveBlockers); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate step blockers: %w", err)
 		}
-		if hasUnmetDependencies {
+		if hasActiveBlockers {
 			return UpdateStepStatusStoreResult{}, models.ErrValidation
 		}
 	}
@@ -1353,9 +1237,7 @@ SELECT
   si.status::text,
   si.requires_approval,
   si.requires_attachment,
-  c.onboarding_manager_user_id::text,
-  si.phase_instance_id::text,
-  si.step_order
+  c.onboarding_manager_user_id::text
 FROM step_instance si
 JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
 JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
@@ -1363,10 +1245,9 @@ JOIN client c ON c.client_id = oi.client_id
 WHERE si.step_instance_id = $1::uuid
 FOR UPDATE;
 `
-	var currentStatus, approverUserID, phaseInstanceID string
+	var currentStatus, approverUserID string
 	var requiresApproval, requiresAttachment bool
-	var stepOrder int
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &requiresAttachment, &approverUserID, &phaseInstanceID, &stepOrder); err != nil {
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &requiresAttachment, &approverUserID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepInstance{}, models.ErrNotFound
 		}
@@ -1394,16 +1275,10 @@ SELECT EXISTS (
   FROM step_blocker sb
   WHERE sb.step_instance_id = $1::uuid
     AND sb.status IN ('open','in_progress')
-) OR EXISTS (
-  SELECT 1
-  FROM step_instance prereq
-  WHERE prereq.phase_instance_id = $2::uuid
-    AND prereq.step_order < $3
-    AND prereq.status NOT IN ('completed','skipped')
 );`
 	var blocked bool
-	if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID, phaseInstanceID, stepOrder).Scan(&blocked); err != nil {
-		return models.StepInstance{}, fmt.Errorf("evaluate submit dependencies: %w", err)
+	if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID).Scan(&blocked); err != nil {
+		return models.StepInstance{}, fmt.Errorf("evaluate submit blockers: %w", err)
 	}
 	if blocked {
 		return models.StepInstance{}, models.ErrValidation
