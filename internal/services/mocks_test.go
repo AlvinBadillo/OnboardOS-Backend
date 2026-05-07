@@ -175,6 +175,11 @@ func (m *MockStepInstanceRepository) GetStepAttachment(ctx context.Context, atta
 	return args.Get(0).(models.StepAttachment), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) DeleteStepAttachment(ctx context.Context, attachmentID string) error {
+	args := m.Called(ctx, attachmentID)
+	return args.Error(0)
+}
+
 func (m *MockStepInstanceRepository) CanManageStepBlockers(ctx context.Context, userID string) (bool, error) {
 	args := m.Called(ctx, userID)
 	return args.Bool(0), args.Error(1)

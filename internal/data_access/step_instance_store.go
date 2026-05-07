@@ -1710,3 +1710,21 @@ WHERE attachment_id = $1::uuid;`
 	}
 	return out, nil
 }
+
+func (s *StepInstanceStore) DeleteStepAttachment(ctx context.Context, attachmentID string) error {
+	attachmentID = strings.TrimSpace(attachmentID)
+	const q = `
+DELETE FROM step_attachment
+WHERE attachment_id = $1::uuid;`
+	tag, err := s.DB.Exec(ctx, q, attachmentID)
+	if err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("delete step attachment: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
+}

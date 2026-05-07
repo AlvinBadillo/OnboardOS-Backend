@@ -15,6 +15,7 @@ import (
 
 type fakeAttachmentStorage struct {
 	saveCount int
+	deleteKey string
 }
 
 func (s *fakeAttachmentStorage) Save(ctx context.Context, key string, r io.Reader) error {
@@ -25,6 +26,11 @@ func (s *fakeAttachmentStorage) Save(ctx context.Context, key string, r io.Reade
 
 func (s *fakeAttachmentStorage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	return io.NopCloser(bytes.NewReader([]byte("attachment"))), nil
+}
+
+func (s *fakeAttachmentStorage) Delete(ctx context.Context, key string) error {
+	s.deleteKey = key
+	return nil
 }
 
 func TestStepAttachmentService_CreateStepAttachment_RequiresAttachmentFlag(t *testing.T) {
@@ -74,4 +80,28 @@ func TestStepAttachmentService_CreateStepAttachment_AllowsAccessibleRequiredStep
 
 	require.NoError(t, err)
 	require.Equal(t, 1, storage.saveCount)
+}
+
+func TestStepAttachmentService_DeleteStepAttachment_RemovesRecordAndStoredFile(t *testing.T) {
+	ctx := context.Background()
+
+	repo := new(MockStepInstanceRepository)
+	storage := &fakeAttachmentStorage{}
+	svc := NewStepAttachmentService(repo, storage)
+	attachment := models.StepAttachment{
+		AttachmentID:   "att-1",
+		StepInstanceID: "step-1",
+		FileName:       "evidence.txt",
+		StoragePath:    "step_attachments/step-1/evidence.txt",
+	}
+
+	repo.On("CanAccessStepAttachment", ctx, "client-member-1", "att-1").Return(true, nil)
+	repo.On("GetStepAttachment", ctx, "att-1").Return(attachment, nil)
+	repo.On("DeleteStepAttachment", ctx, "att-1").Return(nil)
+
+	out, err := svc.DeleteStepAttachment(ctx, "client-member-1", "att-1")
+
+	require.NoError(t, err)
+	require.Equal(t, attachment, out.Attachment)
+	require.Equal(t, attachment.StoragePath, storage.deleteKey)
 }

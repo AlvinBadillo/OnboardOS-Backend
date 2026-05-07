@@ -25,6 +25,7 @@ type StepAttachmentRepository interface {
 	CreateStepAttachment(ctx context.Context, p data_access.CreateStepAttachmentParams) (models.StepAttachment, error)
 	ListStepAttachments(ctx context.Context, stepInstanceID string) ([]models.StepAttachment, error)
 	GetStepAttachment(ctx context.Context, attachmentID string) (models.StepAttachment, error)
+	DeleteStepAttachment(ctx context.Context, attachmentID string) error
 }
 
 type StepAttachmentService struct {
@@ -49,6 +50,10 @@ type ListStepAttachmentsResult struct {
 type GetStepAttachmentResult struct {
 	Attachment models.StepAttachment
 	Content    []byte
+}
+
+type DeleteStepAttachmentResult struct {
+	Attachment models.StepAttachment `json:"attachment"`
 }
 
 func NewStepAttachmentService(steps StepAttachmentRepository, st storage.AttachmentStorage) *StepAttachmentService {
@@ -184,4 +189,31 @@ func (s *StepAttachmentService) GetStepAttachment(ctx context.Context, actorUser
 		return GetStepAttachmentResult{}, err
 	}
 	return GetStepAttachmentResult{Attachment: att, Content: buf}, nil
+}
+
+func (s *StepAttachmentService) DeleteStepAttachment(ctx context.Context, actorUserID string, attachmentID string) (DeleteStepAttachmentResult, error) {
+	attachmentID = strings.TrimSpace(attachmentID)
+	if attachmentID == "" {
+		return DeleteStepAttachmentResult{}, models.ErrValidation
+	}
+
+	allowed, err := s.Steps.CanAccessStepAttachment(ctx, actorUserID, attachmentID)
+	if err != nil {
+		return DeleteStepAttachmentResult{}, err
+	}
+	if !allowed {
+		return DeleteStepAttachmentResult{}, models.ErrForbidden
+	}
+
+	att, err := s.Steps.GetStepAttachment(ctx, attachmentID)
+	if err != nil {
+		return DeleteStepAttachmentResult{}, err
+	}
+	if err := s.Steps.DeleteStepAttachment(ctx, attachmentID); err != nil {
+		return DeleteStepAttachmentResult{}, err
+	}
+	if err := s.Storage.Delete(ctx, att.StoragePath); err != nil {
+		return DeleteStepAttachmentResult{}, err
+	}
+	return DeleteStepAttachmentResult{Attachment: att}, nil
 }

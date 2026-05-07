@@ -177,6 +177,7 @@ func main() {
 		protected.POST("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.UploadStepAttachment)
 		protected.GET("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.ListStepAttachments)
 		protected.GET("/step-attachments/:attachment_id", stepAttachmentHTTP.GetStepAttachment)
+		protected.DELETE("/step-attachments/:attachment_id", stepAttachmentHTTP.DeleteStepAttachment)
 		protected.PATCH("/step-blockers/:blocker_id/status", stepBlockerHTTP.UpdateStepBlockerStatus)
 		protected.POST("/step-blockers/:blocker_id/close", stepBlockerHTTP.CloseStepBlocker)
 

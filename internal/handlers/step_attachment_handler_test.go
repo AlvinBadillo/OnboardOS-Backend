@@ -32,6 +32,10 @@ func (m *mockStepAttachmentCreator) GetStepAttachment(ctx context.Context, actor
 	args := m.Called(ctx, actorUserID, attachmentID)
 	return args.Get(0).(services.GetStepAttachmentResult), args.Error(1)
 }
+func (m *mockStepAttachmentCreator) DeleteStepAttachment(ctx context.Context, actorUserID string, attachmentID string) (services.DeleteStepAttachmentResult, error) {
+	args := m.Called(ctx, actorUserID, attachmentID)
+	return args.Get(0).(services.DeleteStepAttachmentResult), args.Error(1)
+}
 
 func setupStepAttachmentRouter(h *StepAttachmentHTTP, withUser bool) *gin.Engine {
 	r := testkit.NewTestRouter()
@@ -40,6 +44,7 @@ func setupStepAttachmentRouter(h *StepAttachmentHTTP, withUser bool) *gin.Engine
 		g.Use(testkit.AttachUser("user-123"))
 	}
 	g.POST("/step-instances/:step_instance_id/attachments", h.UploadStepAttachment)
+	g.DELETE("/step-attachments/:attachment_id", h.DeleteStepAttachment)
 	return r
 }
 
@@ -91,4 +96,34 @@ func TestUploadStepAttachment_Success(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusCreated, w.Code)
+}
+
+func TestDeleteStepAttachment_Success(t *testing.T) {
+	m := new(mockStepAttachmentCreator)
+	h := &StepAttachmentHTTP{Svc: m}
+	r := setupStepAttachmentRouter(h, true)
+
+	m.On("DeleteStepAttachment", mock.Anything, "user-123", "att-1").
+		Return(services.DeleteStepAttachmentResult{Attachment: models.StepAttachment{AttachmentID: "att-1"}}, nil)
+
+	req := httptest.NewRequest(http.MethodDelete, "/step-attachments/att-1", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusNoContent, w.Code)
+}
+
+func TestDeleteStepAttachment_NotFound(t *testing.T) {
+	m := new(mockStepAttachmentCreator)
+	h := &StepAttachmentHTTP{Svc: m}
+	r := setupStepAttachmentRouter(h, true)
+
+	m.On("DeleteStepAttachment", mock.Anything, "user-123", "missing").
+		Return(services.DeleteStepAttachmentResult{}, models.ErrNotFound)
+
+	req := httptest.NewRequest(http.MethodDelete, "/step-attachments/missing", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusNotFound, w.Code)
 }
