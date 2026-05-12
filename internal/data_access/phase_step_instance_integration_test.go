@@ -183,7 +183,7 @@ func TestStepTemplateDescriptionAndStepInstanceNotes_Integration(t *testing.T) {
 	require.NoError(t, err)
 	var listedStep *models.StepTemplateCatalogItem
 	for i := range listed {
-		if listed[i].StepTemplateID == tpl.Phases[0].Tasks[0].StepTemplateID {
+		if listed[i].PhaseStepID == tpl.Phases[0].Tasks[0].StepTemplateID {
 			listedStep = &listed[i]
 			break
 		}

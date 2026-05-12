@@ -27,17 +27,19 @@ type OnboardingTemplateHTTP struct {
 }
 
 type CreateOnboardingTemplateTaskRequest struct {
-	Name               string  `json:"name" binding:"required"`
-	Description        *string `json:"description"`
-	IsMandatory        *bool   `json:"is_mandatory"`
-	RequiresApproval   bool    `json:"requires_approval"`
-	RequiresAttachment bool    `json:"requires_attachment"`
+	Name                   string  `json:"name"`
+	Description            *string `json:"description"`
+	IsMandatory            *bool   `json:"is_mandatory"`
+	RequiresApproval       bool    `json:"requires_approval"`
+	RequiresAttachment     bool    `json:"requires_attachment"`
+	SourceStepDefinitionID string  `json:"source_step_definition_id"`
 }
 
 type CreateOnboardingTemplatePhaseRequest struct {
-	Name        string                                `json:"name" binding:"required"`
-	Description *string                               `json:"description"`
-	Tasks       []CreateOnboardingTemplateTaskRequest `json:"tasks" binding:"required"`
+	Name                    string                                `json:"name"`
+	Description             *string                               `json:"description"`
+	Tasks                   []CreateOnboardingTemplateTaskRequest `json:"tasks"`
+	SourcePhaseDefinitionID string                                `json:"source_phase_definition_id"`
 }
 
 type CreateOnboardingTemplateRequest struct {
@@ -98,17 +100,19 @@ func (h *OnboardingTemplateHTTP) CreateOnboardingTemplate(c *gin.Context) {
 				isMandatory = *task.IsMandatory
 			}
 			tasks = append(tasks, services.CreateOnboardingTemplateTaskInput{
-				Name:               task.Name,
-				Description:        task.Description,
-				IsMandatory:        isMandatory,
-				RequiresApproval:   task.RequiresApproval,
-				RequiresAttachment: task.RequiresAttachment,
+				Name:                   task.Name,
+				Description:            task.Description,
+				IsMandatory:            isMandatory,
+				RequiresApproval:       task.RequiresApproval,
+				RequiresAttachment:     task.RequiresAttachment,
+				SourceStepDefinitionID: task.SourceStepDefinitionID,
 			})
 		}
 		phases = append(phases, services.CreateOnboardingTemplatePhaseInput{
-			Name:        phase.Name,
-			Description: phase.Description,
-			Tasks:       tasks,
+			Name:                    phase.Name,
+			Description:             phase.Description,
+			Tasks:                   tasks,
+			SourcePhaseDefinitionID: phase.SourcePhaseDefinitionID,
 		})
 	}
 

@@ -265,12 +265,17 @@ RETURNING instance_id::text;
 		rows.Close()
 	}
 
-	// 2) fetch phase_templates + step_templates for template
+	// 2) fetch frozen published template placements and snapshots
 	const phaseQ = `
-SELECT phase_template_id::text, phase_order, name, description
-FROM phase_template
-WHERE template_id = $1::uuid
-ORDER BY phase_order ASC;
+SELECT
+  tp.template_phase_id::text,
+  tp.phase_order,
+  COALESCE(tp.snapshot_name, pd.name),
+  COALESCE(tp.snapshot_description, pd.description)
+FROM template_phase tp
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
+WHERE tp.template_id = $1::uuid
+ORDER BY tp.phase_order ASC;
 `
 	phaseRows, err := tx.Query(ctx, phaseQ, p.TemplateID)
 	if err != nil {
@@ -306,10 +311,42 @@ VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, false)
 RETURNING phase_instance_id::text, phase_order, name, description, status::text, phase_template_id::text;
 `
 	const stepQ = `
-SELECT step_template_id::text, step_order, name, description, requires_approval, requires_attachment
-FROM step_template
-WHERE phase_template_id = $1::uuid
-ORDER BY step_order ASC;
+SELECT
+  src.phase_step_id,
+  src.step_order,
+  src.name,
+  src.description,
+  src.requires_approval,
+  src.requires_attachment
+FROM (
+  SELECT
+    COALESCE(snap.phase_step_id::text, snap.template_phase_step_snapshot_id::text) AS phase_step_id,
+    snap.step_order,
+    snap.name,
+    snap.description,
+    snap.requires_approval,
+    snap.requires_attachment
+  FROM template_phase tp
+  JOIN onboarding_template ot ON ot.template_id = tp.template_id
+  JOIN template_phase_step_snapshot snap ON snap.template_phase_id = tp.template_phase_id
+  WHERE tp.template_phase_id = $1::uuid
+    AND ot.status = 'published'
+  UNION ALL
+  SELECT
+    ps.phase_step_id::text,
+    ps.step_order,
+    sd.name,
+    sd.description,
+    sd.requires_approval,
+    sd.requires_attachment
+  FROM template_phase tp
+  JOIN onboarding_template ot ON ot.template_id = tp.template_id
+  JOIN phase_step ps ON ps.phase_definition_id = tp.phase_definition_id
+  JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+  WHERE tp.template_phase_id = $1::uuid
+    AND ot.status <> 'published'
+) src
+ORDER BY src.step_order ASC;
 `
 	const insertStepInstanceQ = `
 INSERT INTO step_instance (

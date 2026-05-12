@@ -46,9 +46,10 @@ type AddStepToPhaseTemplateResult struct {
 }
 
 type ReuseStepToPhaseTemplateInput struct {
-	PhaseTemplateID      string
-	SourceStepTemplateID string
-	StepOrder            *int
+	PhaseTemplateID        string
+	SourceStepTemplateID   string
+	SourceStepDefinitionID string
+	StepOrder              *int
 }
 
 type ReuseStepToPhaseTemplateResult struct {
@@ -132,7 +133,8 @@ func (s *StepTemplateService) ReuseStepToPhaseTemplate(ctx context.Context, acto
 
 	phaseTemplateID := strings.TrimSpace(in.PhaseTemplateID)
 	sourceStepID := strings.TrimSpace(in.SourceStepTemplateID)
-	if phaseTemplateID == "" || sourceStepID == "" {
+	sourceStepDefinitionID := strings.TrimSpace(in.SourceStepDefinitionID)
+	if phaseTemplateID == "" || (sourceStepID == "" && sourceStepDefinitionID == "") {
 		return ReuseStepToPhaseTemplateResult{}, models.ErrValidation
 	}
 	if in.StepOrder != nil && *in.StepOrder < 1 {
@@ -140,9 +142,10 @@ func (s *StepTemplateService) ReuseStepToPhaseTemplate(ctx context.Context, acto
 	}
 
 	step, err := s.Repo.ReuseStepToPhaseTemplate(ctx, data_access.ReuseStepToPhaseTemplateParams{
-		PhaseTemplateID:      phaseTemplateID,
-		SourceStepTemplateID: sourceStepID,
-		StepOrder:            in.StepOrder,
+		PhaseTemplateID:        phaseTemplateID,
+		SourceStepTemplateID:   sourceStepID,
+		SourceStepDefinitionID: sourceStepDefinitionID,
+		StepOrder:              in.StepOrder,
 	})
 	if err != nil {
 		return ReuseStepToPhaseTemplateResult{}, err

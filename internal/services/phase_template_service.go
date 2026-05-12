@@ -44,9 +44,10 @@ type AddPhaseToOnboardingTemplateResult struct {
 }
 
 type ReusePhaseToOnboardingTemplateInput struct {
-	TemplateID            string
-	SourcePhaseTemplateID string
-	PhaseOrder            *int
+	TemplateID              string
+	SourcePhaseTemplateID   string
+	SourcePhaseDefinitionID string
+	PhaseOrder              *int
 }
 
 type ReusePhaseToOnboardingTemplateResult struct {
@@ -153,7 +154,8 @@ func (s *PhaseTemplateService) ReusePhaseToOnboardingTemplate(ctx context.Contex
 
 	templateID := strings.TrimSpace(in.TemplateID)
 	sourcePhaseID := strings.TrimSpace(in.SourcePhaseTemplateID)
-	if templateID == "" || sourcePhaseID == "" {
+	sourcePhaseDefinitionID := strings.TrimSpace(in.SourcePhaseDefinitionID)
+	if templateID == "" || (sourcePhaseID == "" && sourcePhaseDefinitionID == "") {
 		return ReusePhaseToOnboardingTemplateResult{}, models.ErrValidation
 	}
 	if in.PhaseOrder != nil && *in.PhaseOrder < 1 {
@@ -161,9 +163,10 @@ func (s *PhaseTemplateService) ReusePhaseToOnboardingTemplate(ctx context.Contex
 	}
 
 	created, err := s.Repo.ReusePhaseToOnboardingTemplate(ctx, data_access.ReusePhaseToOnboardingTemplateParams{
-		TemplateID:            templateID,
-		SourcePhaseTemplateID: sourcePhaseID,
-		PhaseOrder:            in.PhaseOrder,
+		TemplateID:              templateID,
+		SourcePhaseTemplateID:   sourcePhaseID,
+		SourcePhaseDefinitionID: sourcePhaseDefinitionID,
+		PhaseOrder:              in.PhaseOrder,
 	})
 	if err != nil {
 		return ReusePhaseToOnboardingTemplateResult{}, err

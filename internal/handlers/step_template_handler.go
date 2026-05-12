@@ -35,8 +35,9 @@ type AddStepToPhaseTemplateRequest struct {
 }
 
 type ReuseStepToPhaseTemplateRequest struct {
-	SourceStepTemplateID string `json:"source_step_template_id" binding:"required"`
-	StepOrder            *int   `json:"step_order"`
+	SourceStepTemplateID   string `json:"source_step_template_id"`
+	SourceStepDefinitionID string `json:"source_step_definition_id"`
+	StepOrder              *int   `json:"step_order"`
 }
 
 type UpdateStepTemplateRequest struct {
@@ -160,9 +161,10 @@ func (h *StepTemplateHTTP) ReuseStepToPhaseTemplate(c *gin.Context) {
 	}
 
 	out, err := h.Svc.ReuseStepToPhaseTemplate(c.Request.Context(), actorUserID, services.ReuseStepToPhaseTemplateInput{
-		PhaseTemplateID:      phaseTemplateID,
-		SourceStepTemplateID: req.SourceStepTemplateID,
-		StepOrder:            req.StepOrder,
+		PhaseTemplateID:        phaseTemplateID,
+		SourceStepTemplateID:   req.SourceStepTemplateID,
+		SourceStepDefinitionID: req.SourceStepDefinitionID,
+		StepOrder:              req.StepOrder,
 	})
 	if err != nil {
 		switch err {

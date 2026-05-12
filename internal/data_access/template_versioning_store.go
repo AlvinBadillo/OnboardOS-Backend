@@ -69,8 +69,8 @@ FOR UPDATE;
 func ensureEditableTemplateByPhaseIDTx(ctx context.Context, tx pgx.Tx, phaseTemplateID string) (editablePhaseContext, error) {
 	const phaseQ = `
 SELECT template_id::text
-FROM phase_template
-WHERE phase_template_id = $1::uuid;
+FROM template_phase
+WHERE template_phase_id = $1::uuid;
 `
 	var templateID string
 	if err := tx.QueryRow(ctx, phaseQ, phaseTemplateID).Scan(&templateID); err != nil {
@@ -105,10 +105,12 @@ WHERE phase_template_id = $1::uuid;
 
 func ensureEditableTemplateByStepIDTx(ctx context.Context, tx pgx.Tx, stepTemplateID string) (editableStepContext, error) {
 	const stepQ = `
-SELECT st.phase_template_id::text, pt.template_id::text
-FROM step_template st
-JOIN phase_template pt ON pt.phase_template_id = st.phase_template_id
-WHERE st.step_template_id = $1::uuid;
+SELECT tp.template_phase_id::text, tp.template_id::text
+FROM phase_step ps
+JOIN template_phase tp ON tp.phase_definition_id = ps.phase_definition_id
+WHERE ps.phase_step_id = $1::uuid
+ORDER BY tp.created_at DESC
+LIMIT 1;
 `
 	var phaseTemplateID string
 	var templateID string
@@ -164,24 +166,30 @@ RETURNING template_id::text;
 `
 
 	var clonedTemplateID string
+	const nextVersionQ = `
+SELECT COALESCE(MAX(version), $2) + 1
+FROM onboarding_template
+WHERE lower(name) = lower($1);
+`
 	nextVersion := sourceVersion + 1
-	for {
-		err := tx.QueryRow(ctx, insertTemplateQ, name, nextVersion, category).Scan(&clonedTemplateID)
-		if err == nil {
-			break
-		}
-		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
-			nextVersion++
-			continue
-		}
+	if err := tx.QueryRow(ctx, nextVersionQ, name, sourceVersion).Scan(&nextVersion); err != nil {
+		return "", nil, nil, fmt.Errorf("select cloned onboarding template version: %w", err)
+	}
+	if err := tx.QueryRow(ctx, insertTemplateQ, name, nextVersion, category).Scan(&clonedTemplateID); err != nil {
 		return "", nil, nil, fmt.Errorf("insert cloned onboarding template: %w", err)
 	}
 
 	const sourcePhasesQ = `
-SELECT phase_template_id::text, phase_order, name, description
-FROM phase_template
-WHERE template_id = $1::uuid
-ORDER BY phase_order ASC;
+SELECT
+  tp.template_phase_id::text,
+  tp.phase_order,
+  CASE WHEN ot.status = 'published' THEN COALESCE(tp.snapshot_name, pd.name) ELSE pd.name END AS name,
+  CASE WHEN ot.status = 'published' THEN COALESCE(tp.snapshot_description, pd.description) ELSE pd.description END AS description
+FROM template_phase tp
+JOIN onboarding_template ot ON ot.template_id = tp.template_id
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
+WHERE tp.template_id = $1::uuid
+ORDER BY tp.phase_order ASC;
 `
 	sourcePhaseRows, err := tx.Query(ctx, sourcePhasesQ, sourceTemplateID)
 	if err != nil {
@@ -209,34 +217,76 @@ ORDER BY phase_order ASC;
 	}
 	sourcePhaseRows.Close()
 
-	const insertPhaseQ = `
-INSERT INTO phase_template (template_id, phase_order, name, description)
-VALUES ($1::uuid, $2, $3, $4)
-RETURNING phase_template_id::text;
+	const insertPhaseDefinitionQ = `
+INSERT INTO phase_definition (name, description)
+VALUES ($1, $2)
+RETURNING phase_definition_id::text;
+`
+	const insertTemplatePhaseQ = `
+INSERT INTO template_phase (template_id, phase_definition_id, phase_order)
+VALUES ($1::uuid, $2::uuid, $3)
+RETURNING template_phase_id::text;
 `
 	phaseMap := make(map[string]string)
+	phaseDefinitionMap := make(map[string]string)
 	for _, phase := range sourcePhases {
-		var newPhaseID string
-		if err := tx.QueryRow(ctx, insertPhaseQ, clonedTemplateID, phase.phaseOrder, phase.phaseName, phase.description).Scan(&newPhaseID); err != nil {
-			return "", nil, nil, fmt.Errorf("insert cloned phase template: %w", err)
+		var newPhaseDefinitionID string
+		if err := tx.QueryRow(ctx, insertPhaseDefinitionQ, phase.phaseName, phase.description).Scan(&newPhaseDefinitionID); err != nil {
+			return "", nil, nil, fmt.Errorf("insert cloned phase definition: %w", err)
 		}
-		phaseMap[phase.oldPhaseID] = newPhaseID
+		var newTemplatePhaseID string
+		if err := tx.QueryRow(ctx, insertTemplatePhaseQ, clonedTemplateID, newPhaseDefinitionID, phase.phaseOrder).Scan(&newTemplatePhaseID); err != nil {
+			return "", nil, nil, fmt.Errorf("insert cloned template phase: %w", err)
+		}
+		phaseMap[phase.oldPhaseID] = newTemplatePhaseID
+		phaseDefinitionMap[phase.oldPhaseID] = newPhaseDefinitionID
 	}
 
 	const sourceStepsQ = `
 SELECT
-  st.step_template_id::text,
-  st.phase_template_id::text,
-  st.step_order,
-  st.name,
-  st.description,
-  st.is_mandatory,
-  st.requires_approval,
-  st.requires_attachment
-FROM step_template st
-JOIN phase_template pt ON pt.phase_template_id = st.phase_template_id
-WHERE pt.template_id = $1::uuid
-ORDER BY pt.phase_order ASC, st.step_order ASC;
+  src.phase_step_id,
+  src.template_phase_id,
+  src.step_order,
+  src.name,
+  src.description,
+  src.is_mandatory,
+  src.requires_approval,
+  src.requires_attachment
+FROM (
+  SELECT
+    ps.phase_step_id::text AS phase_step_id,
+    tp.template_phase_id::text AS template_phase_id,
+    ps.step_order,
+    sd.name,
+    sd.description,
+    sd.is_mandatory,
+    sd.requires_approval,
+    sd.requires_attachment,
+    tp.phase_order
+  FROM template_phase tp
+  JOIN onboarding_template ot ON ot.template_id = tp.template_id
+  JOIN phase_step ps ON ps.phase_definition_id = tp.phase_definition_id
+  JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+  WHERE tp.template_id = $1::uuid
+    AND ot.status <> 'published'
+  UNION ALL
+  SELECT
+    COALESCE(snap.phase_step_id::text, snap.template_phase_step_snapshot_id::text) AS phase_step_id,
+    tp.template_phase_id::text AS template_phase_id,
+    snap.step_order,
+    snap.name,
+    snap.description,
+    snap.is_mandatory,
+    snap.requires_approval,
+    snap.requires_attachment,
+    tp.phase_order
+  FROM template_phase tp
+  JOIN onboarding_template ot ON ot.template_id = tp.template_id
+  JOIN template_phase_step_snapshot snap ON snap.template_phase_id = tp.template_phase_id
+  WHERE tp.template_id = $1::uuid
+    AND ot.status = 'published'
+) src
+ORDER BY src.phase_order ASC, src.step_order ASC;
 `
 	sourceStepRows, err := tx.Query(ctx, sourceStepsQ, sourceTemplateID)
 	if err != nil {
@@ -277,36 +327,36 @@ ORDER BY pt.phase_order ASC, st.step_order ASC;
 	}
 	sourceStepRows.Close()
 
-	const insertStepQ = `
-INSERT INTO step_template (
-  phase_template_id, step_order, name, description,
-  is_mandatory, requires_approval, requires_attachment
+	const insertStepDefinitionQ = `
+INSERT INTO step_definition (
+  name, description, is_mandatory, requires_approval, requires_attachment
 )
-VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
-RETURNING step_template_id::text;
+VALUES ($1, $2, $3, $4, $5)
+RETURNING step_definition_id::text;
+`
+	const insertPhaseStepQ = `
+INSERT INTO phase_step (
+  phase_definition_id, step_definition_id, step_order
+)
+VALUES ($1::uuid, $2::uuid, $3)
+RETURNING phase_step_id::text;
 `
 	stepMap := make(map[string]string)
 	for _, step := range sourceSteps {
-		newPhaseID, ok := phaseMap[step.oldPhaseID]
+		newPhaseDefinitionID, ok := phaseDefinitionMap[step.oldPhaseID]
 		if !ok {
 			return "", nil, nil, fmt.Errorf("missing cloned phase mapping for %s", step.oldPhaseID)
 		}
 
-		var newStepID string
-		if err := tx.QueryRow(
-			ctx,
-			insertStepQ,
-			newPhaseID,
-			step.stepOrder,
-			step.stepName,
-			step.description,
-			step.isMandatory,
-			step.requiresApproval,
-			step.requiresAttachment,
-		).Scan(&newStepID); err != nil {
-			return "", nil, nil, fmt.Errorf("insert cloned step template: %w", err)
+		var newStepDefinitionID string
+		if err := tx.QueryRow(ctx, insertStepDefinitionQ, step.stepName, step.description, step.isMandatory, step.requiresApproval, step.requiresAttachment).Scan(&newStepDefinitionID); err != nil {
+			return "", nil, nil, fmt.Errorf("insert cloned step definition: %w", err)
 		}
-		stepMap[step.oldStepID] = newStepID
+		var newPhaseStepID string
+		if err := tx.QueryRow(ctx, insertPhaseStepQ, newPhaseDefinitionID, newStepDefinitionID, step.stepOrder).Scan(&newPhaseStepID); err != nil {
+			return "", nil, nil, fmt.Errorf("insert cloned phase step: %w", err)
+		}
+		stepMap[step.oldStepID] = newPhaseStepID
 	}
 
 	return clonedTemplateID, phaseMap, stepMap, nil

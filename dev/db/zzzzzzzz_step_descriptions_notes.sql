@@ -1,8 +1,5 @@
 BEGIN;
 
-ALTER TABLE step_template
-  ADD COLUMN IF NOT EXISTS description text NULL;
-
 ALTER TABLE step_instance
   ADD COLUMN IF NOT EXISTS description text NULL;
 
@@ -10,11 +7,12 @@ ALTER TABLE step_instance
   ADD COLUMN IF NOT EXISTS notes text NULL;
 
 UPDATE step_instance si
-SET description = st.description
-FROM step_template st
-WHERE si.step_template_id = st.step_template_id
+SET description = sd.description
+FROM phase_step ps
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+WHERE si.step_template_id = ps.phase_step_id
   AND si.description IS NULL
-  AND st.description IS NOT NULL;
+  AND sd.description IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS step_instance_notes_audit (
     audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),

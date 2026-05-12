@@ -33,8 +33,9 @@ type AddPhaseToOnboardingTemplateRequest struct {
 }
 
 type ReusePhaseToOnboardingTemplateRequest struct {
-	SourcePhaseTemplateID string `json:"source_phase_template_id" binding:"required"`
-	PhaseOrder            *int   `json:"phase_order"`
+	SourcePhaseTemplateID   string `json:"source_phase_template_id"`
+	SourcePhaseDefinitionID string `json:"source_phase_definition_id"`
+	PhaseOrder              *int   `json:"phase_order"`
 }
 
 type UpdatePhaseTemplateRequest struct {
@@ -165,9 +166,10 @@ func (h *PhaseTemplateHTTP) ReusePhaseToOnboardingTemplate(c *gin.Context) {
 	}
 
 	out, err := h.Svc.ReusePhaseToOnboardingTemplate(c.Request.Context(), actorUserID, services.ReusePhaseToOnboardingTemplateInput{
-		TemplateID:            templateID,
-		SourcePhaseTemplateID: req.SourcePhaseTemplateID,
-		PhaseOrder:            req.PhaseOrder,
+		TemplateID:              templateID,
+		SourcePhaseTemplateID:   req.SourcePhaseTemplateID,
+		SourcePhaseDefinitionID: req.SourcePhaseDefinitionID,
+		PhaseOrder:              req.PhaseOrder,
 	})
 	if err != nil {
 		switch err {

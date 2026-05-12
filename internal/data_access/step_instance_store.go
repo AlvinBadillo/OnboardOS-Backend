@@ -228,23 +228,25 @@ INSERT INTO step_instance (
 )
 SELECT
   pi.phase_instance_id,
-  st.step_template_id,
-  st.name,
-  st.description,
+  ps.phase_step_id,
+  sd.name,
+  sd.description,
   $6,
-  st.step_order,
+  ps.step_order,
   $3,
   $4,
-  st.requires_approval,
-  st.requires_attachment,
+  sd.requires_approval,
+  sd.requires_attachment,
   NULLIF($5, '')::uuid,
-  CASE WHEN st.requires_approval THEN c.onboarding_manager_user_id ELSE NULL END,
+  CASE WHEN sd.requires_approval THEN c.onboarding_manager_user_id ELSE NULL END,
   now(),
   NULL
 FROM phase_instance pi
-JOIN step_template st
-  ON st.step_template_id = $2::uuid
- AND st.phase_template_id = pi.phase_template_id
+JOIN template_phase tp ON tp.template_phase_id = pi.phase_template_id
+JOIN phase_step ps
+  ON ps.phase_step_id = $2::uuid
+ AND ps.phase_definition_id = tp.phase_definition_id
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
 JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
 JOIN client c ON c.client_id = oi.client_id
 WHERE pi.phase_instance_id = $1::uuid

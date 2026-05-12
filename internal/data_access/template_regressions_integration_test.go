@@ -153,7 +153,12 @@ func TestPhaseTemplateStore_PublishedMutationCreatesNewDraftVersion(t *testing.T
 	require.Equal(t, "published", originalStatus)
 
 	var oldPhaseName string
-	err = pool.QueryRow(ctx, `SELECT name FROM phase_template WHERE phase_template_id = $1::uuid;`, created.Phases[0].PhaseTemplateID).Scan(&oldPhaseName)
+	err = pool.QueryRow(ctx, `
+SELECT COALESCE(tp.snapshot_name, pd.name)
+FROM template_phase tp
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
+WHERE tp.template_phase_id = $1::uuid;
+`, created.Phases[0].PhaseTemplateID).Scan(&oldPhaseName)
 	require.NoError(t, err)
 	require.Equal(t, "Original Phase", oldPhaseName)
 
@@ -161,9 +166,9 @@ func TestPhaseTemplateStore_PublishedMutationCreatesNewDraftVersion(t *testing.T
 	var newTemplateStatus string
 	err = pool.QueryRow(ctx, `
 SELECT ot.template_id::text, ot.status::text
-FROM phase_template pt
-JOIN onboarding_template ot ON ot.template_id = pt.template_id
-WHERE pt.phase_template_id = $1::uuid;
+FROM template_phase tp
+JOIN onboarding_template ot ON ot.template_id = tp.template_id
+WHERE tp.template_phase_id = $1::uuid;
 `, updated.PhaseTemplateID).Scan(&newTemplateID, &newTemplateStatus)
 	require.NoError(t, err)
 	require.NotEqual(t, created.TemplateID, newTemplateID)
@@ -214,8 +219,9 @@ func TestPhaseTemplateStore_UpdatePhaseTemplate_CanMovePhaseOrder(t *testing.T) 
 
 	var phaseNames []string
 	rows, err := pool.Query(ctx, `
-SELECT name
-FROM phase_template
+SELECT pd.name
+FROM template_phase tp
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
 WHERE template_id = $1::uuid
 ORDER BY phase_order ASC;
 `, created.TemplateID)
@@ -288,9 +294,14 @@ func TestStepTemplateStore_AddAndReuseStep_CanInsertAtMiddleOrder(t *testing.T) 
 
 	var stepNames []string
 	rows, err := pool.Query(ctx, `
-SELECT name
-FROM step_template
-WHERE phase_template_id = $1::uuid
+SELECT sd.name
+FROM phase_step ps
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+WHERE ps.phase_definition_id = (
+  SELECT phase_definition_id
+  FROM template_phase
+  WHERE template_phase_id = $1::uuid
+)
 ORDER BY step_order ASC;
 `, target.Phases[0].PhaseTemplateID)
 	require.NoError(t, err)
