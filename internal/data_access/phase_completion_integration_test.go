@@ -204,4 +204,5 @@ func TestPhaseInstanceStore_CompletePhase_CompletesOnboardingOnLastPhase_Integra
 	require.True(t, result.OnboardingCompleted)
 	require.False(t, result.NextPhaseActivated)
 	require.Equal(t, "completed", getInstanceStatus(t, ctx, pool, instanceID))
+	require.Equal(t, "active", getClientStatusForInstance(t, ctx, pool, instanceID))
 }

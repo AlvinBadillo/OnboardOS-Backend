@@ -62,6 +62,35 @@ WHERE user_id = $1::uuid
 	return clientID, nil
 }
 
+func completeOnboardingInstanceAndActivateDraftClientTx(ctx context.Context, tx pgx.Tx, instanceID string) error {
+	const completeInstanceQ = `
+UPDATE onboarding_instance
+SET status = 'completed'
+WHERE instance_id = $1::uuid
+  AND status = 'active'
+RETURNING client_id::text;
+`
+	var clientID string
+	if err := tx.QueryRow(ctx, completeInstanceQ, instanceID).Scan(&clientID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+
+	const activateClientQ = `
+UPDATE client
+SET status = 'active',
+    updated_at = now()
+WHERE client_id = $1::uuid
+  AND status = 'draft';
+`
+	if _, err := tx.Exec(ctx, activateClientQ, clientID); err != nil {
+		return err
+	}
+	return nil
+}
+
 type CreateOnboardingInstanceParams struct {
 	ClientID         string
 	TemplateID       string

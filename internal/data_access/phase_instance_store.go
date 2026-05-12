@@ -509,10 +509,7 @@ WHERE instance_id = $1::uuid
 		return CompletePhaseStoreResult{}, fmt.Errorf("evaluate onboarding completion: %w", err)
 	}
 	if totalPhases > 0 && completedPhases == totalPhases {
-		const completeInstanceQ = `
-UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid AND status = 'active';
-`
-		if _, err := tx.Exec(ctx, completeInstanceQ, instanceID); err != nil {
+		if err := completeOnboardingInstanceAndActivateDraftClientTx(ctx, tx, instanceID); err != nil {
 			return CompletePhaseStoreResult{}, fmt.Errorf("auto-complete onboarding: %w", err)
 		}
 		result.OnboardingCompleted = true

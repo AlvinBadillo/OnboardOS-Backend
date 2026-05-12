@@ -61,6 +61,18 @@ func getInstanceStatus(t *testing.T, ctx context.Context, pool *pgxpool.Pool, in
 	return s
 }
 
+func getClientStatusForInstance(t *testing.T, ctx context.Context, pool *pgxpool.Pool, instanceID string) string {
+	t.Helper()
+	var s string
+	require.NoError(t, pool.QueryRow(ctx, `
+SELECT c.status::text
+FROM client c
+JOIN onboarding_instance oi ON oi.client_id = c.client_id
+WHERE oi.instance_id = $1::uuid
+`, instanceID).Scan(&s))
+	return s
+}
+
 func getPhaseCompletedAt(t *testing.T, ctx context.Context, pool *pgxpool.Pool, phaseID string) *time.Time {
 	t.Helper()
 	var ts *time.Time
@@ -385,6 +397,7 @@ func TestStepInstanceStore_UpdateStepStatus_AutoCompletesOnboarding_Integration(
 	require.True(t, result.PhaseAutoCompleted)
 	require.Equal(t, "completed", getPhaseStatus(t, ctx, pool, phase2ID))
 	require.Equal(t, "completed", getInstanceStatus(t, ctx, pool, instanceID))
+	require.Equal(t, "active", getClientStatusForInstance(t, ctx, pool, instanceID))
 }
 
 func TestStepApprovalWorkflow_SubmitApproveReject_Integration(t *testing.T) {
@@ -432,6 +445,17 @@ func TestStepApprovalWorkflow_SubmitApproveReject_Integration(t *testing.T) {
 	approved, err := store.DecideStepApproval(ctx, DecideStepApprovalParams{StepInstanceID: stepID, ChangedByUserID: approver, Approve: true})
 	require.NoError(t, err)
 	require.Equal(t, "completed", approved.Status)
+
+	var phaseStatus, instanceStatus string
+	require.NoError(t, pool.QueryRow(ctx, `
+SELECT pi.status::text, oi.status::text
+FROM phase_instance pi
+JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+WHERE pi.phase_instance_id = $1::uuid
+`, inst.Phases[0].PhaseInstanceID).Scan(&phaseStatus, &instanceStatus))
+	require.Equal(t, "completed", phaseStatus)
+	require.Equal(t, "completed", instanceStatus)
+	require.Equal(t, "active", getClientStatusForInstance(t, ctx, pool, inst.InstanceID))
 }
 
 func TestPhaseComplete_BlockedBySubmittedStep_Integration(t *testing.T) {

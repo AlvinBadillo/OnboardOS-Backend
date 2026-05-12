@@ -1109,10 +1109,7 @@ WHERE instance_id = $1::uuid
 			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate onboarding completion: %w", err)
 		}
 		if totalPhases > 0 && completedPhases == totalPhases {
-			const completeInstanceQ = `
-UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid AND status = 'active';
-`
-			if _, err := tx.Exec(ctx, completeInstanceQ, instanceID); err != nil {
+			if err := completeOnboardingInstanceAndActivateDraftClientTx(ctx, tx, instanceID); err != nil {
 				return UpdateStepStatusStoreResult{}, fmt.Errorf("auto-complete onboarding: %w", err)
 			}
 		}
@@ -1383,13 +1380,13 @@ func (s *StepInstanceStore) DecideStepApproval(ctx context.Context, p DecideStep
 	defer tx.Rollback(ctx)
 
 	const fetchQ = `
-SELECT status::text, requires_approval, approver_user_id::text
+SELECT status::text, requires_approval, approver_user_id::text, phase_instance_id::text
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;`
-	var currentStatus, approverUserID string
+	var currentStatus, approverUserID, phaseInstanceID string
 	var requiresApproval bool
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &approverUserID); err != nil {
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &approverUserID, &phaseInstanceID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepInstance{}, models.ErrNotFound
 		}
@@ -1460,6 +1457,85 @@ INSERT INTO step_approval_audit (step_instance_id, request_id, action, changed_b
 VALUES ($1::uuid, $2::uuid, $3, NULLIF($4,'')::uuid, NULLIF($5,'')::uuid, NULLIF($6,''));`
 	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, requestID, auditAction, p.ChangedByUserID, approverUserID, reason); err != nil {
 		return models.StepInstance{}, fmt.Errorf("insert decision audit: %w", err)
+	}
+
+	if p.Approve {
+		const evalQ = `
+SELECT
+  COUNT(*)::int                                      AS total,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+  COUNT(*) FILTER (WHERE status = 'skipped')::int   AS skipped
+FROM step_instance
+WHERE phase_instance_id = $1::uuid;`
+		var total, completed, skipped int
+		if err := tx.QueryRow(ctx, evalQ, phaseInstanceID).Scan(&total, &completed, &skipped); err != nil {
+			return models.StepInstance{}, fmt.Errorf("evaluate phase completion after approval: %w", err)
+		}
+
+		countable := total - skipped
+		allDone := countable > 0 && completed == countable
+		if allDone {
+			const phaseInfoQ = `
+SELECT status::text, instance_id::text
+FROM phase_instance
+WHERE phase_instance_id = $1::uuid;`
+			var phaseStatus, instanceID string
+			if err := tx.QueryRow(ctx, phaseInfoQ, phaseInstanceID).Scan(&phaseStatus, &instanceID); err != nil {
+				return models.StepInstance{}, fmt.Errorf("select phase after approval: %w", err)
+			}
+
+			if phaseStatus != "completed" {
+				const completePhaseQ = `
+UPDATE phase_instance
+SET status = 'completed', completed_at = now(), completed_by_user_id = NULLIF($2,'')::uuid
+WHERE phase_instance_id = $1::uuid;`
+				if _, err := tx.Exec(ctx, completePhaseQ, phaseInstanceID, p.ChangedByUserID); err != nil {
+					return models.StepInstance{}, fmt.Errorf("auto-complete phase after approval: %w", err)
+				}
+
+				const phaseAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-completed: all tasks done after approval');`
+				if _, err := tx.Exec(ctx, phaseAuditQ, phaseInstanceID, instanceID, p.ChangedByUserID); err != nil {
+					return models.StepInstance{}, fmt.Errorf("insert phase approval auto-complete audit: %w", err)
+				}
+
+				const nextPhaseQ = `
+UPDATE phase_instance
+SET status = 'in_progress'
+WHERE instance_id = $1::uuid
+  AND phase_order = (SELECT phase_order + 1 FROM phase_instance WHERE phase_instance_id = $2::uuid)
+  AND deleted_at IS NULL
+  AND status = 'not_started'
+RETURNING phase_instance_id::text;`
+				var nextPhaseID string
+				if err := tx.QueryRow(ctx, nextPhaseQ, instanceID, phaseInstanceID).Scan(&nextPhaseID); err == nil {
+					const nextAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-activated: previous phase completed after approval');`
+					if _, err := tx.Exec(ctx, nextAuditQ, nextPhaseID, instanceID, p.ChangedByUserID); err != nil {
+						return models.StepInstance{}, fmt.Errorf("insert next phase approval activation audit: %w", err)
+					}
+				}
+
+				const allPhasesQ = `
+SELECT
+  COUNT(*)::int                                      AS total_phases,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_phases
+FROM phase_instance
+WHERE instance_id = $1::uuid
+  AND deleted_at IS NULL;`
+				var totalPhases, completedPhases int
+				if err := tx.QueryRow(ctx, allPhasesQ, instanceID).Scan(&totalPhases, &completedPhases); err != nil {
+					return models.StepInstance{}, fmt.Errorf("evaluate onboarding completion after approval: %w", err)
+				}
+				if totalPhases > 0 && completedPhases == totalPhases {
+					if err := completeOnboardingInstanceAndActivateDraftClientTx(ctx, tx, instanceID); err != nil {
+						return models.StepInstance{}, fmt.Errorf("auto-complete onboarding after approval: %w", err)
+					}
+				}
+			}
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
