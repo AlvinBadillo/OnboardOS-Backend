@@ -210,12 +210,18 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 		return CreateUserResult{}, models.ErrValidation
 	}
 
-	if hasPrivilegedUserRole(roles) {
-		actor, err := s.Users.GetUserByID(ctx, actorUserID)
-		if err != nil {
-			return CreateUserResult{}, err
+	actor, err := s.Users.GetUserByID(ctx, actorUserID)
+	if err != nil {
+		return CreateUserResult{}, err
+	}
+	if !canCreateUserRoles(actor.Roles, roles) {
+		return CreateUserResult{}, models.ErrForbidden
+	}
+	if isClientAdminScopedActor(actor.Roles) {
+		if !isClientMemberOnlyRoleSet(roles) {
+			return CreateUserResult{}, models.ErrForbidden
 		}
-		if !canCreateUserRoles(actor.Roles, roles) {
+		if clientID == nil || actor.ClientID == nil || strings.TrimSpace(*actor.ClientID) != *clientID {
 			return CreateUserResult{}, models.ErrForbidden
 		}
 	}
@@ -368,6 +374,28 @@ func canCreateUserRoles(actorRoles []string, targetRoles []string) bool {
 		}
 	}
 	return true
+}
+
+func isClientAdminScopedActor(actorRoles []string) bool {
+	actorRoleSet := make(map[string]struct{}, len(actorRoles))
+	for _, role := range actorRoles {
+		actorRoleSet[strings.TrimSpace(strings.ToLower(role))] = struct{}{}
+	}
+	if _, ok := actorRoleSet["medido_admin"]; ok {
+		return false
+	}
+	if _, ok := actorRoleSet["medido_onboarding_manager"]; ok {
+		return false
+	}
+	_, ok := actorRoleSet["client_admin"]
+	return ok
+}
+
+func isClientMemberOnlyRoleSet(roles []string) bool {
+	if len(roles) != 1 {
+		return false
+	}
+	return roles[0] == "client_member"
 }
 
 func hasClientLinkedUserRole(roles []string) bool {

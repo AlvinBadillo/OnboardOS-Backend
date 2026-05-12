@@ -143,6 +143,10 @@ func TestUserService_CreateUser(t *testing.T) {
 	active := true
 	clientID := "11111111-1111-1111-1111-111111111111"
 	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID: actor,
+		Roles:  []string{"medido_admin"},
+	}, nil)
 	repo.On("CreateUser", ctx, data_access.CreateUserParams{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
@@ -195,6 +199,10 @@ func TestUserService_CreateUser_WithClientID(t *testing.T) {
 	rawClientID := " 11111111-1111-1111-1111-111111111111 "
 	normalizedClientID := "11111111-1111-1111-1111-111111111111"
 	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID: actor,
+		Roles:  []string{"medido_admin"},
+	}, nil)
 	repo.On("CreateUser", ctx, data_access.CreateUserParams{
 		Name:     "Jane Doe",
 		Email:    "jane@example.com",
@@ -237,6 +245,94 @@ func TestUserService_CreateUser_ForbiddenWhenNonAdminAssignsPrivilegedRole(t *te
 		Name:  "Jane Doe",
 		Email: "jane@example.com",
 		Roles: []string{"medido_onboarding_manager"},
+	})
+	require.ErrorIs(t, err, models.ErrForbidden)
+	repo.AssertNotCalled(t, "CreateUser")
+}
+
+func TestUserService_CreateUser_ClientAdminCanCreateClientMemberForOwnClient(t *testing.T) {
+	ctx := context.Background()
+	actor := "client-admin-123"
+	repo := new(mockUserRepository)
+	clientID := "11111111-1111-1111-1111-111111111111"
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID:   actor,
+		ClientID: &clientID,
+		Roles:    []string{"client_admin"},
+	}, nil)
+	repo.On("CreateUser", ctx, data_access.CreateUserParams{
+		Name:     "Client Member",
+		Email:    "member@example.com",
+		IsActive: true,
+		ClientID: &clientID,
+		Roles:    []string{"client_member"},
+	}).Return(data_access.UserListItem{
+		UserID:   "member-123",
+		Name:     "Client Member",
+		Email:    "member@example.com",
+		IsActive: true,
+		ClientID: &clientID,
+		Roles:    []string{"client_member"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:     "Client Member",
+		Email:    "member@example.com",
+		ClientID: &clientID,
+		Roles:    []string{"client_member"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "member-123", out.User.UserID)
+	require.Equal(t, clientID, *out.User.ClientID)
+}
+
+func TestUserService_CreateUser_ClientAdminCannotCreateClientMemberForDifferentClient(t *testing.T) {
+	ctx := context.Background()
+	actor := "client-admin-123"
+	repo := new(mockUserRepository)
+	actorClientID := "11111111-1111-1111-1111-111111111111"
+	targetClientID := "22222222-2222-2222-2222-222222222222"
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID:   actor,
+		ClientID: &actorClientID,
+		Roles:    []string{"client_admin"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:     "Wrong Client",
+		Email:    "wrong-client@example.com",
+		ClientID: &targetClientID,
+		Roles:    []string{"client_member"},
+	})
+	require.ErrorIs(t, err, models.ErrForbidden)
+	repo.AssertNotCalled(t, "CreateUser")
+}
+
+func TestUserService_CreateUser_ClientAdminCannotCreateUserWithoutClientMemberRole(t *testing.T) {
+	ctx := context.Background()
+	actor := "client-admin-123"
+	repo := new(mockUserRepository)
+	clientID := "11111111-1111-1111-1111-111111111111"
+
+	repo.On("CanCreateUsers", ctx, actor).Return(true, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID:   actor,
+		ClientID: &clientID,
+		Roles:    []string{"client_admin"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.CreateUser(ctx, actor, CreateUserInput{
+		Name:     "No Role",
+		Email:    "no-role@example.com",
+		ClientID: &clientID,
+		Roles:    []string{},
 	})
 	require.ErrorIs(t, err, models.ErrForbidden)
 	repo.AssertNotCalled(t, "CreateUser")
