@@ -152,6 +152,106 @@ func TestCreateOnboardingInstanceFromTemplate_Integration(t *testing.T) {
 	require.Equal(t, "not_started", out.Phases[0].Steps[0].Status)
 }
 
+func TestStepTemplateDescriptionAndStepInstanceNotes_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool := integrationPool(t).Pool
+
+	templateStore := NewOnboardingTemplateStore(pool)
+	instanceStore := NewOnboardingInstanceStore(pool)
+	stepTemplateStore := NewStepTemplateStore(pool)
+	stepStore := NewStepInstanceStore(pool)
+
+	description := "Collect the signed implementation worksheet before setup begins."
+	tpl, err := templateStore.CreateOnboardingTemplate(ctx, CreateOnboardingTemplateParams{
+		Name:    "Description Snapshot Integration",
+		Version: 1,
+		Status:  "published",
+		Phases: []CreateOnboardingTemplatePhaseParams{{
+			Name: "Discovery",
+			Tasks: []CreateOnboardingTemplateTaskParams{{
+				Name:        "Worksheet received",
+				Description: &description,
+				IsMandatory: true,
+			}},
+		}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, tpl.Phases[0].Tasks[0].Description)
+	require.Equal(t, description, *tpl.Phases[0].Tasks[0].Description)
+
+	listed, err := stepTemplateStore.ListStepTemplates(ctx)
+	require.NoError(t, err)
+	var listedStep *models.StepTemplateCatalogItem
+	for i := range listed {
+		if listed[i].PhaseStepID == tpl.Phases[0].Tasks[0].StepTemplateID {
+			listedStep = &listed[i]
+			break
+		}
+	}
+	require.NotNil(t, listedStep)
+	require.NotNil(t, listedStep.Description)
+	require.Equal(t, description, *listedStep.Description)
+
+	gotTemplate, err := stepTemplateStore.GetStepTemplateByID(ctx, tpl.Phases[0].Tasks[0].StepTemplateID)
+	require.NoError(t, err)
+	require.NotNil(t, gotTemplate.Description)
+	require.Equal(t, description, *gotTemplate.Description)
+
+	clientID := insertIntegrationClient(t, ctx, pool)
+	created, err := instanceStore.CreateFromTemplate(ctx, CreateOnboardingInstanceParams{
+		ClientID:       clientID,
+		TemplateID:     tpl.TemplateID,
+		Status:         "active",
+		StartDate:      time.Now(),
+		Responsibility: "client",
+	})
+	require.NoError(t, err)
+	require.Len(t, created.Phases, 1)
+	require.Len(t, created.Phases[0].Steps, 1)
+
+	step := created.Phases[0].Steps[0]
+	require.NotNil(t, step.Description)
+	require.Equal(t, description, *step.Description)
+	require.Nil(t, step.Notes)
+
+	updatedDescription := "Changed template instructions after onboarding was created."
+	_, err = stepTemplateStore.UpdateStepTemplate(ctx, UpdateStepTemplateParams{
+		StepTemplateID: tpl.Phases[0].Tasks[0].StepTemplateID,
+		Description:    &updatedDescription,
+		DescriptionSet: true,
+	})
+	require.NoError(t, err)
+
+	notes := "Customer sent worksheet on May 6."
+	updatedStep, err := stepStore.UpdateStepNotes(ctx, UpdateStepNotesParams{
+		StepInstanceID: step.StepInstanceID,
+		Notes:          &notes,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, updatedStep.Description)
+	require.Equal(t, description, *updatedStep.Description)
+	require.NotNil(t, updatedStep.Notes)
+	require.Equal(t, notes, *updatedStep.Notes)
+
+	reloaded, err := instanceStore.GetInstance(ctx, "", created.InstanceID)
+	require.NoError(t, err)
+	reloadedStep := reloaded.Phases[0].Steps[0]
+	require.NotNil(t, reloadedStep.Description)
+	require.Equal(t, description, *reloadedStep.Description)
+	require.NotNil(t, reloadedStep.Notes)
+	require.Equal(t, notes, *reloadedStep.Notes)
+
+	statusResult, err := stepStore.UpdateStepStatus(ctx, UpdateStepStatusParams{
+		StepInstanceID:   step.StepInstanceID,
+		NewStatus:        "in_progress",
+		CompletionMethod: "manual",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "in_progress", statusResult.StepInstance.Status)
+	require.Equal(t, description, *statusResult.StepInstance.Description)
+	require.Equal(t, notes, *statusResult.StepInstance.Notes)
+}
+
 func TestStepInstanceStore_CreateClientStep_Integration(t *testing.T) {
 	ctx := context.Background()
 	pool := integrationPool(t).Pool

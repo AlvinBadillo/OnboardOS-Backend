@@ -36,6 +36,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `client_member` users can authenticate and read onboarding dashboards only for their own linked client (when `app_user.client_id` is set).
 - `client_member` users receive `403` for management mutations.
 - `client_member` users can now be selected as step owners via `PATCH /step-instances/:step_instance_id/owner` if active.
+- `client_member` users can update status only for step instances assigned to them inside their linked client.
 
 ## Content Type
 
@@ -94,6 +95,7 @@ This document describes the backend HTTP APIs currently implemented in this repo
 - `POST /step-instances`
 - `POST /phase-instances/:phase_instance_id/steps`
 - `PATCH /step-instances/:step_instance_id/owner`
+- `PATCH /step-instances/:step_instance_id/notes`
 - `PATCH /step-instances/:step_instance_id/status`
 - `POST /step-instances/:step_instance_id/blockers`
 - `PATCH /step-blockers/:blocker_id/status`
@@ -753,6 +755,7 @@ Success response (`200`) example:
     "phase_name": "Kickoff",
     "step_order": 1,
     "name": "Schedule kickoff",
+    "description": "Schedule the customer kickoff and confirm attendance.",
     "is_mandatory": true,
     "requires_approval": false,
     "requires_attachment": false
@@ -776,6 +779,7 @@ Success response (`200`) example:
   "phase_name": "Kickoff",
   "step_order": 1,
   "name": "Schedule kickoff",
+  "description": "Schedule the customer kickoff and confirm attendance.",
   "is_mandatory": true,
   "requires_approval": false,
   "requires_attachment": false
@@ -792,6 +796,7 @@ Required JSON fields:
 
 Optional JSON fields:
 
+- `description` (reusable task instructions; copied into future step instances)
 - `step_order` (1-based insertion position; append when omitted)
 - `is_mandatory` (defaults to `true` if omitted)
 - `requires_approval` (defaults to `false` if omitted)
@@ -802,6 +807,7 @@ Example request:
 ```json
 {
   "name": "Validate legal docs",
+  "description": "Review signed legal documents and upload approval evidence.",
   "step_order": 2,
   "is_mandatory": true,
   "requires_approval": true,
@@ -816,6 +822,7 @@ Success response (`201`) example:
   "step_template_id": "uuid",
   "step_order": 2,
   "name": "Validate legal docs",
+  "description": "Review signed legal documents and upload approval evidence.",
   "is_mandatory": true,
   "requires_approval": true,
   "requires_attachment": true
@@ -845,7 +852,7 @@ Example request:
 
 Behavior:
 
-- Copies step name and all default flags from source step.
+- Copies step name, description, and all default flags from source step.
 - Inserts copied step at requested order in target phase.
 
 Success response (`201`) returns new copied step.
@@ -857,6 +864,7 @@ Updates an existing step template.
 Updatable JSON fields:
 
 - `name` (optional)
+- `description` (optional; send an empty string to clear)
 - `is_mandatory` (optional)
 - `requires_approval` (optional)
 - `requires_attachment` (optional)
@@ -868,6 +876,7 @@ Example request:
 ```json
 {
   "name": "Validate legal docs",
+  "description": "Review signed legal documents and upload approval evidence.",
   "requires_approval": true
 }
 ```
@@ -879,6 +888,7 @@ Success response (`200`) example:
   "step_template_id": "uuid",
   "step_order": 2,
   "name": "Validate legal docs",
+  "description": "Review signed legal documents and upload approval evidence.",
   "is_mandatory": true,
   "requires_approval": true,
   "requires_attachment": false
@@ -1163,6 +1173,13 @@ Optional JSON fields:
 - `status`
 - `responsibility`
 - `owner_user_id`
+- `notes`
+
+Behavior:
+
+- `description` is copied from the referenced step template at creation time.
+- Later edits to the step template description do not mutate existing step instance descriptions.
+- `notes` are runtime comments for that one step instance and do not overwrite `description`.
 
 Success response: `201` with created `step_instance`.
 
@@ -1180,10 +1197,12 @@ Required JSON fields:
 
 Optional JSON fields:
 
+- `description`
 - `step_order`
 - `status`
 - `responsibility`
 - `owner_user_id`
+- `notes`
 
 Success response: `201` with created `step_instance`.
 
@@ -1203,6 +1222,20 @@ Optional JSON fields:
 
 Success response: `200` with updated `step_instance`.
 
+### `PATCH /step-instances/:step_instance_id/notes`
+
+Updates runtime notes for a step instance without changing its description snapshot.
+
+Path params:
+
+- `step_instance_id`
+
+Optional JSON fields:
+
+- `notes` (send an empty string to clear)
+
+Success response: `200` with updated `step_instance`.
+
 ### `PATCH /step-instances/:step_instance_id/status`
 
 Updates a step status.
@@ -1213,7 +1246,7 @@ Path params:
 
 Required JSON fields:
 
-- `status` (`not_started`, `in_progress`, `completed`, `skipped`, `blocked`)
+- `status` (`not_started`, `in_progress`, `submitted`, `completed`, `skipped`, `blocked`)
 
 Optional JSON fields:
 
@@ -1222,8 +1255,9 @@ Optional JSON fields:
 Validation/behavior notes:
 
 - Blocked steps cannot be manually progressed to other statuses.
-- Transition to `in_progress` or `completed` is rejected when dependencies are unmet.
-- Dependency checks include active blockers and incomplete prerequisite steps in the same phase.
+- Transition to `in_progress` or `completed` is rejected when the step has active blockers.
+- Transition to `submitted` uses the approval submission workflow and creates a pending approval request.
+- Prior or subsequent steps in the same phase are not treated as task dependencies.
 - Transitioning to `completed` sets `closed_at`.
 - Reverting from `completed` clears `closed_at`.
 - Completing all non-skipped steps auto-completes the phase.
@@ -1237,6 +1271,8 @@ Success response (`200`) example:
     "step_instance_id": "uuid",
     "step_template_id": "uuid",
     "name": "Kickoff scheduled",
+    "description": "Schedule the customer kickoff and confirm attendance.",
+    "notes": "Customer confirmed attendance by email.",
     "step_order": 1,
     "status": "completed",
     "responsibility": "internal_team",
@@ -1269,7 +1305,8 @@ Optional JSON fields:
 Behavior notes:
 
 - Newly created blockers default to `open`.
-- Source step and dependent steps can be auto-transitioned to `blocked` by domain logic.
+- The affected step can be auto-transitioned to `blocked` by domain logic.
+- Subsequent steps are not blocked by this blocker.
 
 Success response (`201`) example:
 
@@ -1307,7 +1344,7 @@ Optional JSON fields:
 
 Behavior notes:
 
-- Resolving or reopening blockers triggers automatic blocking/unblocking reevaluation for affected steps.
+- Resolving or reopening blockers triggers automatic blocking/unblocking reevaluation for the affected step only.
 
 Success response: `200` with updated blocker object.
 

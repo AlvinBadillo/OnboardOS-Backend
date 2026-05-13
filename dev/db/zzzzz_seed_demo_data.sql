@@ -176,6 +176,19 @@ SET
 -- Demo client-linked users (users tied to seeded client companies)
 WITH seed_client_users(role_name, name, email, client_id) AS (
   VALUES
+    ('client_admin',              'Seed Client Admin',                      'seed.account.manager@local.dev',             '10000000-0000-0000-0000-000000000001'),
+    ('client_admin',              'Seed Client Admin Two',                  'seed.account.manager.2@local.dev',           '10000000-0000-0000-0000-000000000002'),
+    ('client_admin',              'Seed Client Admin Three',                'seed.account.manager.3@local.dev',           '10000000-0000-0000-0000-000000000003'),
+    ('client_admin',              'Seed Client Admin Four',                 'seed.account.manager.4@local.dev',           '10000000-0000-0000-0000-000000000004'),
+    ('client_admin',              'Seed Client Admin Five',                 'seed.account.manager.5@local.dev',           '10000000-0000-0000-0000-000000000005'),
+    ('client_member',             'Seed Client Member',                     'seed.viewer@local.dev',                      '10000000-0000-0000-0000-000000000001'),
+    ('client_member',             'Seed Client Member Two',                 'seed.viewer.2@local.dev',                    '10000000-0000-0000-0000-000000000002'),
+    ('client_member',             'Seed Client Member Three',               'seed.viewer.3@local.dev',                    '10000000-0000-0000-0000-000000000003'),
+    ('client_member',             'Seed Client Member Four',                'seed.viewer.4@local.dev',                    '10000000-0000-0000-0000-000000000004'),
+    ('client_member',             'Seed Client Member Five',                'seed.viewer.5@local.dev',                    '10000000-0000-0000-0000-000000000005'),
+    ('client_member',             'Seed Client Member Six',                 'seed.viewer.6@local.dev',                    '10000000-0000-0000-0000-000000000006'),
+    ('client_member',             'Seed Client Member Seven',               'seed.viewer.7@local.dev',                    '10000000-0000-0000-0000-000000000007'),
+    ('client_member',             'Seed Client Member Eight',               'seed.viewer.8@local.dev',                    '10000000-0000-0000-0000-000000000007'),
     ('client_member',             'Seed Acme Ops Client Member',             'seed.client.user.acme.ops@local.dev',        '10000000-0000-0000-0000-000000000001'),
     ('medido_onboarding_manager', 'Seed Acme Onboarding Lead',        'seed.client.user.acme.onboarding@local.dev', '10000000-0000-0000-0000-000000000001'),
     ('client_member',             'Seed Nimbus Finance Client Member',       'seed.client.user.nimbus.finance@local.dev',  '10000000-0000-0000-0000-000000000002'),
@@ -204,6 +217,19 @@ SET
 
 WITH seed_client_users(role_name, email) AS (
   VALUES
+    ('client_admin',              'seed.account.manager@local.dev'),
+    ('client_admin',              'seed.account.manager.2@local.dev'),
+    ('client_admin',              'seed.account.manager.3@local.dev'),
+    ('client_admin',              'seed.account.manager.4@local.dev'),
+    ('client_admin',              'seed.account.manager.5@local.dev'),
+    ('client_member',             'seed.viewer@local.dev'),
+    ('client_member',             'seed.viewer.2@local.dev'),
+    ('client_member',             'seed.viewer.3@local.dev'),
+    ('client_member',             'seed.viewer.4@local.dev'),
+    ('client_member',             'seed.viewer.5@local.dev'),
+    ('client_member',             'seed.viewer.6@local.dev'),
+    ('client_member',             'seed.viewer.7@local.dev'),
+    ('client_member',             'seed.viewer.8@local.dev'),
     ('client_member',             'seed.client.user.acme.ops@local.dev'),
     ('medido_onboarding_manager', 'seed.client.user.acme.onboarding@local.dev'),
     ('client_member',             'seed.client.user.nimbus.finance@local.dev'),
@@ -240,69 +266,128 @@ SET
   category = EXCLUDED.category,
   created_at = EXCLUDED.created_at;
 
-INSERT INTO phase_template (phase_template_id, template_id, phase_order, name)
+INSERT INTO phase_definition (phase_definition_id, name)
 VALUES
-  ('21000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 1, 'Discovery'),
-  ('21000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 2, 'Workspace Setup'),
-  ('21000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 3, 'Go-Live'),
-  ('21000000-0000-0000-0000-000000000011', '20000000-0000-0000-0000-000000000002', 1, 'Commercial Alignment'),
-  ('21000000-0000-0000-0000-000000000012', '20000000-0000-0000-0000-000000000002', 2, 'Technical Deployment'),
-  ('21000000-0000-0000-0000-000000000013', '20000000-0000-0000-0000-000000000002', 3, 'Launch Governance'),
-  ('21000000-0000-0000-0000-000000000021', '20000000-0000-0000-0000-000000000003', 1, 'Discovery'),
-  ('21000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000003', 2, 'Workspace Setup'),
-  ('21000000-0000-0000-0000-000000000023', '20000000-0000-0000-0000-000000000003', 3, 'Go-Live')
-ON CONFLICT (phase_template_id) DO UPDATE
+  ('21100000-0000-0000-0000-000000000001', 'Discovery'),
+  ('21100000-0000-0000-0000-000000000002', 'Workspace Setup'),
+  ('21100000-0000-0000-0000-000000000003', 'Go-Live'),
+  ('21100000-0000-0000-0000-000000000011', 'Commercial Alignment'),
+  ('21100000-0000-0000-0000-000000000012', 'Technical Deployment'),
+  ('21100000-0000-0000-0000-000000000013', 'Launch Governance'),
+  ('21100000-0000-0000-0000-000000000021', 'Discovery')
+ON CONFLICT (phase_definition_id) DO UPDATE
 SET
-  template_id = EXCLUDED.template_id,
-  phase_order = EXCLUDED.phase_order,
   name = EXCLUDED.name;
 
-INSERT INTO step_template (
-  step_template_id,
-  phase_template_id,
-  step_order,
+INSERT INTO template_phase (template_phase_id, template_id, phase_definition_id, phase_order)
+VALUES
+  ('21000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '21100000-0000-0000-0000-000000000001', 1),
+  ('21000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', '21100000-0000-0000-0000-000000000002', 2),
+  ('21000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', '21100000-0000-0000-0000-000000000003', 3),
+  ('21000000-0000-0000-0000-000000000011', '20000000-0000-0000-0000-000000000002', '21100000-0000-0000-0000-000000000011', 1),
+  ('21000000-0000-0000-0000-000000000012', '20000000-0000-0000-0000-000000000002', '21100000-0000-0000-0000-000000000012', 2),
+  ('21000000-0000-0000-0000-000000000013', '20000000-0000-0000-0000-000000000002', '21100000-0000-0000-0000-000000000013', 3),
+  ('21000000-0000-0000-0000-000000000021', '20000000-0000-0000-0000-000000000003', '21100000-0000-0000-0000-000000000021', 1),
+  ('21000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000003', '21100000-0000-0000-0000-000000000002', 2),
+  ('21000000-0000-0000-0000-000000000023', '20000000-0000-0000-0000-000000000003', '21100000-0000-0000-0000-000000000003', 3)
+ON CONFLICT (template_phase_id) DO UPDATE
+SET
+  template_id = EXCLUDED.template_id,
+  phase_definition_id = EXCLUDED.phase_definition_id,
+  phase_order = EXCLUDED.phase_order;
+
+INSERT INTO step_definition (
+  step_definition_id,
   name,
   is_mandatory,
   requires_approval,
   requires_attachment
 )
 VALUES
-  ('22000000-0000-0000-0000-000000000001', '21000000-0000-0000-0000-000000000001', 1, 'Kickoff call scheduled', true, false, false),
-  ('22000000-0000-0000-0000-000000000002', '21000000-0000-0000-0000-000000000001', 2, 'Requirements worksheet received', true, false, true),
-  ('22000000-0000-0000-0000-000000000003', '21000000-0000-0000-0000-000000000001', 3, 'Primary contacts validated', true, false, false),
-  ('22000000-0000-0000-0000-000000000004', '21000000-0000-0000-0000-000000000002', 1, 'Access roles confirmed', true, false, false),
-  ('22000000-0000-0000-0000-000000000005', '21000000-0000-0000-0000-000000000002', 2, 'Security questionnaire reviewed', true, true, true),
-  ('22000000-0000-0000-0000-000000000006', '21000000-0000-0000-0000-000000000002', 3, 'Data import package uploaded', false, false, true),
-  ('22000000-0000-0000-0000-000000000007', '21000000-0000-0000-0000-000000000003', 1, 'Training session delivered', true, false, false),
-  ('22000000-0000-0000-0000-000000000008', '21000000-0000-0000-0000-000000000003', 2, 'Launch checklist approved', true, true, false),
-  ('22000000-0000-0000-0000-000000000009', '21000000-0000-0000-0000-000000000003', 3, 'Handoff completed', true, false, false),
-  ('22000000-0000-0000-0000-000000000011', '21000000-0000-0000-0000-000000000011', 1, 'MSA and order form verified', true, false, true),
-  ('22000000-0000-0000-0000-000000000012', '21000000-0000-0000-0000-000000000011', 2, 'Security review approved', true, true, true),
-  ('22000000-0000-0000-0000-000000000013', '21000000-0000-0000-0000-000000000011', 3, 'Procurement contacts confirmed', true, false, false),
-  ('22000000-0000-0000-0000-000000000014', '21000000-0000-0000-0000-000000000012', 1, 'SSO configured', true, false, false),
-  ('22000000-0000-0000-0000-000000000015', '21000000-0000-0000-0000-000000000012', 2, 'Sandbox validated', true, false, false),
-  ('22000000-0000-0000-0000-000000000016', '21000000-0000-0000-0000-000000000012', 3, 'Integration smoke test passed', true, false, true),
-  ('22000000-0000-0000-0000-000000000017', '21000000-0000-0000-0000-000000000013', 1, 'Executive sign-off recorded', true, true, false),
-  ('22000000-0000-0000-0000-000000000018', '21000000-0000-0000-0000-000000000013', 2, 'Production cutover completed', true, false, false),
-  ('22000000-0000-0000-0000-000000000019', '21000000-0000-0000-0000-000000000013', 3, 'Hypercare check-in logged', false, false, false),
-  ('22000000-0000-0000-0000-000000000021', '21000000-0000-0000-0000-000000000021', 1, 'Kickoff call scheduled', true, false, false),
-  ('22000000-0000-0000-0000-000000000022', '21000000-0000-0000-0000-000000000021', 2, 'Requirements worksheet received', true, false, true),
-  ('22000000-0000-0000-0000-000000000023', '21000000-0000-0000-0000-000000000021', 3, 'Branding assets received', false, false, true),
-  ('22000000-0000-0000-0000-000000000024', '21000000-0000-0000-0000-000000000021', 4, 'Primary contacts validated', true, false, false),
-  ('22000000-0000-0000-0000-000000000025', '21000000-0000-0000-0000-000000000022', 1, 'Access roles confirmed', true, false, false),
-  ('22000000-0000-0000-0000-000000000026', '21000000-0000-0000-0000-000000000022', 2, 'Security questionnaire reviewed', true, true, true),
-  ('22000000-0000-0000-0000-000000000027', '21000000-0000-0000-0000-000000000022', 3, 'Data import package uploaded', false, false, true),
-  ('22000000-0000-0000-0000-000000000028', '21000000-0000-0000-0000-000000000023', 1, 'Training session delivered', true, false, false),
-  ('22000000-0000-0000-0000-000000000029', '21000000-0000-0000-0000-000000000023', 2, 'Launch checklist approved', true, true, false),
-  ('22000000-0000-0000-0000-000000000030', '21000000-0000-0000-0000-000000000023', 3, 'Handoff completed', true, false, false)
-ON CONFLICT (step_template_id) DO UPDATE
+  ('22100000-0000-0000-0000-000000000001', 'Kickoff call scheduled', true, false, false),
+  ('22100000-0000-0000-0000-000000000002', 'Requirements worksheet received', true, false, true),
+  ('22100000-0000-0000-0000-000000000003', 'Primary contacts validated', true, false, false),
+  ('22100000-0000-0000-0000-000000000004', 'Access roles confirmed', true, false, false),
+  ('22100000-0000-0000-0000-000000000005', 'Security questionnaire reviewed', true, true, true),
+  ('22100000-0000-0000-0000-000000000006', 'Data import package uploaded', false, false, true),
+  ('22100000-0000-0000-0000-000000000007', 'Training session delivered', true, false, false),
+  ('22100000-0000-0000-0000-000000000008', 'Launch checklist approved', true, true, false),
+  ('22100000-0000-0000-0000-000000000009', 'Handoff completed', true, false, false),
+  ('22100000-0000-0000-0000-000000000011', 'MSA and order form verified', true, false, true),
+  ('22100000-0000-0000-0000-000000000012', 'Security review approved', true, true, true),
+  ('22100000-0000-0000-0000-000000000013', 'Procurement contacts confirmed', true, false, false),
+  ('22100000-0000-0000-0000-000000000014', 'SSO configured', true, false, false),
+  ('22100000-0000-0000-0000-000000000015', 'Sandbox validated', true, false, false),
+  ('22100000-0000-0000-0000-000000000016', 'Integration smoke test passed', true, false, true),
+  ('22100000-0000-0000-0000-000000000017', 'Executive sign-off recorded', true, true, false),
+  ('22100000-0000-0000-0000-000000000018', 'Production cutover completed', true, false, false),
+  ('22100000-0000-0000-0000-000000000019', 'Hypercare check-in logged', false, false, false),
+  ('22100000-0000-0000-0000-000000000023', 'Branding assets received', false, false, true)
+ON CONFLICT (step_definition_id) DO UPDATE
 SET
-  phase_template_id = EXCLUDED.phase_template_id,
-  step_order = EXCLUDED.step_order,
   name = EXCLUDED.name,
   is_mandatory = EXCLUDED.is_mandatory,
   requires_approval = EXCLUDED.requires_approval,
   requires_attachment = EXCLUDED.requires_attachment;
+
+UPDATE step_definition
+SET description = 'Task instructions: ' || name || '. Complete this reusable onboarding task according to the phase workflow.'
+WHERE step_definition_id IN (
+  '22100000-0000-0000-0000-000000000001',
+  '22100000-0000-0000-0000-000000000002',
+  '22100000-0000-0000-0000-000000000003',
+  '22100000-0000-0000-0000-000000000004',
+  '22100000-0000-0000-0000-000000000005',
+  '22100000-0000-0000-0000-000000000006',
+  '22100000-0000-0000-0000-000000000007',
+  '22100000-0000-0000-0000-000000000008',
+  '22100000-0000-0000-0000-000000000009',
+  '22100000-0000-0000-0000-000000000011',
+  '22100000-0000-0000-0000-000000000012',
+  '22100000-0000-0000-0000-000000000013',
+  '22100000-0000-0000-0000-000000000014',
+  '22100000-0000-0000-0000-000000000015',
+  '22100000-0000-0000-0000-000000000016',
+  '22100000-0000-0000-0000-000000000017',
+  '22100000-0000-0000-0000-000000000018',
+  '22100000-0000-0000-0000-000000000019',
+  '22100000-0000-0000-0000-000000000023'
+);
+
+INSERT INTO phase_step (
+  phase_step_id,
+  phase_definition_id,
+  step_definition_id,
+  step_order
+)
+VALUES
+  ('22000000-0000-0000-0000-000000000001', '21100000-0000-0000-0000-000000000001', '22100000-0000-0000-0000-000000000001', 1),
+  ('22000000-0000-0000-0000-000000000002', '21100000-0000-0000-0000-000000000001', '22100000-0000-0000-0000-000000000002', 2),
+  ('22000000-0000-0000-0000-000000000003', '21100000-0000-0000-0000-000000000001', '22100000-0000-0000-0000-000000000003', 3),
+  ('22000000-0000-0000-0000-000000000004', '21100000-0000-0000-0000-000000000002', '22100000-0000-0000-0000-000000000004', 1),
+  ('22000000-0000-0000-0000-000000000005', '21100000-0000-0000-0000-000000000002', '22100000-0000-0000-0000-000000000005', 2),
+  ('22000000-0000-0000-0000-000000000006', '21100000-0000-0000-0000-000000000002', '22100000-0000-0000-0000-000000000006', 3),
+  ('22000000-0000-0000-0000-000000000007', '21100000-0000-0000-0000-000000000003', '22100000-0000-0000-0000-000000000007', 1),
+  ('22000000-0000-0000-0000-000000000008', '21100000-0000-0000-0000-000000000003', '22100000-0000-0000-0000-000000000008', 2),
+  ('22000000-0000-0000-0000-000000000009', '21100000-0000-0000-0000-000000000003', '22100000-0000-0000-0000-000000000009', 3),
+  ('22000000-0000-0000-0000-000000000011', '21100000-0000-0000-0000-000000000011', '22100000-0000-0000-0000-000000000011', 1),
+  ('22000000-0000-0000-0000-000000000012', '21100000-0000-0000-0000-000000000011', '22100000-0000-0000-0000-000000000012', 2),
+  ('22000000-0000-0000-0000-000000000013', '21100000-0000-0000-0000-000000000011', '22100000-0000-0000-0000-000000000013', 3),
+  ('22000000-0000-0000-0000-000000000014', '21100000-0000-0000-0000-000000000012', '22100000-0000-0000-0000-000000000014', 1),
+  ('22000000-0000-0000-0000-000000000015', '21100000-0000-0000-0000-000000000012', '22100000-0000-0000-0000-000000000015', 2),
+  ('22000000-0000-0000-0000-000000000016', '21100000-0000-0000-0000-000000000012', '22100000-0000-0000-0000-000000000016', 3),
+  ('22000000-0000-0000-0000-000000000017', '21100000-0000-0000-0000-000000000013', '22100000-0000-0000-0000-000000000017', 1),
+  ('22000000-0000-0000-0000-000000000018', '21100000-0000-0000-0000-000000000013', '22100000-0000-0000-0000-000000000018', 2),
+  ('22000000-0000-0000-0000-000000000019', '21100000-0000-0000-0000-000000000013', '22100000-0000-0000-0000-000000000019', 3),
+  ('22000000-0000-0000-0000-000000000021', '21100000-0000-0000-0000-000000000021', '22100000-0000-0000-0000-000000000001', 1),
+  ('22000000-0000-0000-0000-000000000022', '21100000-0000-0000-0000-000000000021', '22100000-0000-0000-0000-000000000002', 2),
+  ('22000000-0000-0000-0000-000000000023', '21100000-0000-0000-0000-000000000021', '22100000-0000-0000-0000-000000000023', 3),
+  ('22000000-0000-0000-0000-000000000024', '21100000-0000-0000-0000-000000000021', '22100000-0000-0000-0000-000000000003', 4)
+ON CONFLICT (phase_step_id) DO UPDATE
+SET
+  phase_definition_id = EXCLUDED.phase_definition_id,
+  step_definition_id = EXCLUDED.step_definition_id,
+  step_order = EXCLUDED.step_order;
 
 -- Onboarding instances across statuses
 INSERT INTO onboarding_instance (instance_id, client_id, template_id, status, start_date)
@@ -451,20 +536,22 @@ SET
   opened_at = EXCLUDED.opened_at,
   closed_at = EXCLUDED.closed_at;
 
--- Ensure runtime approval/attachment flags reflect step templates for seeded rows.
+-- Ensure runtime approval/attachment flags reflect reusable step definitions for seeded rows.
 UPDATE step_instance si
 SET
-  requires_approval = st.requires_approval,
-  requires_attachment = st.requires_attachment,
+  requires_approval = sd.requires_approval,
+  requires_attachment = sd.requires_attachment,
   approver_user_id = CASE
-    WHEN st.requires_approval THEN c.onboarding_manager_user_id
+    WHEN sd.requires_approval THEN c.onboarding_manager_user_id
     ELSE si.approver_user_id
   END
-FROM step_template st
+FROM phase_step ps
+, step_definition sd
 , phase_instance pi
 , onboarding_instance oi
 , client c
-WHERE si.step_template_id = st.step_template_id
+WHERE si.step_template_id = ps.phase_step_id
+  AND sd.step_definition_id = ps.step_definition_id
   AND pi.phase_instance_id = si.phase_instance_id
   AND oi.instance_id = pi.instance_id
   AND c.client_id = oi.client_id;

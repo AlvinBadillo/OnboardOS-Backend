@@ -10,10 +10,11 @@ ALTER TABLE step_instance
   ADD COLUMN IF NOT EXISTS requires_approval boolean NOT NULL DEFAULT false;
 
 UPDATE step_instance si
-SET requires_approval = st.requires_approval
-FROM step_template st
-WHERE si.step_template_id = st.step_template_id
-  AND si.requires_approval IS DISTINCT FROM st.requires_approval;
+SET requires_approval = sd.requires_approval
+FROM phase_step ps
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+WHERE si.step_template_id = ps.phase_step_id
+  AND si.requires_approval IS DISTINCT FROM sd.requires_approval;
 
 ALTER TABLE step_instance
   ADD COLUMN IF NOT EXISTS approver_user_id uuid NULL REFERENCES app_user(user_id) ON DELETE SET NULL;

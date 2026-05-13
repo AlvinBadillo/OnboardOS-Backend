@@ -9,24 +9,11 @@ WITH seed_users(role_name, name, email) AS (
     ('medido_admin',              'Seed Medido Admin',                      'seed.admin@local.dev'),
     ('medido_admin',              'Seed Medido Admin Two',                  'seed.admin.2@local.dev'),
     ('medido_admin',              'Seed Medido Admin Three',                'seed.admin.3@local.dev'),
-    ('client_admin',    'Seed Client Admin',            'seed.account.manager@local.dev'),
-    ('client_admin',    'Seed Client Admin Two',        'seed.account.manager.2@local.dev'),
-    ('client_admin',    'Seed Client Admin Three',      'seed.account.manager.3@local.dev'),
-    ('client_admin',    'Seed Client Admin Four',       'seed.account.manager.4@local.dev'),
-    ('client_admin',    'Seed Client Admin Five',       'seed.account.manager.5@local.dev'),
     ('medido_onboarding_manager', 'Seed Medido Onboarding Manager',         'seed.onboarding.manager@local.dev'),
     ('medido_onboarding_manager', 'Seed Medido Onboarding Manager Two',     'seed.onboarding.manager.2@local.dev'),
     ('medido_onboarding_manager', 'Seed Medido Onboarding Manager Three',   'seed.onboarding.manager.3@local.dev'),
     ('medido_onboarding_manager', 'Seed Medido Onboarding Manager Four',    'seed.onboarding.manager.4@local.dev'),
-    ('medido_onboarding_manager', 'Seed Medido Onboarding Manager Five',    'seed.onboarding.manager.5@local.dev'),
-    ('client_member',             'Seed Client Member',                     'seed.viewer@local.dev'),
-    ('client_member',             'Seed Client Member Two',                 'seed.viewer.2@local.dev'),
-    ('client_member',             'Seed Client Member Three',               'seed.viewer.3@local.dev'),
-    ('client_member',             'Seed Client Member Four',                'seed.viewer.4@local.dev'),
-    ('client_member',             'Seed Client Member Five',                'seed.viewer.5@local.dev'),
-    ('client_member',             'Seed Client Member Six',                 'seed.viewer.6@local.dev'),
-    ('client_member',             'Seed Client Member Seven',               'seed.viewer.7@local.dev'),
-    ('client_member',             'Seed Client Member Eight',               'seed.viewer.8@local.dev')
+    ('medido_onboarding_manager', 'Seed Medido Onboarding Manager Five',    'seed.onboarding.manager.5@local.dev')
 )
 INSERT INTO app_user (name, email, is_active)
 SELECT su.name, su.email, true
@@ -42,24 +29,11 @@ WITH seed_users(role_name, email) AS (
     ('medido_admin',              'seed.admin@local.dev'),
     ('medido_admin',              'seed.admin.2@local.dev'),
     ('medido_admin',              'seed.admin.3@local.dev'),
-    ('client_admin',    'seed.account.manager@local.dev'),
-    ('client_admin',    'seed.account.manager.2@local.dev'),
-    ('client_admin',    'seed.account.manager.3@local.dev'),
-    ('client_admin',    'seed.account.manager.4@local.dev'),
-    ('client_admin',    'seed.account.manager.5@local.dev'),
     ('medido_onboarding_manager', 'seed.onboarding.manager@local.dev'),
     ('medido_onboarding_manager', 'seed.onboarding.manager.2@local.dev'),
     ('medido_onboarding_manager', 'seed.onboarding.manager.3@local.dev'),
     ('medido_onboarding_manager', 'seed.onboarding.manager.4@local.dev'),
-    ('medido_onboarding_manager', 'seed.onboarding.manager.5@local.dev'),
-    ('client_member',             'seed.viewer@local.dev'),
-    ('client_member',             'seed.viewer.2@local.dev'),
-    ('client_member',             'seed.viewer.3@local.dev'),
-    ('client_member',             'seed.viewer.4@local.dev'),
-    ('client_member',             'seed.viewer.5@local.dev'),
-    ('client_member',             'seed.viewer.6@local.dev'),
-    ('client_member',             'seed.viewer.7@local.dev'),
-    ('client_member',             'seed.viewer.8@local.dev')
+    ('medido_onboarding_manager', 'seed.onboarding.manager.5@local.dev')
 )
 INSERT INTO user_role (user_id, role_id)
 SELECT u.user_id, r.role_id

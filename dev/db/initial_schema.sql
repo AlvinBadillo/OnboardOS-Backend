@@ -131,28 +131,73 @@ CREATE TABLE IF NOT EXISTS onboarding_template (
     UNIQUE (name, version)
 );
 
-CREATE TABLE IF NOT EXISTS phase_template (
-    phase_template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    template_id uuid NOT NULL REFERENCES onboarding_template (template_id) ON DELETE CASCADE,
-    phase_order int NOT NULL,
+CREATE TABLE IF NOT EXISTS phase_definition (
+    phase_definition_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
-    UNIQUE (template_id, phase_order)
+    description text NULL,
+    archived_at timestamptz NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_phase_template_template ON phase_template (template_id);
-
-CREATE TABLE IF NOT EXISTS step_template (
-    step_template_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    phase_template_id uuid NOT NULL REFERENCES phase_template (phase_template_id) ON DELETE CASCADE,
-    step_order int NOT NULL,
+CREATE TABLE IF NOT EXISTS step_definition (
+    step_definition_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     name text NOT NULL,
+    description text NULL,
     is_mandatory boolean NOT NULL DEFAULT true,
     requires_approval boolean NOT NULL DEFAULT false,
     requires_attachment boolean NOT NULL DEFAULT false,
-    UNIQUE (phase_template_id, step_order)
+    archived_at timestamptz NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_step_template_phase_template ON step_template (phase_template_id);
+CREATE TABLE IF NOT EXISTS template_phase (
+    template_phase_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    template_id uuid NOT NULL REFERENCES onboarding_template (template_id) ON DELETE CASCADE,
+    phase_definition_id uuid NOT NULL REFERENCES phase_definition (phase_definition_id) ON DELETE RESTRICT,
+    phase_order int NOT NULL,
+    snapshot_name text NULL,
+    snapshot_description text NULL,
+    snapshot_captured_at timestamptz NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (template_id, phase_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_template_phase_template ON template_phase (template_id);
+CREATE INDEX IF NOT EXISTS idx_template_phase_definition ON template_phase (phase_definition_id);
+CREATE INDEX IF NOT EXISTS idx_template_phase_order ON template_phase (template_id, phase_order);
+
+CREATE TABLE IF NOT EXISTS phase_step (
+    phase_step_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    phase_definition_id uuid NOT NULL REFERENCES phase_definition (phase_definition_id) ON DELETE CASCADE,
+    step_definition_id uuid NOT NULL REFERENCES step_definition (step_definition_id) ON DELETE RESTRICT,
+    step_order int NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (phase_definition_id, step_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_phase_step_phase_definition ON phase_step (phase_definition_id);
+CREATE INDEX IF NOT EXISTS idx_phase_step_step_definition ON phase_step (step_definition_id);
+CREATE INDEX IF NOT EXISTS idx_phase_step_order ON phase_step (phase_definition_id, step_order);
+
+CREATE TABLE IF NOT EXISTS template_phase_step_snapshot (
+    template_phase_step_snapshot_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    template_phase_id uuid NOT NULL REFERENCES template_phase (template_phase_id) ON DELETE CASCADE,
+    phase_step_id uuid NULL REFERENCES phase_step (phase_step_id) ON DELETE SET NULL,
+    step_definition_id uuid NULL REFERENCES step_definition (step_definition_id) ON DELETE SET NULL,
+    step_order int NOT NULL,
+    name text NOT NULL,
+    description text NULL,
+    is_mandatory boolean NOT NULL DEFAULT true,
+    requires_approval boolean NOT NULL DEFAULT false,
+    requires_attachment boolean NOT NULL DEFAULT false,
+    captured_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (template_phase_id, step_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_template_phase_step_snapshot_phase ON template_phase_step_snapshot (template_phase_id);
+CREATE INDEX IF NOT EXISTS idx_template_phase_step_snapshot_definition ON template_phase_step_snapshot (step_definition_id);
 
 CREATE TABLE IF NOT EXISTS onboarding_instance (
     instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -177,7 +222,7 @@ CREATE INDEX IF NOT EXISTS idx_onboarding_instance_template ON onboarding_instan
 CREATE TABLE IF NOT EXISTS phase_instance (
     phase_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     instance_id uuid NOT NULL REFERENCES onboarding_instance (instance_id) ON DELETE CASCADE,
-    phase_template_id uuid NULL REFERENCES phase_template (phase_template_id) ON DELETE RESTRICT,
+    phase_template_id uuid NULL REFERENCES template_phase (template_phase_id) ON DELETE RESTRICT,
     phase_order int NOT NULL DEFAULT 1,
     name text NOT NULL DEFAULT '',
     description text NULL,
@@ -212,8 +257,10 @@ CREATE INDEX IF NOT EXISTS idx_phase_instance_completed_by ON phase_instance (co
 CREATE TABLE IF NOT EXISTS step_instance (
     step_instance_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     phase_instance_id uuid NOT NULL REFERENCES phase_instance (phase_instance_id) ON DELETE CASCADE,
-    step_template_id uuid NULL REFERENCES step_template (step_template_id) ON DELETE SET NULL,
+    step_template_id uuid NULL REFERENCES phase_step (phase_step_id) ON DELETE SET NULL,
     name text NOT NULL DEFAULT '',
+    description text NULL,
+    notes text NULL,
     step_order int NOT NULL DEFAULT 1,
     status text NOT NULL,
     responsibility text NOT NULL,
@@ -248,6 +295,17 @@ ALTER TABLE step_instance
 ALTER TABLE step_instance
     ADD COLUMN IF NOT EXISTS approver_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_step_instance_approver ON step_instance (approver_user_id);
+
+CREATE TABLE IF NOT EXISTS step_instance_notes_audit (
+    audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    step_instance_id uuid NOT NULL REFERENCES step_instance (step_instance_id) ON DELETE CASCADE,
+    previous_notes text NULL,
+    new_notes text NULL,
+    changed_by_user_id uuid NULL REFERENCES app_user (user_id) ON DELETE SET NULL,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_step_instance_notes_audit_step ON step_instance_notes_audit (step_instance_id);
 
 CREATE INDEX idx_onboarding_instance_status ON onboarding_instance (status);
 

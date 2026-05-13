@@ -31,15 +31,19 @@ func NewOnboardingTemplateService(auth OnboardingTemplateAuthorizer, repo Onboar
 }
 
 type CreateOnboardingTemplateTaskInput struct {
-	Name               string
-	IsMandatory        bool
-	RequiresApproval   bool
-	RequiresAttachment bool
+	Name                   string
+	Description            *string
+	IsMandatory            bool
+	RequiresApproval       bool
+	RequiresAttachment     bool
+	SourceStepDefinitionID string
 }
 
 type CreateOnboardingTemplatePhaseInput struct {
-	Name  string
-	Tasks []CreateOnboardingTemplateTaskInput
+	Name                    string
+	Description             *string
+	Tasks                   []CreateOnboardingTemplateTaskInput
+	SourcePhaseDefinitionID string
 }
 
 type CreateOnboardingTemplateInput struct {
@@ -109,14 +113,15 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 	}
 
 	for _, phase := range in.Phases {
-		if strings.TrimSpace(phase.Name) == "" {
+		sourcePhaseDefinitionID := strings.TrimSpace(phase.SourcePhaseDefinitionID)
+		if sourcePhaseDefinitionID == "" && strings.TrimSpace(phase.Name) == "" {
 			return CreateOnboardingTemplateResult{}, models.ErrValidation
 		}
-		if len(phase.Tasks) == 0 {
+		if sourcePhaseDefinitionID == "" && len(phase.Tasks) == 0 {
 			return CreateOnboardingTemplateResult{}, models.ErrValidation
 		}
 		for _, task := range phase.Tasks {
-			if strings.TrimSpace(task.Name) == "" {
+			if strings.TrimSpace(task.SourceStepDefinitionID) == "" && strings.TrimSpace(task.Name) == "" {
 				return CreateOnboardingTemplateResult{}, models.ErrValidation
 			}
 		}
@@ -132,18 +137,39 @@ func (s *OnboardingTemplateService) CreateOnboardingTemplate(ctx context.Context
 
 	phases := make([]data_access.CreateOnboardingTemplatePhaseParams, 0, len(in.Phases))
 	for _, phase := range in.Phases {
+		sourcePhaseDefinitionID := strings.TrimSpace(phase.SourcePhaseDefinitionID)
+		var phaseDescription *string
+		if phase.Description != nil {
+			trimmed := strings.TrimSpace(*phase.Description)
+			if trimmed != "" {
+				phaseDescription = &trimmed
+			}
+		}
 		tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(phase.Tasks))
-		for _, task := range phase.Tasks {
-			tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
-				Name:               strings.TrimSpace(task.Name),
-				IsMandatory:        task.IsMandatory,
-				RequiresApproval:   task.RequiresApproval,
-				RequiresAttachment: task.RequiresAttachment,
-			})
+		if sourcePhaseDefinitionID == "" {
+			for _, task := range phase.Tasks {
+				var description *string
+				if task.Description != nil {
+					trimmed := strings.TrimSpace(*task.Description)
+					if trimmed != "" {
+						description = &trimmed
+					}
+				}
+				tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
+					Name:                   strings.TrimSpace(task.Name),
+					Description:            description,
+					IsMandatory:            task.IsMandatory,
+					RequiresApproval:       task.RequiresApproval,
+					RequiresAttachment:     task.RequiresAttachment,
+					SourceStepDefinitionID: strings.TrimSpace(task.SourceStepDefinitionID),
+				})
+			}
 		}
 		phases = append(phases, data_access.CreateOnboardingTemplatePhaseParams{
-			Name:  strings.TrimSpace(phase.Name),
-			Tasks: tasks,
+			Name:                    strings.TrimSpace(phase.Name),
+			Description:             phaseDescription,
+			Tasks:                   tasks,
+			SourcePhaseDefinitionID: sourcePhaseDefinitionID,
 		})
 	}
 

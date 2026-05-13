@@ -13,7 +13,7 @@ type UserRepository interface {
 	CanListUsers(ctx context.Context, userID string) (bool, error)
 	CanCreateUsers(ctx context.Context, userID string) (bool, error)
 	IsAdmin(ctx context.Context, userID string) (bool, error)
-	ListUsers(ctx context.Context, search string, limit int, offset int) ([]data_access.UserListItem, error)
+	ListUsers(ctx context.Context, search string, clientID string, limit int, offset int) ([]data_access.UserListItem, error)
 	GetUserByID(ctx context.Context, userID string) (data_access.UserListItem, error)
 	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
 	UpdateUserRoles(ctx context.Context, p data_access.UpdateUserRolesParams) (data_access.UserListItem, error)
@@ -31,9 +31,10 @@ func NewUserService(users UserRepository) *UserService {
 }
 
 type ListUsersInput struct {
-	Search string
-	Limit  int
-	Offset int
+	Search   string
+	ClientID string
+	Limit    int
+	Offset   int
 }
 
 type ListUsersResult struct {
@@ -120,7 +121,7 @@ func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in List
 		offset = 0
 	}
 
-	users, err := s.Users.ListUsers(ctx, in.Search, limit, offset)
+	users, err := s.Users.ListUsers(ctx, in.Search, in.ClientID, limit, offset)
 	if err != nil {
 		return ListUsersResult{}, err
 	}
@@ -200,12 +201,27 @@ func (s *UserService) CreateUser(ctx context.Context, actorUserID string, in Cre
 		roles = append(roles, role)
 	}
 
-	if hasPrivilegedUserRole(roles) {
-		isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
-		if err != nil {
-			return CreateUserResult{}, err
+	for _, role := range roles {
+		if !isKnownUserRole(role) {
+			return CreateUserResult{}, models.ErrValidation
 		}
-		if !isAdmin {
+	}
+	if hasClientLinkedUserRole(roles) && clientID == nil {
+		return CreateUserResult{}, models.ErrValidation
+	}
+
+	actor, err := s.Users.GetUserByID(ctx, actorUserID)
+	if err != nil {
+		return CreateUserResult{}, err
+	}
+	if !canCreateUserRoles(actor.Roles, roles) {
+		return CreateUserResult{}, models.ErrForbidden
+	}
+	if isClientAdminScopedActor(actor.Roles) {
+		if !isClientMemberOnlyRoleSet(roles) {
+			return CreateUserResult{}, models.ErrForbidden
+		}
+		if clientID == nil || actor.ClientID == nil || strings.TrimSpace(*actor.ClientID) != *clientID {
 			return CreateUserResult{}, models.ErrForbidden
 		}
 	}
@@ -321,6 +337,70 @@ func (s *UserService) TransferActiveWork(ctx context.Context, actorUserID string
 func hasPrivilegedUserRole(roles []string) bool {
 	for _, role := range roles {
 		if role != "client_member" {
+			return true
+		}
+	}
+	return false
+}
+
+func isKnownUserRole(role string) bool {
+	switch role {
+	case "medido_admin", "medido_onboarding_manager", "client_admin", "client_member":
+		return true
+	default:
+		return false
+	}
+}
+
+func canCreateUserRoles(actorRoles []string, targetRoles []string) bool {
+	actorRoleSet := make(map[string]struct{}, len(actorRoles))
+	for _, role := range actorRoles {
+		actorRoleSet[strings.TrimSpace(strings.ToLower(role))] = struct{}{}
+	}
+	if _, ok := actorRoleSet["medido_admin"]; ok {
+		return true
+	}
+	if _, ok := actorRoleSet["medido_onboarding_manager"]; ok {
+		for _, role := range targetRoles {
+			if role == "medido_admin" {
+				return false
+			}
+		}
+		return true
+	}
+	for _, role := range targetRoles {
+		if role != "client_member" {
+			return false
+		}
+	}
+	return true
+}
+
+func isClientAdminScopedActor(actorRoles []string) bool {
+	actorRoleSet := make(map[string]struct{}, len(actorRoles))
+	for _, role := range actorRoles {
+		actorRoleSet[strings.TrimSpace(strings.ToLower(role))] = struct{}{}
+	}
+	if _, ok := actorRoleSet["medido_admin"]; ok {
+		return false
+	}
+	if _, ok := actorRoleSet["medido_onboarding_manager"]; ok {
+		return false
+	}
+	_, ok := actorRoleSet["client_admin"]
+	return ok
+}
+
+func isClientMemberOnlyRoleSet(roles []string) bool {
+	if len(roles) != 1 {
+		return false
+	}
+	return roles[0] == "client_member"
+}
+
+func hasClientLinkedUserRole(roles []string) bool {
+	for _, role := range roles {
+		if role == "client_admin" || role == "client_member" {
 			return true
 		}
 	}

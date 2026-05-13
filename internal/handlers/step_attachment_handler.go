@@ -17,6 +17,7 @@ type StepAttachmentCreator interface {
 	CreateStepAttachment(ctx context.Context, actorUserID string, in services.CreateStepAttachmentInput) (services.CreateStepAttachmentResult, error)
 	ListStepAttachments(ctx context.Context, actorUserID string, stepInstanceID string) (services.ListStepAttachmentsResult, error)
 	GetStepAttachment(ctx context.Context, actorUserID string, attachmentID string) (services.GetStepAttachmentResult, error)
+	DeleteStepAttachment(ctx context.Context, actorUserID string, attachmentID string) (services.DeleteStepAttachmentResult, error)
 }
 
 type StepAttachmentHTTP struct {
@@ -118,4 +119,28 @@ func (h *StepAttachmentHTTP) GetStepAttachment(c *gin.Context) {
 	c.Header("Content-Type", out.Attachment.ContentType)
 	c.Header("Content-Disposition", "attachment; filename=\""+out.Attachment.FileName+"\"")
 	c.Data(http.StatusOK, out.Attachment.ContentType, out.Content)
+}
+
+func (h *StepAttachmentHTTP) DeleteStepAttachment(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	attachmentID := strings.TrimSpace(c.Param("attachment_id"))
+	_, err := h.Svc.DeleteStepAttachment(c.Request.Context(), actorUserID, attachmentID)
+	if err != nil {
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid attachment_id"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "attachment not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete attachment"})
+		}
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

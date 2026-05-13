@@ -77,11 +77,17 @@ func (s *PhaseInstanceStore) CreatePhaseInstance(ctx context.Context, p CreatePh
 
 	const insertQ = `
 INSERT INTO phase_instance (instance_id, phase_template_id, phase_order, name, status, is_client_specific)
-SELECT oi.instance_id, pt.phase_template_id, pt.phase_order, pt.name, $3, false
+SELECT oi.instance_id,
+       tp.template_phase_id,
+       tp.phase_order,
+       COALESCE(tp.snapshot_name, pd.name),
+       $3,
+       false
 FROM onboarding_instance oi
-JOIN phase_template pt
-  ON pt.phase_template_id = $2::uuid
- AND pt.template_id = oi.template_id
+JOIN template_phase tp
+  ON tp.template_phase_id = $2::uuid
+ AND tp.template_id = oi.template_id
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
 WHERE oi.instance_id = $1::uuid
 RETURNING phase_instance_id::text, phase_template_id::text, phase_order, name, status::text, is_client_specific;
 `
@@ -503,10 +509,7 @@ WHERE instance_id = $1::uuid
 		return CompletePhaseStoreResult{}, fmt.Errorf("evaluate onboarding completion: %w", err)
 	}
 	if totalPhases > 0 && completedPhases == totalPhases {
-		const completeInstanceQ = `
-UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid AND status = 'active';
-`
-		if _, err := tx.Exec(ctx, completeInstanceQ, instanceID); err != nil {
+		if err := completeOnboardingInstanceAndActivateDraftClientTx(ctx, tx, instanceID); err != nil {
 			return CompletePhaseStoreResult{}, fmt.Errorf("auto-complete onboarding: %w", err)
 		}
 		result.OnboardingCompleted = true

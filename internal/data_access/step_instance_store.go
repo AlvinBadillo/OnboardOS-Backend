@@ -38,21 +38,51 @@ SELECT EXISTS (
 	return ok, nil
 }
 
+func (s *StepInstanceStore) CanUpdateAssignedStepStatus(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM step_instance si
+  JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
+  JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+  JOIN app_user u ON u.user_id = $1::uuid
+  JOIN user_role ur ON ur.user_id = u.user_id
+  JOIN role r ON r.role_id = ur.role_id
+  WHERE si.step_instance_id = $2::uuid
+    AND si.owner_user_id = u.user_id
+    AND u.is_active = true
+    AND u.client_id = oi.client_id
+    AND r.name = 'client_member'
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID), strings.TrimSpace(stepInstanceID)).Scan(&ok); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("assigned step status check: %w", err)
+	}
+	return ok, nil
+}
+
 type CreateStepInstanceParams struct {
 	PhaseInstanceID string
 	StepTemplateID  string
 	Status          string
 	Responsibility  string
 	OwnerUserID     *string
+	Notes           *string
 }
 
 type CreateClientStepParams struct {
 	PhaseInstanceID string
 	Name            string
+	Description     *string
 	StepOrder       *int
 	Status          string
 	Responsibility  string
 	OwnerUserID     *string
+	Notes           *string
 }
 
 type CreateStepBlockerParams struct {
@@ -81,6 +111,12 @@ type UpdateStepStatusParams struct {
 	NewStatus        string
 	ChangedByUserID  string
 	CompletionMethod string
+}
+
+type UpdateStepNotesParams struct {
+	StepInstanceID  string
+	Notes           *string
+	ChangedByUserID string
 }
 
 type UpdateStepStatusStoreResult struct {
@@ -165,12 +201,21 @@ func (s *StepInstanceStore) CreateStepInstance(ctx context.Context, p CreateStep
 	if p.OwnerUserID != nil {
 		ownerUserID = strings.TrimSpace(*p.OwnerUserID)
 	}
+	var notes *string
+	if p.Notes != nil {
+		trimmed := strings.TrimSpace(*p.Notes)
+		if trimmed != "" {
+			notes = &trimmed
+		}
+	}
 
 	const insertQ = `
 INSERT INTO step_instance (
   phase_instance_id,
   step_template_id,
   name,
+  description,
+  notes,
   step_order,
   status,
   responsibility,
@@ -183,32 +228,38 @@ INSERT INTO step_instance (
 )
 SELECT
   pi.phase_instance_id,
-  st.step_template_id,
-  st.name,
-  st.step_order,
+  ps.phase_step_id,
+  sd.name,
+  sd.description,
+  $6,
+  ps.step_order,
   $3,
   $4,
-  st.requires_approval,
-  st.requires_attachment,
+  sd.requires_approval,
+  sd.requires_attachment,
   NULLIF($5, '')::uuid,
-  CASE WHEN st.requires_approval THEN c.onboarding_manager_user_id ELSE NULL END,
+  CASE WHEN sd.requires_approval THEN c.onboarding_manager_user_id ELSE NULL END,
   now(),
   NULL
 FROM phase_instance pi
-JOIN step_template st
-  ON st.step_template_id = $2::uuid
- AND st.phase_template_id = pi.phase_template_id
+JOIN template_phase tp ON tp.template_phase_id = pi.phase_template_id
+JOIN phase_step ps
+  ON ps.phase_step_id = $2::uuid
+ AND ps.phase_definition_id = tp.phase_definition_id
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
 JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
 JOIN client c ON c.client_id = oi.client_id
 WHERE pi.phase_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
-	if err := s.DB.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.StepTemplateID, p.Status, p.Responsibility, ownerUserID).Scan(
+	if err := s.DB.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.StepTemplateID, p.Status, p.Responsibility, ownerUserID, notes).Scan(
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -239,6 +290,20 @@ func (s *StepInstanceStore) CreateClientStep(ctx context.Context, p CreateClient
 	ownerUserID := ""
 	if p.OwnerUserID != nil {
 		ownerUserID = strings.TrimSpace(*p.OwnerUserID)
+	}
+	var description *string
+	if p.Description != nil {
+		trimmed := strings.TrimSpace(*p.Description)
+		if trimmed != "" {
+			description = &trimmed
+		}
+	}
+	var notes *string
+	if p.Notes != nil {
+		trimmed := strings.TrimSpace(*p.Notes)
+		if trimmed != "" {
+			notes = &trimmed
+		}
 	}
 
 	tx, err := s.DB.Begin(ctx)
@@ -300,6 +365,8 @@ INSERT INTO step_instance (
   phase_instance_id,
   step_template_id,
   name,
+  description,
+  notes,
   step_order,
   status,
   responsibility,
@@ -314,6 +381,8 @@ VALUES (
   $1::uuid,
   NULL,
   $2,
+  $7,
+  $8,
   $3,
   $4,
   $5,
@@ -324,14 +393,16 @@ VALUES (
   now(),
   NULL
 )
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
-	if err := tx.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.Name, targetOrder, p.Status, p.Responsibility, ownerUserID).Scan(
+	if err := tx.QueryRow(ctx, insertQ, p.PhaseInstanceID, p.Name, targetOrder, p.Status, p.Responsibility, ownerUserID, description, notes).Scan(
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -368,14 +439,13 @@ func (s *StepInstanceStore) CreateStepBlocker(ctx context.Context, p CreateStepB
 	defer tx.Rollback(ctx)
 
 	const sourceStepQ = `
-SELECT step_instance_id::text, phase_instance_id::text, step_order, status::text
+SELECT step_instance_id::text, status::text
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;
 `
-	var sourceStepID, sourcePhaseID, sourceStatus string
-	var sourceStepOrder int
-	if err := tx.QueryRow(ctx, sourceStepQ, p.StepInstanceID).Scan(&sourceStepID, &sourcePhaseID, &sourceStepOrder, &sourceStatus); err != nil {
+	var sourceStepID, sourceStatus string
+	if err := tx.QueryRow(ctx, sourceStepQ, p.StepInstanceID).Scan(&sourceStepID, &sourceStatus); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepBlocker{}, models.ErrNotFound
 		}
@@ -479,35 +549,6 @@ VALUES ($1::uuid, $2, 'blocked', NULLIF($3,'')::uuid, 'system');
 		}
 	}
 
-	const blockDependentsQ = `
-WITH targets AS (
-  SELECT step_instance_id, status::text AS previous_status
-  FROM step_instance
-  WHERE phase_instance_id = $1::uuid
-    AND step_order > $2
-    AND status IN ('not_started', 'in_progress')
-  FOR UPDATE
-), upd AS (
-  UPDATE step_instance si
-  SET status = 'blocked'
-  FROM targets t
-  WHERE si.step_instance_id = t.step_instance_id
-  RETURNING si.step_instance_id, t.previous_status
-)
-INSERT INTO step_status_change_audit (
-  step_instance_id,
-  previous_status,
-  new_status,
-  changed_by_user_id,
-  completion_method
-)
-SELECT u.step_instance_id, u.previous_status, 'blocked', NULLIF($3,'')::uuid, 'system'
-FROM upd u;
-`
-	if _, err := tx.Exec(ctx, blockDependentsQ, sourcePhaseID, sourceStepOrder, p.CreatedByUserID); err != nil {
-		return models.StepBlocker{}, fmt.Errorf("block dependent steps: %w", err)
-	}
-
 	if err := tx.Commit(ctx); err != nil {
 		return models.StepBlocker{}, fmt.Errorf("commit tx: %w", err)
 	}
@@ -539,22 +580,17 @@ SELECT
   sb.blocker_id::text,
   sb.step_instance_id::text,
   sb.status::text,
-  si.phase_instance_id::text,
-  si.step_order,
   si.status::text
 FROM step_blocker sb
 JOIN step_instance si ON si.step_instance_id = sb.step_instance_id
 WHERE sb.blocker_id = $1::uuid
 FOR UPDATE;
 `
-	var blockerID, stepInstanceID, currentStatus, phaseInstanceID, sourceStepStatus string
-	var sourceStepOrder int
+	var blockerID, stepInstanceID, currentStatus, sourceStepStatus string
 	if err := tx.QueryRow(ctx, fetchQ, p.BlockerID).Scan(
 		&blockerID,
 		&stepInstanceID,
 		&currentStatus,
-		&phaseInstanceID,
-		&sourceStepOrder,
 		&sourceStepStatus,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -677,51 +713,6 @@ VALUES ($1::uuid, 'blocked', 'not_started', NULLIF($2,'')::uuid, 'system');
 			}
 		}
 
-		const unblockDependentsQ = `
-WITH blocked_steps AS (
-  SELECT step_instance_id, step_order
-  FROM step_instance
-  WHERE phase_instance_id = $1::uuid
-    AND step_order > $2
-    AND status = 'blocked'
-  FOR UPDATE
-), eligible AS (
-  SELECT bs.step_instance_id
-  FROM blocked_steps bs
-  WHERE NOT EXISTS (
-    SELECT 1
-    FROM step_blocker sb
-    WHERE sb.step_instance_id = bs.step_instance_id
-      AND sb.status IN ('open','in_progress')
-  )
-  AND NOT EXISTS (
-    SELECT 1
-    FROM step_instance prereq
-    JOIN step_blocker sbp ON sbp.step_instance_id = prereq.step_instance_id
-    WHERE prereq.phase_instance_id = $1::uuid
-      AND prereq.step_order < bs.step_order
-      AND sbp.status IN ('open','in_progress')
-  )
-), upd AS (
-  UPDATE step_instance si
-  SET status = 'not_started'
-  FROM eligible e
-  WHERE si.step_instance_id = e.step_instance_id
-  RETURNING si.step_instance_id
-)
-INSERT INTO step_status_change_audit (
-  step_instance_id,
-  previous_status,
-  new_status,
-  changed_by_user_id,
-  completion_method
-)
-SELECT u.step_instance_id, 'blocked', 'not_started', NULLIF($3,'')::uuid, 'system'
-FROM upd u;
-`
-		if _, err := tx.Exec(ctx, unblockDependentsQ, phaseInstanceID, sourceStepOrder, p.ChangedByUserID); err != nil {
-			return models.StepBlocker{}, fmt.Errorf("unblock dependent steps: %w", err)
-		}
 	} else {
 		if sourceStepStatus != "completed" && sourceStepStatus != "skipped" && sourceStepStatus != "blocked" {
 			const blockSourceQ = `
@@ -747,35 +738,6 @@ VALUES ($1::uuid, $2, 'blocked', NULLIF($3,'')::uuid, 'system');
 			if _, err := tx.Exec(ctx, sourceStatusAuditQ, stepInstanceID, sourceStepStatus, p.ChangedByUserID); err != nil {
 				return models.StepBlocker{}, fmt.Errorf("insert source step re-blocked audit: %w", err)
 			}
-		}
-
-		const blockDependentsQ = `
-WITH targets AS (
-  SELECT step_instance_id, status::text AS previous_status
-  FROM step_instance
-  WHERE phase_instance_id = $1::uuid
-    AND step_order > $2
-    AND status IN ('not_started', 'in_progress')
-  FOR UPDATE
-), upd AS (
-  UPDATE step_instance si
-  SET status = 'blocked'
-  FROM targets t
-  WHERE si.step_instance_id = t.step_instance_id
-  RETURNING si.step_instance_id, t.previous_status
-)
-INSERT INTO step_status_change_audit (
-  step_instance_id,
-  previous_status,
-  new_status,
-  changed_by_user_id,
-  completion_method
-)
-SELECT u.step_instance_id, u.previous_status, 'blocked', NULLIF($3,'')::uuid, 'system'
-FROM upd u;
-`
-		if _, err := tx.Exec(ctx, blockDependentsQ, phaseInstanceID, sourceStepOrder, p.ChangedByUserID); err != nil {
-			return models.StepBlocker{}, fmt.Errorf("re-block dependent steps: %w", err)
 		}
 	}
 
@@ -819,7 +781,7 @@ WHERE step_instance_id = $1::uuid;
 UPDATE step_instance
 SET owner_user_id = $2::uuid
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 
 	var out models.StepInstance
@@ -827,6 +789,8 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -874,6 +838,86 @@ VALUES (
 	return out, nil
 }
 
+func (s *StepInstanceStore) UpdateStepNotes(ctx context.Context, p UpdateStepNotesParams) (models.StepInstance, error) {
+	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
+	p.ChangedByUserID = strings.TrimSpace(p.ChangedByUserID)
+
+	var notes *string
+	if p.Notes != nil {
+		trimmed := strings.TrimSpace(*p.Notes)
+		if trimmed != "" {
+			notes = &trimmed
+		}
+	}
+
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return models.StepInstance{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const currentQ = `
+SELECT notes
+FROM step_instance
+WHERE step_instance_id = $1::uuid
+FOR UPDATE;
+`
+	var previousNotes *string
+	if err := tx.QueryRow(ctx, currentQ, p.StepInstanceID).Scan(&previousNotes); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.StepInstance{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.StepInstance{}, models.ErrValidation
+		}
+		return models.StepInstance{}, fmt.Errorf("select step notes: %w", err)
+	}
+
+	const updateQ = `
+UPDATE step_instance
+SET notes = $2
+WHERE step_instance_id = $1::uuid
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+`
+	var out models.StepInstance
+	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, notes).Scan(
+		&out.StepInstanceID,
+		&out.StepTemplateID,
+		&out.Name,
+		&out.Description,
+		&out.Notes,
+		&out.StepOrder,
+		&out.Status,
+		&out.RequiresApproval,
+		&out.RequiresAttachment,
+		&out.Responsibility,
+		&out.OwnerUserID,
+		&out.ApproverUserID,
+		&out.OpenedAt,
+		&out.ClosedAt,
+	); err != nil {
+		return models.StepInstance{}, fmt.Errorf("update step notes: %w", err)
+	}
+
+	const auditQ = `
+INSERT INTO step_instance_notes_audit (
+  step_instance_id,
+  previous_notes,
+  new_notes,
+  changed_by_user_id
+)
+VALUES ($1::uuid, $2, $3, NULLIF($4,'')::uuid);
+`
+	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, previousNotes, notes, p.ChangedByUserID); err != nil {
+		return models.StepInstance{}, fmt.Errorf("insert step notes audit: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.StepInstance{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return out, nil
+}
+
 func (s *StepInstanceStore) UpdateStepStatus(ctx context.Context, p UpdateStepStatusParams) (UpdateStepStatusStoreResult, error) {
 	p.StepInstanceID = strings.TrimSpace(p.StepInstanceID)
 	p.NewStatus = strings.TrimSpace(p.NewStatus)
@@ -887,15 +931,14 @@ func (s *StepInstanceStore) UpdateStepStatus(ctx context.Context, p UpdateStepSt
 	defer tx.Rollback(ctx)
 
 	const fetchQ = `
-SELECT status::text, phase_instance_id::text, step_order, requires_approval, requires_attachment
+SELECT status::text, phase_instance_id::text, requires_approval, requires_attachment
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;
 `
 	var currentStatus, phaseInstanceID string
-	var currentStepOrder int
 	var requiresApproval, requiresAttachment bool
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID, &currentStepOrder, &requiresApproval, &requiresAttachment); err != nil {
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &phaseInstanceID, &requiresApproval, &requiresAttachment); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return UpdateStepStatusStoreResult{}, models.ErrNotFound
 		}
@@ -928,19 +971,13 @@ SELECT EXISTS (
   FROM step_blocker sb
   WHERE sb.step_instance_id = $1::uuid
     AND sb.status IN ('open','in_progress')
-) OR EXISTS (
-  SELECT 1
-  FROM step_instance prereq
-  WHERE prereq.phase_instance_id = $2::uuid
-    AND prereq.step_order < $3
-    AND prereq.status NOT IN ('completed','skipped')
 );
 `
-		var hasUnmetDependencies bool
-		if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID, phaseInstanceID, currentStepOrder).Scan(&hasUnmetDependencies); err != nil {
-			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate step dependencies: %w", err)
+		var hasActiveBlockers bool
+		if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID).Scan(&hasActiveBlockers); err != nil {
+			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate step blockers: %w", err)
 		}
-		if hasUnmetDependencies {
+		if hasActiveBlockers {
 			return UpdateStepStatusStoreResult{}, models.ErrValidation
 		}
 	}
@@ -954,7 +991,7 @@ SET status = $2,
         ELSE closed_at
     END
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order,
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order,
           status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
@@ -962,6 +999,8 @@ RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, st
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -1070,10 +1109,7 @@ WHERE instance_id = $1::uuid
 			return UpdateStepStatusStoreResult{}, fmt.Errorf("evaluate onboarding completion: %w", err)
 		}
 		if totalPhases > 0 && completedPhases == totalPhases {
-			const completeInstanceQ = `
-UPDATE onboarding_instance SET status = 'completed' WHERE instance_id = $1::uuid AND status = 'active';
-`
-			if _, err := tx.Exec(ctx, completeInstanceQ, instanceID); err != nil {
+			if err := completeOnboardingInstanceAndActivateDraftClientTx(ctx, tx, instanceID); err != nil {
 				return UpdateStepStatusStoreResult{}, fmt.Errorf("auto-complete onboarding: %w", err)
 			}
 		}
@@ -1176,13 +1212,15 @@ WHERE si.step_instance_id = $1::uuid;
 UPDATE step_instance
 SET approver_user_id = $2::uuid
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
 	if err := s.DB.QueryRow(ctx, q, p.StepInstanceID, p.ApproverUserID).Scan(
 		&out.StepInstanceID,
 		&out.StepTemplateID,
 		&out.Name,
+		&out.Description,
+		&out.Notes,
 		&out.StepOrder,
 		&out.Status,
 		&out.RequiresApproval,
@@ -1225,9 +1263,7 @@ SELECT
   si.status::text,
   si.requires_approval,
   si.requires_attachment,
-  c.onboarding_manager_user_id::text,
-  si.phase_instance_id::text,
-  si.step_order
+  c.onboarding_manager_user_id::text
 FROM step_instance si
 JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
 JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
@@ -1235,10 +1271,9 @@ JOIN client c ON c.client_id = oi.client_id
 WHERE si.step_instance_id = $1::uuid
 FOR UPDATE;
 `
-	var currentStatus, approverUserID, phaseInstanceID string
+	var currentStatus, approverUserID string
 	var requiresApproval, requiresAttachment bool
-	var stepOrder int
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &requiresAttachment, &approverUserID, &phaseInstanceID, &stepOrder); err != nil {
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &requiresAttachment, &approverUserID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepInstance{}, models.ErrNotFound
 		}
@@ -1266,16 +1301,10 @@ SELECT EXISTS (
   FROM step_blocker sb
   WHERE sb.step_instance_id = $1::uuid
     AND sb.status IN ('open','in_progress')
-) OR EXISTS (
-  SELECT 1
-  FROM step_instance prereq
-  WHERE prereq.phase_instance_id = $2::uuid
-    AND prereq.step_order < $3
-    AND prereq.status NOT IN ('completed','skipped')
 );`
 	var blocked bool
-	if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID, phaseInstanceID, stepOrder).Scan(&blocked); err != nil {
-		return models.StepInstance{}, fmt.Errorf("evaluate submit dependencies: %w", err)
+	if err := tx.QueryRow(ctx, depsQ, p.StepInstanceID).Scan(&blocked); err != nil {
+		return models.StepInstance{}, fmt.Errorf("evaluate submit blockers: %w", err)
 	}
 	if blocked {
 		return models.StepInstance{}, models.ErrValidation
@@ -1305,11 +1334,11 @@ UPDATE step_instance
 SET status = 'submitted',
     closed_at = NULL
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;
 `
 	var out models.StepInstance
 	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID).Scan(
-		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
+		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.Description, &out.Notes, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
 	); err != nil {
 		return models.StepInstance{}, fmt.Errorf("update submitted status: %w", err)
 	}
@@ -1351,13 +1380,13 @@ func (s *StepInstanceStore) DecideStepApproval(ctx context.Context, p DecideStep
 	defer tx.Rollback(ctx)
 
 	const fetchQ = `
-SELECT status::text, requires_approval, approver_user_id::text
+SELECT status::text, requires_approval, approver_user_id::text, phase_instance_id::text
 FROM step_instance
 WHERE step_instance_id = $1::uuid
 FOR UPDATE;`
-	var currentStatus, approverUserID string
+	var currentStatus, approverUserID, phaseInstanceID string
 	var requiresApproval bool
-	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &approverUserID); err != nil {
+	if err := tx.QueryRow(ctx, fetchQ, p.StepInstanceID).Scan(&currentStatus, &requiresApproval, &approverUserID, &phaseInstanceID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.StepInstance{}, models.ErrNotFound
 		}
@@ -1408,10 +1437,10 @@ UPDATE step_instance
 SET status = $2,
     closed_at = CASE WHEN $2 = 'completed' THEN now() ELSE NULL END
 WHERE step_instance_id = $1::uuid
-RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;`
+RETURNING step_instance_id::text, COALESCE(step_template_id::text, ''), name, description, notes, step_order, status::text, requires_approval, requires_attachment, responsibility, owner_user_id::text, approver_user_id::text, opened_at, closed_at;`
 	var out models.StepInstance
 	if err := tx.QueryRow(ctx, updateQ, p.StepInstanceID, newStepStatus).Scan(
-		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
+		&out.StepInstanceID, &out.StepTemplateID, &out.Name, &out.Description, &out.Notes, &out.StepOrder, &out.Status, &out.RequiresApproval, &out.RequiresAttachment, &out.Responsibility, &out.OwnerUserID, &out.ApproverUserID, &out.OpenedAt, &out.ClosedAt,
 	); err != nil {
 		return models.StepInstance{}, fmt.Errorf("update step decision status: %w", err)
 	}
@@ -1428,6 +1457,85 @@ INSERT INTO step_approval_audit (step_instance_id, request_id, action, changed_b
 VALUES ($1::uuid, $2::uuid, $3, NULLIF($4,'')::uuid, NULLIF($5,'')::uuid, NULLIF($6,''));`
 	if _, err := tx.Exec(ctx, auditQ, p.StepInstanceID, requestID, auditAction, p.ChangedByUserID, approverUserID, reason); err != nil {
 		return models.StepInstance{}, fmt.Errorf("insert decision audit: %w", err)
+	}
+
+	if p.Approve {
+		const evalQ = `
+SELECT
+  COUNT(*)::int                                      AS total,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+  COUNT(*) FILTER (WHERE status = 'skipped')::int   AS skipped
+FROM step_instance
+WHERE phase_instance_id = $1::uuid;`
+		var total, completed, skipped int
+		if err := tx.QueryRow(ctx, evalQ, phaseInstanceID).Scan(&total, &completed, &skipped); err != nil {
+			return models.StepInstance{}, fmt.Errorf("evaluate phase completion after approval: %w", err)
+		}
+
+		countable := total - skipped
+		allDone := countable > 0 && completed == countable
+		if allDone {
+			const phaseInfoQ = `
+SELECT status::text, instance_id::text
+FROM phase_instance
+WHERE phase_instance_id = $1::uuid;`
+			var phaseStatus, instanceID string
+			if err := tx.QueryRow(ctx, phaseInfoQ, phaseInstanceID).Scan(&phaseStatus, &instanceID); err != nil {
+				return models.StepInstance{}, fmt.Errorf("select phase after approval: %w", err)
+			}
+
+			if phaseStatus != "completed" {
+				const completePhaseQ = `
+UPDATE phase_instance
+SET status = 'completed', completed_at = now(), completed_by_user_id = NULLIF($2,'')::uuid
+WHERE phase_instance_id = $1::uuid;`
+				if _, err := tx.Exec(ctx, completePhaseQ, phaseInstanceID, p.ChangedByUserID); err != nil {
+					return models.StepInstance{}, fmt.Errorf("auto-complete phase after approval: %w", err)
+				}
+
+				const phaseAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-completed: all tasks done after approval');`
+				if _, err := tx.Exec(ctx, phaseAuditQ, phaseInstanceID, instanceID, p.ChangedByUserID); err != nil {
+					return models.StepInstance{}, fmt.Errorf("insert phase approval auto-complete audit: %w", err)
+				}
+
+				const nextPhaseQ = `
+UPDATE phase_instance
+SET status = 'in_progress'
+WHERE instance_id = $1::uuid
+  AND phase_order = (SELECT phase_order + 1 FROM phase_instance WHERE phase_instance_id = $2::uuid)
+  AND deleted_at IS NULL
+  AND status = 'not_started'
+RETURNING phase_instance_id::text;`
+				var nextPhaseID string
+				if err := tx.QueryRow(ctx, nextPhaseQ, instanceID, phaseInstanceID).Scan(&nextPhaseID); err == nil {
+					const nextAuditQ = `
+INSERT INTO phase_instance_audit (phase_instance_id, instance_id, action, changed_by_user_id, reason)
+VALUES ($1::uuid, $2::uuid, 'updated', NULLIF($3,'')::uuid, 'auto-activated: previous phase completed after approval');`
+					if _, err := tx.Exec(ctx, nextAuditQ, nextPhaseID, instanceID, p.ChangedByUserID); err != nil {
+						return models.StepInstance{}, fmt.Errorf("insert next phase approval activation audit: %w", err)
+					}
+				}
+
+				const allPhasesQ = `
+SELECT
+  COUNT(*)::int                                      AS total_phases,
+  COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_phases
+FROM phase_instance
+WHERE instance_id = $1::uuid
+  AND deleted_at IS NULL;`
+				var totalPhases, completedPhases int
+				if err := tx.QueryRow(ctx, allPhasesQ, instanceID).Scan(&totalPhases, &completedPhases); err != nil {
+					return models.StepInstance{}, fmt.Errorf("evaluate onboarding completion after approval: %w", err)
+				}
+				if totalPhases > 0 && completedPhases == totalPhases {
+					if err := completeOnboardingInstanceAndActivateDraftClientTx(ctx, tx, instanceID); err != nil {
+						return models.StepInstance{}, fmt.Errorf("auto-complete onboarding after approval: %w", err)
+					}
+				}
+			}
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -1456,6 +1564,89 @@ RETURNING attachment_id::text, step_instance_id::text, uploader_user_id::text, f
 		return models.StepAttachment{}, fmt.Errorf("insert step attachment: %w", err)
 	}
 	return out, nil
+}
+
+func (s *StepInstanceStore) CanAccessStepAttachments(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	const q = `
+SELECT EXISTS (
+  SELECT 1
+  FROM step_instance si
+  JOIN phase_instance pi ON pi.phase_instance_id = si.phase_instance_id
+  JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
+  WHERE si.step_instance_id = $2::uuid
+    AND (
+      EXISTS (
+        SELECT 1
+        FROM user_role ur
+        JOIN role r ON r.role_id = ur.role_id
+        WHERE ur.user_id = $1::uuid
+          AND r.name IN ('medido_admin', 'client_admin')
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM user_role ur
+        JOIN role r ON r.role_id = ur.role_id
+        JOIN client c ON c.client_id = oi.client_id
+        WHERE ur.user_id = $1::uuid
+          AND r.name = 'medido_onboarding_manager'
+          AND (c.onboarding_manager_user_id IS NULL OR c.onboarding_manager_user_id = $1::uuid)
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM app_user u
+        WHERE u.user_id = $1::uuid
+          AND u.client_id = oi.client_id
+      )
+    )
+);
+`
+	var ok bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(userID), strings.TrimSpace(stepInstanceID)).Scan(&ok); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("step attachment access check: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *StepInstanceStore) CanAccessStepAttachment(ctx context.Context, userID string, attachmentID string) (bool, error) {
+	const q = `
+SELECT si.step_instance_id::text
+FROM step_attachment sa
+JOIN step_instance si ON si.step_instance_id = sa.step_instance_id
+WHERE sa.attachment_id = $1::uuid;
+`
+	var stepInstanceID string
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(attachmentID)).Scan(&stepInstanceID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("resolve attachment step access: %w", err)
+	}
+	return s.CanAccessStepAttachments(ctx, userID, stepInstanceID)
+}
+
+func (s *StepInstanceStore) StepRequiresAttachment(ctx context.Context, stepInstanceID string) (bool, error) {
+	const q = `
+SELECT requires_attachment
+FROM step_instance
+WHERE step_instance_id = $1::uuid;
+`
+	var requiresAttachment bool
+	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(stepInstanceID)).Scan(&requiresAttachment); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return false, models.ErrValidation
+		}
+		return false, fmt.Errorf("step requires attachment check: %w", err)
+	}
+	return requiresAttachment, nil
 }
 
 func (s *StepInstanceStore) ListStepAttachments(ctx context.Context, stepInstanceID string) ([]models.StepAttachment, error) {
@@ -1498,4 +1689,22 @@ WHERE attachment_id = $1::uuid;`
 		return models.StepAttachment{}, fmt.Errorf("get step attachment: %w", err)
 	}
 	return out, nil
+}
+
+func (s *StepInstanceStore) DeleteStepAttachment(ctx context.Context, attachmentID string) error {
+	attachmentID = strings.TrimSpace(attachmentID)
+	const q = `
+DELETE FROM step_attachment
+WHERE attachment_id = $1::uuid;`
+	tag, err := s.DB.Exec(ctx, q, attachmentID)
+	if err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("delete step attachment: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
 }

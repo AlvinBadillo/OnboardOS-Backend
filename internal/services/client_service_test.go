@@ -286,19 +286,20 @@ func TestClientService_UpdateClient(t *testing.T) {
 		Status:              "draft",
 	}, nil)
 	clients.On("UpdateClient", ctx, actor, data_access.UpdateClientParams{
-		ClientID:              "client-001",
-		Name:                  "Acme Updated",
-		BusinessEmail:         "biz@acme.com",
-		PrimaryContactName:    "Jane",
-		PrimaryContactEmail:   "jane@acme.com",
-		PhoneNumber:           "+1 787 555 1234",
-		CountryRegion:         "PR",
-		SecondaryContactName:  nil,
-		SecondaryContactEmail: nil,
-		TimeZone:              nil,
-		BillingAddress:        nil,
-		Notes:                 nil,
-		Status:                "active",
+		ClientID:                "client-001",
+		Name:                    "Acme Updated",
+		BusinessEmail:           "biz@acme.com",
+		PrimaryContactName:      "Jane",
+		PrimaryContactEmail:     "jane@acme.com",
+		PhoneNumber:             "+1 787 555 1234",
+		CountryRegion:           "PR",
+		SecondaryContactName:    nil,
+		SecondaryContactEmail:   nil,
+		TimeZone:                nil,
+		BillingAddress:          nil,
+		Notes:                   nil,
+		Status:                  "active",
+		OnboardingManagerUserID: nil,
 	}).Return(data_access.ClientDetails{
 		ClientID: "client-001",
 		Name:     "Acme Updated",
@@ -314,4 +315,49 @@ func TestClientService_UpdateClient(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Acme Updated", out.Client.Name)
 	require.Equal(t, "active", out.Client.Status)
+}
+
+func TestClientService_UpdateClient_AssignsOnboardingManager(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	managerID := "manager-123"
+	users := new(MockUserAuthorizer)
+	clients := new(MockClientRepository)
+
+	users.On("CanCreateClient", ctx, actor).Return(true, nil)
+	clients.On("GetClientByID", ctx, actor, "client-001").Return(data_access.ClientDetails{
+		ClientID:            "client-001",
+		Name:                "Acme",
+		BusinessEmail:       "biz@acme.com",
+		PrimaryContactName:  "Jane",
+		PrimaryContactEmail: "jane@acme.com",
+		PhoneNumber:         "+1 787 555 1234",
+		CountryRegion:       "PR",
+		Status:              "active",
+	}, nil)
+	clients.On("UpdateClient", ctx, actor, data_access.UpdateClientParams{
+		ClientID:                "client-001",
+		Name:                    "Acme",
+		BusinessEmail:           "biz@acme.com",
+		PrimaryContactName:      "Jane",
+		PrimaryContactEmail:     "jane@acme.com",
+		PhoneNumber:             "+1 787 555 1234",
+		CountryRegion:           "PR",
+		Status:                  "active",
+		OnboardingManagerUserID: &managerID,
+	}).Return(data_access.ClientDetails{
+		ClientID:                "client-001",
+		Name:                    "Acme",
+		Status:                  "active",
+		OnboardingManagerUserID: &managerID,
+	}, nil)
+
+	svc := NewClientService(users, clients)
+	out, err := svc.UpdateClient(ctx, actor, UpdateClientInput{
+		ClientID:                "client-001",
+		OnboardingManagerUserID: &managerID,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, &managerID, out.Client.OnboardingManagerUserID)
 }

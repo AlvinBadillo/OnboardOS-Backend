@@ -55,7 +55,8 @@ type UpdateClientRequest struct {
 	BillingAddress        *string `json:"billing_address"`
 	Notes                 *string `json:"notes"`
 
-	Status *string `json:"status"`
+	Status                  *string `json:"status"`
+	OnboardingManagerUserID *string `json:"onboarding_manager_user_id"`
 }
 
 var emailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
@@ -315,19 +316,20 @@ func (h *ClientHTTP) UpdateClient(c *gin.Context) {
 	}
 
 	out, err := h.Svc.UpdateClient(c.Request.Context(), actorUserID, services.UpdateClientInput{
-		ClientID:              clientID,
-		Name:                  trimOptionalString(req.Name),
-		BusinessEmail:         trimOptionalString(req.BusinessEmail),
-		PrimaryContactName:    trimOptionalString(req.PrimaryContactName),
-		PrimaryContactEmail:   trimOptionalString(req.PrimaryContactEmail),
-		PhoneNumber:           trimOptionalString(req.PhoneNumber),
-		CountryRegion:         trimOptionalString(req.CountryRegion),
-		SecondaryContactName:  trimOptionalString(req.SecondaryContactName),
-		SecondaryContactEmail: trimOptionalString(req.SecondaryContactEmail),
-		TimeZone:              trimOptionalString(req.TimeZone),
-		BillingAddress:        trimOptionalString(req.BillingAddress),
-		Notes:                 trimOptionalString(req.Notes),
-		Status:                trimOptionalString(req.Status),
+		ClientID:                clientID,
+		Name:                    trimOptionalString(req.Name),
+		BusinessEmail:           trimOptionalString(req.BusinessEmail),
+		PrimaryContactName:      trimOptionalString(req.PrimaryContactName),
+		PrimaryContactEmail:     trimOptionalString(req.PrimaryContactEmail),
+		PhoneNumber:             trimOptionalString(req.PhoneNumber),
+		CountryRegion:           trimOptionalString(req.CountryRegion),
+		SecondaryContactName:    trimOptionalString(req.SecondaryContactName),
+		SecondaryContactEmail:   trimOptionalString(req.SecondaryContactEmail),
+		TimeZone:                trimOptionalString(req.TimeZone),
+		BillingAddress:          trimOptionalString(req.BillingAddress),
+		Notes:                   trimOptionalString(req.Notes),
+		Status:                  trimOptionalString(req.Status),
+		OnboardingManagerUserID: trimOptionalString(req.OnboardingManagerUserID),
 	})
 	if err != nil {
 		switch err {

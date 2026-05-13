@@ -103,19 +103,20 @@ type CreateClientParams struct {
 }
 
 type UpdateClientParams struct {
-	ClientID              string
-	Name                  string
-	BusinessEmail         string
-	PrimaryContactName    string
-	PrimaryContactEmail   string
-	PhoneNumber           string
-	CountryRegion         string
-	SecondaryContactName  *string
-	SecondaryContactEmail *string
-	TimeZone              *string
-	BillingAddress        *string
-	Notes                 *string
-	Status                string
+	ClientID                string
+	Name                    string
+	BusinessEmail           string
+	PrimaryContactName      string
+	PrimaryContactEmail     string
+	PhoneNumber             string
+	CountryRegion           string
+	SecondaryContactName    *string
+	SecondaryContactEmail   *string
+	TimeZone                *string
+	BillingAddress          *string
+	Notes                   *string
+	Status                  string
+	OnboardingManagerUserID *string
 }
 
 func (s *ClientStore) CreateClient(ctx context.Context, p CreateClientParams) (CreatedClient, error) {
@@ -341,6 +342,7 @@ SET
   billing_address = $11,
   notes = $12,
   status = $13,
+  onboarding_manager_user_id = COALESCE(NULLIF($14,'')::uuid, onboarding_manager_user_id),
   updated_at = now()
 WHERE client_id = $1::uuid;
 `
@@ -360,6 +362,7 @@ WHERE client_id = $1::uuid;
 		p.BillingAddress,
 		p.Notes,
 		p.Status,
+		optionalStringValue(p.OnboardingManagerUserID),
 	)
 	if err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
@@ -375,4 +378,11 @@ WHERE client_id = $1::uuid;
 	}
 
 	return s.GetClientByID(ctx, actorUserID, p.ClientID)
+}
+
+func optionalStringValue(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return strings.TrimSpace(*v)
 }

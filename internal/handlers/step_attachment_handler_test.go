@@ -32,6 +32,10 @@ func (m *mockStepAttachmentCreator) GetStepAttachment(ctx context.Context, actor
 	args := m.Called(ctx, actorUserID, attachmentID)
 	return args.Get(0).(services.GetStepAttachmentResult), args.Error(1)
 }
+func (m *mockStepAttachmentCreator) DeleteStepAttachment(ctx context.Context, actorUserID string, attachmentID string) (services.DeleteStepAttachmentResult, error) {
+	args := m.Called(ctx, actorUserID, attachmentID)
+	return args.Get(0).(services.DeleteStepAttachmentResult), args.Error(1)
+}
 
 func setupStepAttachmentRouter(h *StepAttachmentHTTP, withUser bool) *gin.Engine {
 	r := testkit.NewTestRouter()
@@ -40,6 +44,9 @@ func setupStepAttachmentRouter(h *StepAttachmentHTTP, withUser bool) *gin.Engine
 		g.Use(testkit.AttachUser("user-123"))
 	}
 	g.POST("/step-instances/:step_instance_id/attachments", h.UploadStepAttachment)
+	g.GET("/step-instances/:step_instance_id/attachments", h.ListStepAttachments)
+	g.GET("/step-attachments/:attachment_id", h.GetStepAttachment)
+	g.DELETE("/step-attachments/:attachment_id", h.DeleteStepAttachment)
 	return r
 }
 
@@ -91,4 +98,136 @@ func TestUploadStepAttachment_Success(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusCreated, w.Code)
+}
+
+func TestListStepAttachments_Success(t *testing.T) {
+	m := new(mockStepAttachmentCreator)
+	h := &StepAttachmentHTTP{Svc: m}
+	r := setupStepAttachmentRouter(h, true)
+
+	m.On("ListStepAttachments", mock.Anything, "user-123", "step-1").
+		Return(services.ListStepAttachmentsResult{Attachments: []models.StepAttachment{
+			{AttachmentID: "att-1", StepInstanceID: "step-1", FileName: "doc.txt", ContentType: "text/plain", FileSizeBytes: 5},
+		}}, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/step-instances/step-1/attachments", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))
+	require.Len(t, resp, 1)
+	require.Equal(t, "att-1", resp[0]["attachment_id"])
+}
+
+func TestListStepAttachments_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			m := new(mockStepAttachmentCreator)
+			h := &StepAttachmentHTTP{Svc: m}
+			r := setupStepAttachmentRouter(h, true)
+
+			m.On("ListStepAttachments", mock.Anything, "user-123", "step-1").
+				Return(services.ListStepAttachmentsResult{}, tc.err)
+
+			req := httptest.NewRequest(http.MethodGet, "/step-instances/step-1/attachments", nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			require.Equal(t, tc.statusCode, w.Code)
+		})
+	}
+}
+
+func TestGetStepAttachment_Success(t *testing.T) {
+	m := new(mockStepAttachmentCreator)
+	h := &StepAttachmentHTTP{Svc: m}
+	r := setupStepAttachmentRouter(h, true)
+
+	m.On("GetStepAttachment", mock.Anything, "user-123", "att-1").
+		Return(services.GetStepAttachmentResult{
+			Attachment: models.StepAttachment{AttachmentID: "att-1", FileName: "doc.txt", ContentType: "text/plain"},
+			Content:    []byte("hello"),
+		}, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/step-attachments/att-1", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "text/plain", w.Header().Get("Content-Type"))
+	require.Equal(t, "attachment; filename=\"doc.txt\"", w.Header().Get("Content-Disposition"))
+	require.Equal(t, "hello", w.Body.String())
+}
+
+func TestGetStepAttachment_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			m := new(mockStepAttachmentCreator)
+			h := &StepAttachmentHTTP{Svc: m}
+			r := setupStepAttachmentRouter(h, true)
+
+			m.On("GetStepAttachment", mock.Anything, "user-123", "att-1").
+				Return(services.GetStepAttachmentResult{}, tc.err)
+
+			req := httptest.NewRequest(http.MethodGet, "/step-attachments/att-1", nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			require.Equal(t, tc.statusCode, w.Code)
+		})
+	}
+}
+
+func TestDeleteStepAttachment_Success(t *testing.T) {
+	m := new(mockStepAttachmentCreator)
+	h := &StepAttachmentHTTP{Svc: m}
+	r := setupStepAttachmentRouter(h, true)
+
+	m.On("DeleteStepAttachment", mock.Anything, "user-123", "att-1").
+		Return(services.DeleteStepAttachmentResult{Attachment: models.StepAttachment{AttachmentID: "att-1"}}, nil)
+
+	req := httptest.NewRequest(http.MethodDelete, "/step-attachments/att-1", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusNoContent, w.Code)
+}
+
+func TestDeleteStepAttachment_NotFound(t *testing.T) {
+	m := new(mockStepAttachmentCreator)
+	h := &StepAttachmentHTTP{Svc: m}
+	r := setupStepAttachmentRouter(h, true)
+
+	m.On("DeleteStepAttachment", mock.Anything, "user-123", "missing").
+		Return(services.DeleteStepAttachmentResult{}, models.ErrNotFound)
+
+	req := httptest.NewRequest(http.MethodDelete, "/step-attachments/missing", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusNotFound, w.Code)
 }

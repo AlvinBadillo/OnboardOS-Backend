@@ -62,6 +62,35 @@ WHERE user_id = $1::uuid
 	return clientID, nil
 }
 
+func completeOnboardingInstanceAndActivateDraftClientTx(ctx context.Context, tx pgx.Tx, instanceID string) error {
+	const completeInstanceQ = `
+UPDATE onboarding_instance
+SET status = 'completed'
+WHERE instance_id = $1::uuid
+  AND status = 'active'
+RETURNING client_id::text;
+`
+	var clientID string
+	if err := tx.QueryRow(ctx, completeInstanceQ, instanceID).Scan(&clientID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+
+	const activateClientQ = `
+UPDATE client
+SET status = 'active',
+    updated_at = now()
+WHERE client_id = $1::uuid
+  AND status = 'draft';
+`
+	if _, err := tx.Exec(ctx, activateClientQ, clientID); err != nil {
+		return err
+	}
+	return nil
+}
+
 type CreateOnboardingInstanceParams struct {
 	ClientID         string
 	TemplateID       string
@@ -265,12 +294,17 @@ RETURNING instance_id::text;
 		rows.Close()
 	}
 
-	// 2) fetch phase_templates + step_templates for template
+	// 2) fetch frozen published template placements and snapshots
 	const phaseQ = `
-SELECT phase_template_id::text, phase_order, name
-FROM phase_template
-WHERE template_id = $1::uuid
-ORDER BY phase_order ASC;
+SELECT
+  tp.template_phase_id::text,
+  tp.phase_order,
+  COALESCE(tp.snapshot_name, pd.name),
+  COALESCE(tp.snapshot_description, pd.description)
+FROM template_phase tp
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
+WHERE tp.template_id = $1::uuid
+ORDER BY tp.phase_order ASC;
 `
 	phaseRows, err := tx.Query(ctx, phaseQ, p.TemplateID)
 	if err != nil {
@@ -279,14 +313,15 @@ ORDER BY phase_order ASC;
 	defer phaseRows.Close()
 
 	type phaseT struct {
-		id    string
-		order int
-		name  string
+		id          string
+		order       int
+		name        string
+		description *string
 	}
 	phases := []phaseT{}
 	for phaseRows.Next() {
 		var ph phaseT
-		if err := phaseRows.Scan(&ph.id, &ph.order, &ph.name); err != nil {
+		if err := phaseRows.Scan(&ph.id, &ph.order, &ph.name, &ph.description); err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("scan phase_template: %w", err)
 		}
 		phases = append(phases, ph)
@@ -300,19 +335,51 @@ ORDER BY phase_order ASC;
 
 	// 3) create phase_instances and step_instances
 	const insertPhaseInstanceQ = `
-INSERT INTO phase_instance (instance_id, phase_template_id, phase_order, name, status, is_client_specific)
-VALUES ($1::uuid, $2::uuid, $3, $4, $5, false)
-RETURNING phase_instance_id::text, phase_order, name, status::text, phase_template_id::text;
+INSERT INTO phase_instance (instance_id, phase_template_id, phase_order, name, description, status, is_client_specific)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, false)
+RETURNING phase_instance_id::text, phase_order, name, description, status::text, phase_template_id::text;
 `
 	const stepQ = `
-SELECT step_template_id::text, step_order, name, requires_approval, requires_attachment
-FROM step_template
-WHERE phase_template_id = $1::uuid
-ORDER BY step_order ASC;
+SELECT
+  src.phase_step_id,
+  src.step_order,
+  src.name,
+  src.description,
+  src.requires_approval,
+  src.requires_attachment
+FROM (
+  SELECT
+    COALESCE(snap.phase_step_id::text, snap.template_phase_step_snapshot_id::text) AS phase_step_id,
+    snap.step_order,
+    snap.name,
+    snap.description,
+    snap.requires_approval,
+    snap.requires_attachment
+  FROM template_phase tp
+  JOIN onboarding_template ot ON ot.template_id = tp.template_id
+  JOIN template_phase_step_snapshot snap ON snap.template_phase_id = tp.template_phase_id
+  WHERE tp.template_phase_id = $1::uuid
+    AND ot.status = 'published'
+  UNION ALL
+  SELECT
+    ps.phase_step_id::text,
+    ps.step_order,
+    sd.name,
+    sd.description,
+    sd.requires_approval,
+    sd.requires_attachment
+  FROM template_phase tp
+  JOIN onboarding_template ot ON ot.template_id = tp.template_id
+  JOIN phase_step ps ON ps.phase_definition_id = tp.phase_definition_id
+  JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+  WHERE tp.template_phase_id = $1::uuid
+    AND ot.status <> 'published'
+) src
+ORDER BY src.step_order ASC;
 `
 	const insertStepInstanceQ = `
 INSERT INTO step_instance (
-  phase_instance_id, step_template_id, name, step_order, status, responsibility, requires_approval, requires_attachment, approver_user_id, owner_user_id, opened_at, closed_at
+  phase_instance_id, step_template_id, name, description, notes, step_order, status, responsibility, requires_approval, requires_attachment, approver_user_id, owner_user_id, opened_at, closed_at
 )
 VALUES (
   $1::uuid,
@@ -323,8 +390,10 @@ VALUES (
   $6,
   $7,
   $8,
+  $9,
+  $10,
   CASE
-    WHEN $8 THEN (
+    WHEN $9 THEN (
       SELECT c.onboarding_manager_user_id
       FROM phase_instance pi
       JOIN onboarding_instance oi ON oi.instance_id = pi.instance_id
@@ -350,13 +419,14 @@ RETURNING step_instance_id::text, opened_at;
 		var phaseInstanceID string
 		var phaseOrder int
 		var phaseName string
+		var phaseDescription *string
 		var phaseStatus string
 		var phaseTemplateID *string
 		phaseInitialStatus := "not_started"
 		if ph.order == 1 {
 			phaseInitialStatus = firstPhaseStatus
 		}
-		if err := tx.QueryRow(ctx, insertPhaseInstanceQ, inst.InstanceID, ph.id, ph.order, ph.name, phaseInitialStatus).Scan(&phaseInstanceID, &phaseOrder, &phaseName, &phaseStatus, &phaseTemplateID); err != nil {
+		if err := tx.QueryRow(ctx, insertPhaseInstanceQ, inst.InstanceID, ph.id, ph.order, ph.name, ph.description, phaseInitialStatus).Scan(&phaseInstanceID, &phaseOrder, &phaseName, &phaseDescription, &phaseStatus, &phaseTemplateID); err != nil {
 			return models.OnboardingInstance{}, fmt.Errorf("insert phase_instance: %w", err)
 		}
 
@@ -364,6 +434,7 @@ RETURNING step_instance_id::text, opened_at;
 			PhaseInstanceID:  phaseInstanceID,
 			PhaseTemplateID:  phaseTemplateID,
 			Name:             phaseName,
+			Description:      phaseDescription,
 			PhaseOrder:       phaseOrder,
 			Status:           phaseStatus,
 			IsClientSpecific: false,
@@ -374,6 +445,7 @@ RETURNING step_instance_id::text, opened_at;
 			id                 string
 			order              int
 			name               string
+			description        *string
 			requiresApproval   bool
 			requiresAttachment bool
 		}
@@ -387,7 +459,7 @@ RETURNING step_instance_id::text, opened_at;
 
 		for stepRows.Next() {
 			var st stepT
-			if err := stepRows.Scan(&st.id, &st.order, &st.name, &st.requiresApproval, &st.requiresAttachment); err != nil {
+			if err := stepRows.Scan(&st.id, &st.order, &st.name, &st.description, &st.requiresApproval, &st.requiresAttachment); err != nil {
 				stepRows.Close()
 				return models.OnboardingInstance{}, fmt.Errorf("scan step_template: %w", err)
 			}
@@ -416,6 +488,8 @@ RETURNING step_instance_id::text, opened_at;
 				phaseInstanceID,
 				st.id,
 				st.name,
+				st.description,
+				nil,
 				st.order,
 				"not_started",
 				p.Responsibility,
@@ -430,6 +504,8 @@ RETURNING step_instance_id::text, opened_at;
 				StepInstanceID:     stepInstanceID,
 				StepTemplateID:     st.id,
 				Name:               st.name,
+				Description:        st.description,
+				Notes:              nil,
 				StepOrder:          st.order,
 				Status:             "not_started",
 				RequiresApproval:   st.requiresApproval,
@@ -595,6 +671,8 @@ SELECT
   si.step_instance_id::text,
   COALESCE(si.step_template_id::text, ''),
   si.name,
+  si.description,
+  si.notes,
   si.step_order,
   si.status::text,
   si.requires_approval,
@@ -620,6 +698,8 @@ ORDER BY si.step_order ASC;
 				&st.StepInstanceID,
 				&st.StepTemplateID,
 				&st.Name,
+				&st.Description,
+				&st.Notes,
 				&st.StepOrder,
 				&st.Status,
 				&st.RequiresApproval,

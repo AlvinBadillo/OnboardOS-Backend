@@ -12,6 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func trimOptionalString(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
 func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"
@@ -40,8 +51,16 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 	expectedParamsFor := func(in AddPhaseToOnboardingTemplateInput) data_access.AddPhaseToOnboardingTemplateParams {
 		tasks := make([]data_access.CreateOnboardingTemplateTaskParams, 0, len(in.Tasks))
 		for _, task := range in.Tasks {
+			var description *string
+			if task.Description != nil {
+				trimmed := strings.TrimSpace(*task.Description)
+				if trimmed != "" {
+					description = &trimmed
+				}
+			}
 			tasks = append(tasks, data_access.CreateOnboardingTemplateTaskParams{
 				Name:               strings.TrimSpace(task.Name),
+				Description:        description,
 				IsMandatory:        task.IsMandatory,
 				RequiresApproval:   task.RequiresApproval,
 				RequiresAttachment: task.RequiresAttachment,
@@ -49,10 +68,11 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 		}
 
 		return data_access.AddPhaseToOnboardingTemplateParams{
-			TemplateID: strings.TrimSpace(in.TemplateID),
-			Name:       strings.TrimSpace(in.Name),
-			PhaseOrder: in.PhaseOrder,
-			Tasks:      tasks,
+			TemplateID:  strings.TrimSpace(in.TemplateID),
+			Name:        strings.TrimSpace(in.Name),
+			Description: trimOptionalString(in.Description),
+			PhaseOrder:  in.PhaseOrder,
+			Tasks:       tasks,
 		}
 	}
 
@@ -147,6 +167,8 @@ func TestPhaseTemplateService_AddPhaseToOnboardingTemplate_TableDriven(t *testin
 			in: func() AddPhaseToOnboardingTemplateInput {
 				in := cloneInput()
 				in.Name = "  New Phase  "
+				description := "  Phase instructions  "
+				in.Description = &description
 				in.Tasks[0].Name = "  Task 1  "
 				return in
 			}(),
@@ -263,6 +285,8 @@ func TestPhaseTemplateService_UpdatePhaseTemplate(t *testing.T) {
 	ctx := context.Background()
 	actor := "user-123"
 	name := "Renamed Phase"
+	description := " Updated phase description "
+	trimmedDescription := "Updated phase description"
 	order := 2
 
 	auth := new(MockPhaseTemplateAuthorizer)
@@ -271,10 +295,13 @@ func TestPhaseTemplateService_UpdatePhaseTemplate(t *testing.T) {
 	repo.On("UpdatePhaseTemplate", ctx, data_access.UpdatePhaseTemplateParams{
 		PhaseTemplateID: "phase-1",
 		Name:            &name,
+		Description:     &trimmedDescription,
+		DescriptionSet:  true,
 		PhaseOrder:      &order,
 	}).Return(models.OnboardingTemplatePhase{
 		PhaseTemplateID: "phase-1",
 		Name:            "Renamed Phase",
+		Description:     &trimmedDescription,
 		PhaseOrder:      2,
 	}, nil)
 
@@ -282,6 +309,7 @@ func TestPhaseTemplateService_UpdatePhaseTemplate(t *testing.T) {
 	out, err := svc.UpdatePhaseTemplate(ctx, actor, UpdatePhaseTemplateInput{
 		PhaseTemplateID: "phase-1",
 		Name:            &name,
+		Description:     &description,
 		PhaseOrder:      &order,
 	})
 	require.NoError(t, err)

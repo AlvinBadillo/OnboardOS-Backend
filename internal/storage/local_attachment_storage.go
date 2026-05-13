@@ -40,3 +40,11 @@ func (s *LocalAttachmentStorage) Open(_ context.Context, key string) (io.ReadClo
 	}
 	return f, nil
 }
+
+func (s *LocalAttachmentStorage) Delete(_ context.Context, key string) error {
+	path := filepath.Join(s.BaseDir, key)
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("delete attachment file: %w", err)
+	}
+	return nil
+}

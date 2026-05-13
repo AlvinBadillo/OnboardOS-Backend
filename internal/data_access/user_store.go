@@ -147,7 +147,7 @@ SELECT EXISTS (
 	return ok, nil
 }
 
-func (s *UserStore) ListUsers(ctx context.Context, search string, limit int, offset int) ([]UserListItem, error) {
+func (s *UserStore) ListUsers(ctx context.Context, search string, clientID string, limit int, offset int) ([]UserListItem, error) {
 	const q = `
 SELECT
   u.user_id::text,
@@ -164,12 +164,16 @@ WHERE (
   OR lower(u.name) LIKE '%' || lower($1) || '%'
   OR lower(u.email) LIKE '%' || lower($1) || '%'
 )
+AND (
+  $2 = ''
+  OR u.client_id = $2::uuid
+)
 GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id
 ORDER BY u.name ASC, u.email ASC
-LIMIT $2 OFFSET $3;
+LIMIT $3 OFFSET $4;
 `
 
-	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(search), limit, offset)
+	rows, err := s.DB.Query(ctx, q, strings.TrimSpace(search), strings.TrimSpace(clientID), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}

@@ -9,7 +9,7 @@ ALTER TABLE step_instance
 ALTER TABLE step_instance
   ADD CONSTRAINT step_instance_step_template_id_fkey
   FOREIGN KEY (step_template_id)
-  REFERENCES step_template(step_template_id)
+  REFERENCES phase_step(phase_step_id)
   ON DELETE SET NULL;
 
 ALTER TABLE step_instance
@@ -20,10 +20,11 @@ ALTER TABLE step_instance
 
 UPDATE step_instance si
 SET
-  name = st.name,
-  step_order = st.step_order
-FROM step_template st
-WHERE si.step_template_id = st.step_template_id
+  name = sd.name,
+  step_order = ps.step_order
+FROM phase_step ps
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+WHERE si.step_template_id = ps.phase_step_id
   AND (si.name IS NULL OR si.name = '' OR si.step_order IS NULL);
 
 UPDATE step_instance

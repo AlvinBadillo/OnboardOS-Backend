@@ -208,24 +208,30 @@ func TestUpdateClient_OK(t *testing.T) {
 	r := setupClientRouter(h, true)
 
 	mockSvc.
-		On("UpdateClient", mock.Anything, "user-123", mock.AnythingOfType("services.UpdateClientInput")).
+		On("UpdateClient", mock.Anything, "user-123", mock.MatchedBy(func(in services.UpdateClientInput) bool {
+			return in.ClientID == "client-001" &&
+				in.OnboardingManagerUserID != nil &&
+				*in.OnboardingManagerUserID == "manager-123"
+		})).
 		Return(services.UpdateClientResult{
 			Client: data_access.ClientDetails{
-				ClientID: "client-001",
-				Name:     "Acme Updated",
-				Status:   "active",
+				ClientID:                "client-001",
+				Name:                    "Acme Updated",
+				Status:                  "active",
+				OnboardingManagerUserID: ptrString("manager-123"),
 			},
 		}, nil)
 
 	body := testkit.MustJSON(t, map[string]any{
-		"name":                   "Acme Updated",
-		"business_email":         "updated@acme.com",
-		"primary_contact_name":   "Jane Updated",
-		"primary_contact_email":  "jane.updated@acme.com",
-		"phone_number":           "+1 787 555 9999",
-		"country_region":         "US",
-		"secondary_contact_name": "",
-		"status":                 "active",
+		"name":                       "Acme Updated",
+		"business_email":             "updated@acme.com",
+		"primary_contact_name":       "Jane Updated",
+		"primary_contact_email":      "jane.updated@acme.com",
+		"phone_number":               "+1 787 555 9999",
+		"country_region":             "US",
+		"secondary_contact_name":     "",
+		"status":                     "active",
+		"onboarding_manager_user_id": " manager-123 ",
 	})
 
 	w := testkit.DoJSON(t, r, http.MethodPatch, "/clients/client-001", body)
@@ -234,6 +240,7 @@ func TestUpdateClient_OK(t *testing.T) {
 	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
 	require.Equal(t, "Acme Updated", resp["name"])
 	require.Equal(t, "active", resp["status"])
+	require.Equal(t, "manager-123", resp["onboarding_manager_user_id"])
 }
 
 func TestUpdateClient_BadRequest_InvalidStatus(t *testing.T) {
@@ -248,4 +255,8 @@ func TestUpdateClient_BadRequest_InvalidStatus(t *testing.T) {
 	w := testkit.DoJSON(t, r, http.MethodPatch, "/clients/client-001", body)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	mockSvc.AssertNotCalled(t, "UpdateClient")
+}
+
+func ptrString(v string) *string {
+	return &v
 }

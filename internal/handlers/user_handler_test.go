@@ -81,16 +81,17 @@ func TestListUsers_OK(t *testing.T) {
 	clientID := "11111111-1111-1111-1111-111111111111"
 
 	mockSvc.On("ListUsers", mock.Anything, "user-123", services.ListUsersInput{
-		Search: "john",
-		Limit:  10,
-		Offset: 0,
+		Search:   "john",
+		ClientID: clientID,
+		Limit:    10,
+		Offset:   0,
 	}).Return(services.ListUsersResult{
 		Users: []data_access.UserListItem{
 			{UserID: "u-1", Name: "John Doe", Email: "john@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"medido_admin"}},
 		},
 	}, nil)
 
-	w := testkit.DoJSON(t, r, http.MethodGet, "/users?search=john&limit=10&offset=0", nil)
+	w := testkit.DoJSON(t, r, http.MethodGet, "/users?search=john&client_id="+clientID+"&limit=10&offset=0", nil)
 	require.Equal(t, http.StatusOK, w.Code)
 
 	resp := testkit.MustUnmarshal[[]map[string]any](t, testkit.MustBytes(t, w))

@@ -53,10 +53,10 @@ type CreateClientResult struct {
 }
 
 type ListClientsInput struct {
-	Search string
+	Search     string
 	Assignment string
-	Limit  int
-	Offset int
+	Limit      int
+	Offset     int
 }
 
 type ListClientsResult struct {
@@ -83,7 +83,8 @@ type UpdateClientInput struct {
 	BillingAddress        *string
 	Notes                 *string
 
-	Status *string
+	Status                  *string
+	OnboardingManagerUserID *string
 }
 
 type UpdateClientResult struct {
@@ -216,21 +217,23 @@ func (s *ClientService) UpdateClient(ctx context.Context, actorUserID string, in
 	if in.Status != nil {
 		status = *in.Status
 	}
+	onboardingManagerUserID := mergeOptionalString(current.OnboardingManagerUserID, in.OnboardingManagerUserID)
 
 	updated, err := s.Clients.UpdateClient(ctx, actorUserID, data_access.UpdateClientParams{
-		ClientID:              in.ClientID,
-		Name:                  name,
-		BusinessEmail:         businessEmail,
-		PrimaryContactName:    primaryContactName,
-		PrimaryContactEmail:   primaryContactEmail,
-		PhoneNumber:           phoneNumber,
-		CountryRegion:         countryRegion,
-		SecondaryContactName:  mergeOptionalString(current.SecondaryContactName, in.SecondaryContactName),
-		SecondaryContactEmail: mergeOptionalString(current.SecondaryContactEmail, in.SecondaryContactEmail),
-		TimeZone:              mergeOptionalString(current.TimeZone, in.TimeZone),
-		BillingAddress:        mergeOptionalString(current.BillingAddress, in.BillingAddress),
-		Notes:                 mergeOptionalString(current.Notes, in.Notes),
-		Status:                status,
+		ClientID:                in.ClientID,
+		Name:                    name,
+		BusinessEmail:           businessEmail,
+		PrimaryContactName:      primaryContactName,
+		PrimaryContactEmail:     primaryContactEmail,
+		PhoneNumber:             phoneNumber,
+		CountryRegion:           countryRegion,
+		SecondaryContactName:    mergeOptionalString(current.SecondaryContactName, in.SecondaryContactName),
+		SecondaryContactEmail:   mergeOptionalString(current.SecondaryContactEmail, in.SecondaryContactEmail),
+		TimeZone:                mergeOptionalString(current.TimeZone, in.TimeZone),
+		BillingAddress:          mergeOptionalString(current.BillingAddress, in.BillingAddress),
+		Notes:                   mergeOptionalString(current.Notes, in.Notes),
+		Status:                  status,
+		OnboardingManagerUserID: onboardingManagerUserID,
 	})
 	if err != nil {
 		return UpdateClientResult{}, err

@@ -611,9 +611,15 @@ RETURNING template_id::text;
 func insertPhaseTemplateWithoutSteps(t *testing.T, ctx context.Context, pool *pgxpool.Pool, templateID, phaseName string) string {
 	t.Helper()
 	const q = `
-INSERT INTO phase_template (template_id, phase_order, name)
-VALUES ($1::uuid, 1, $2)
-RETURNING phase_template_id::text;
+WITH pd AS (
+  INSERT INTO phase_definition (name)
+  VALUES ($2)
+  RETURNING phase_definition_id
+)
+INSERT INTO template_phase (template_id, phase_definition_id, phase_order)
+SELECT $1::uuid, phase_definition_id, 1
+FROM pd
+RETURNING template_phase_id::text;
 `
 
 	var phaseTemplateID string
@@ -721,7 +727,7 @@ ORDER BY phase_order ASC;
 
 func countTemplatePhases(t *testing.T, ctx context.Context, pool *pgxpool.Pool, templateID string) int {
 	t.Helper()
-	const q = `SELECT count(*) FROM phase_template WHERE template_id = $1::uuid;`
+	const q = `SELECT count(*) FROM template_phase WHERE template_id = $1::uuid;`
 	var c int
 	require.NoError(t, pool.QueryRow(ctx, q, templateID).Scan(&c))
 	return c

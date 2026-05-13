@@ -80,10 +80,10 @@ func main() {
 	}
 
 	startupSQLDir := filepath.Join("dev", "db")
-	if err := config.ApplyStartupSQLFiles(ctx, dbPool, startupSQLDir); err != nil {
+	if err := config.ApplyStartupSQLFiles(ctx, dbPool, startupSQLDir, cfg.StartupSeedMode); err != nil {
 		log.Fatalf("apply startup sql files: %v", err)
 	}
-	log.Printf("startup sql applied from %s", startupSQLDir)
+	log.Printf("startup sql applied from %s with seed mode %s", startupSQLDir, cfg.StartupSeedMode)
 
 	// Wire stores/services (even if you haven't hooked handlers/routes yet)
 	userStore := data_access.NewUserStore(dbPool)
@@ -171,11 +171,16 @@ func main() {
 		protected.POST("/step-instances", stepInstanceHTTP.CreateStepInstance)
 		protected.POST("/phase-instances/:phase_instance_id/steps", stepInstanceHTTP.CreateClientStep)
 		protected.PATCH("/step-instances/:step_instance_id/owner", stepInstanceHTTP.AssignStepOwner)
+		protected.PATCH("/step-instances/:step_instance_id/notes", stepInstanceHTTP.UpdateStepNotes)
 		protected.PATCH("/step-instances/:step_instance_id/status", stepInstanceHTTP.UpdateStepStatus)
+		protected.POST("/step-instances/:step_instance_id/submit", stepInstanceHTTP.SubmitStepForApproval)
+		protected.POST("/step-instances/:step_instance_id/approve", stepInstanceHTTP.ApproveSubmittedStep)
+		protected.POST("/step-instances/:step_instance_id/reject", stepInstanceHTTP.RejectSubmittedStep)
 		protected.POST("/step-instances/:step_instance_id/blockers", stepBlockerHTTP.CreateStepBlocker)
 		protected.POST("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.UploadStepAttachment)
 		protected.GET("/step-instances/:step_instance_id/attachments", stepAttachmentHTTP.ListStepAttachments)
 		protected.GET("/step-attachments/:attachment_id", stepAttachmentHTTP.GetStepAttachment)
+		protected.DELETE("/step-attachments/:attachment_id", stepAttachmentHTTP.DeleteStepAttachment)
 		protected.PATCH("/step-blockers/:blocker_id/status", stepBlockerHTTP.UpdateStepBlockerStatus)
 		protected.POST("/step-blockers/:blocker_id/close", stepBlockerHTTP.CloseStepBlocker)
 

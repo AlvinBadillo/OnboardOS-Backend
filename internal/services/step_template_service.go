@@ -34,6 +34,7 @@ func NewStepTemplateService(auth StepTemplateAuthorizer, repo StepTemplateReposi
 type AddStepToPhaseTemplateInput struct {
 	PhaseTemplateID    string
 	Name               string
+	Description        *string
 	StepOrder          *int
 	IsMandatory        bool
 	RequiresApproval   bool
@@ -45,9 +46,10 @@ type AddStepToPhaseTemplateResult struct {
 }
 
 type ReuseStepToPhaseTemplateInput struct {
-	PhaseTemplateID      string
-	SourceStepTemplateID string
-	StepOrder            *int
+	PhaseTemplateID        string
+	SourceStepTemplateID   string
+	SourceStepDefinitionID string
+	StepOrder              *int
 }
 
 type ReuseStepToPhaseTemplateResult struct {
@@ -65,6 +67,7 @@ type GetStepTemplateByIDResult struct {
 type UpdateStepTemplateInput struct {
 	StepTemplateID     string
 	Name               *string
+	Description        *string
 	IsMandatory        *bool
 	RequiresApproval   *bool
 	RequiresAttachment *bool
@@ -93,6 +96,13 @@ func (s *StepTemplateService) AddStepToPhaseTemplate(ctx context.Context, actorU
 	if phaseTemplateID == "" || name == "" {
 		return AddStepToPhaseTemplateResult{}, models.ErrValidation
 	}
+	var description *string
+	if in.Description != nil {
+		trimmed := strings.TrimSpace(*in.Description)
+		if trimmed != "" {
+			description = &trimmed
+		}
+	}
 	if in.StepOrder != nil && *in.StepOrder < 1 {
 		return AddStepToPhaseTemplateResult{}, models.ErrValidation
 	}
@@ -100,6 +110,7 @@ func (s *StepTemplateService) AddStepToPhaseTemplate(ctx context.Context, actorU
 	step, err := s.Repo.AddStepToPhaseTemplate(ctx, data_access.AddStepToPhaseTemplateParams{
 		PhaseTemplateID:    phaseTemplateID,
 		Name:               name,
+		Description:        description,
 		StepOrder:          in.StepOrder,
 		IsMandatory:        in.IsMandatory,
 		RequiresApproval:   in.RequiresApproval,
@@ -122,7 +133,8 @@ func (s *StepTemplateService) ReuseStepToPhaseTemplate(ctx context.Context, acto
 
 	phaseTemplateID := strings.TrimSpace(in.PhaseTemplateID)
 	sourceStepID := strings.TrimSpace(in.SourceStepTemplateID)
-	if phaseTemplateID == "" || sourceStepID == "" {
+	sourceStepDefinitionID := strings.TrimSpace(in.SourceStepDefinitionID)
+	if phaseTemplateID == "" || (sourceStepID == "" && sourceStepDefinitionID == "") {
 		return ReuseStepToPhaseTemplateResult{}, models.ErrValidation
 	}
 	if in.StepOrder != nil && *in.StepOrder < 1 {
@@ -130,9 +142,10 @@ func (s *StepTemplateService) ReuseStepToPhaseTemplate(ctx context.Context, acto
 	}
 
 	step, err := s.Repo.ReuseStepToPhaseTemplate(ctx, data_access.ReuseStepToPhaseTemplateParams{
-		PhaseTemplateID:      phaseTemplateID,
-		SourceStepTemplateID: sourceStepID,
-		StepOrder:            in.StepOrder,
+		PhaseTemplateID:        phaseTemplateID,
+		SourceStepTemplateID:   sourceStepID,
+		SourceStepDefinitionID: sourceStepDefinitionID,
+		StepOrder:              in.StepOrder,
 	})
 	if err != nil {
 		return ReuseStepToPhaseTemplateResult{}, err
@@ -190,7 +203,7 @@ func (s *StepTemplateService) UpdateStepTemplate(ctx context.Context, actorUserI
 	if stepTemplateID == "" {
 		return UpdateStepTemplateResult{}, models.ErrValidation
 	}
-	if in.Name == nil && in.IsMandatory == nil && in.RequiresApproval == nil && in.RequiresAttachment == nil {
+	if in.Name == nil && in.Description == nil && in.IsMandatory == nil && in.RequiresApproval == nil && in.RequiresAttachment == nil {
 		return UpdateStepTemplateResult{}, models.ErrValidation
 	}
 
@@ -202,10 +215,20 @@ func (s *StepTemplateService) UpdateStepTemplate(ctx context.Context, actorUserI
 		}
 		name = &trimmed
 	}
+	var description *string
+	descriptionSet := in.Description != nil
+	if in.Description != nil {
+		trimmed := strings.TrimSpace(*in.Description)
+		if trimmed != "" {
+			description = &trimmed
+		}
+	}
 
 	step, err := s.Repo.UpdateStepTemplate(ctx, data_access.UpdateStepTemplateParams{
 		StepTemplateID:     stepTemplateID,
 		Name:               name,
+		Description:        description,
+		DescriptionSet:     descriptionSet,
 		IsMandatory:        in.IsMandatory,
 		RequiresApproval:   in.RequiresApproval,
 		RequiresAttachment: in.RequiresAttachment,

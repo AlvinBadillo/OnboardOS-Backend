@@ -85,6 +85,11 @@ func (m *MockStepInstanceRepository) CanManageStepInstances(ctx context.Context,
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockStepInstanceRepository) CanUpdateAssignedStepStatus(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	args := m.Called(ctx, userID, stepInstanceID)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *MockStepInstanceRepository) CreateStepInstance(ctx context.Context, p data_access.CreateStepInstanceParams) (models.StepInstance, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.StepInstance), args.Error(1)
@@ -106,6 +111,11 @@ func (m *MockStepInstanceRepository) IsAssignableStepOwner(ctx context.Context, 
 }
 
 func (m *MockStepInstanceRepository) AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) UpdateStepNotes(ctx context.Context, p data_access.UpdateStepNotesParams) (models.StepInstance, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.StepInstance), args.Error(1)
 }
@@ -138,6 +148,41 @@ func (m *MockStepInstanceRepository) SubmitStepForApproval(ctx context.Context, 
 func (m *MockStepInstanceRepository) DecideStepApproval(ctx context.Context, p data_access.DecideStepApprovalParams) (models.StepInstance, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(models.StepInstance), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) CanAccessStepAttachments(ctx context.Context, userID string, stepInstanceID string) (bool, error) {
+	args := m.Called(ctx, userID, stepInstanceID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) CanAccessStepAttachment(ctx context.Context, userID string, attachmentID string) (bool, error) {
+	args := m.Called(ctx, userID, attachmentID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) StepRequiresAttachment(ctx context.Context, stepInstanceID string) (bool, error) {
+	args := m.Called(ctx, stepInstanceID)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) CreateStepAttachment(ctx context.Context, p data_access.CreateStepAttachmentParams) (models.StepAttachment, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(models.StepAttachment), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) ListStepAttachments(ctx context.Context, stepInstanceID string) ([]models.StepAttachment, error) {
+	args := m.Called(ctx, stepInstanceID)
+	return args.Get(0).([]models.StepAttachment), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) GetStepAttachment(ctx context.Context, attachmentID string) (models.StepAttachment, error) {
+	args := m.Called(ctx, attachmentID)
+	return args.Get(0).(models.StepAttachment), args.Error(1)
+}
+
+func (m *MockStepInstanceRepository) DeleteStepAttachment(ctx context.Context, attachmentID string) error {
+	args := m.Called(ctx, attachmentID)
+	return args.Error(0)
 }
 
 func (m *MockStepInstanceRepository) CanManageStepBlockers(ctx context.Context, userID string) (bool, error) {

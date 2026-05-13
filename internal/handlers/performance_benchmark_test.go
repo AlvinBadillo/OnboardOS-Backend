@@ -183,6 +183,7 @@ func (s benchmarkPhaseInstanceService) CompletePhase(context.Context, string, se
 type benchmarkStepInstanceService struct {
 	createResult         services.CreateStepInstanceResult
 	assignResult         services.AssignStepOwnerResult
+	notesResult          services.UpdateStepNotesResult
 	updateResult         services.UpdateStepStatusResult
 	assignApproverResult services.AssignStepApproverResult
 	submitApprovalResult services.SubmitStepForApprovalResult
@@ -199,6 +200,10 @@ func (s benchmarkStepInstanceService) CreateClientStep(context.Context, string, 
 
 func (s benchmarkStepInstanceService) AssignStepOwner(context.Context, string, services.AssignStepOwnerInput) (services.AssignStepOwnerResult, error) {
 	return s.assignResult, nil
+}
+
+func (s benchmarkStepInstanceService) UpdateStepNotes(context.Context, string, services.UpdateStepNotesInput) (services.UpdateStepNotesResult, error) {
+	return s.notesResult, nil
 }
 
 func (s benchmarkStepInstanceService) UpdateStepStatus(context.Context, string, services.UpdateStepStatusInput) (services.UpdateStepStatusResult, error) {

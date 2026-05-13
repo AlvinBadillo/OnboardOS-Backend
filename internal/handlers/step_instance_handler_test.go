@@ -22,7 +22,11 @@ func setupStepInstanceRouter(h *StepInstanceHTTP, withUser bool) *gin.Engine {
 	group.POST("/step-instances", h.CreateStepInstance)
 	group.POST("/phase-instances/:phase_instance_id/steps", h.CreateClientStep)
 	group.PATCH("/step-instances/:step_instance_id/owner", h.AssignStepOwner)
+	group.PATCH("/step-instances/:step_instance_id/notes", h.UpdateStepNotes)
 	group.PATCH("/step-instances/:step_instance_id/status", h.UpdateStepStatus)
+	group.POST("/step-instances/:step_instance_id/submit", h.SubmitStepForApproval)
+	group.POST("/step-instances/:step_instance_id/approve", h.ApproveSubmittedStep)
+	group.POST("/step-instances/:step_instance_id/reject", h.RejectSubmittedStep)
 	return r
 }
 
@@ -302,6 +306,86 @@ func TestAssignStepOwner_ErrorMapping(t *testing.T) {
 	}
 }
 
+func TestUpdateStepNotes_Unauthorized_NoUserID(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, false)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/notes",
+		testkit.MustJSON(t, map[string]any{"notes": "Runtime notes"}))
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	mockSvc.AssertNotCalled(t, "UpdateStepNotes")
+}
+
+func TestUpdateStepNotes_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	description := "Original template instructions"
+	notes := " Runtime notes "
+	savedNotes := "Runtime notes"
+	mockSvc.
+		On("UpdateStepNotes", mock.Anything, "user-123", services.UpdateStepNotesInput{
+			StepInstanceID: "step-inst-1",
+			Notes:          &notes,
+		}).
+		Return(services.UpdateStepNotesResult{
+			StepInstance: models.StepInstance{
+				StepInstanceID: "step-inst-1",
+				Description:    &description,
+				Notes:          &savedNotes,
+			},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/notes",
+		testkit.MustJSON(t, map[string]any{"notes": notes}))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "step-inst-1", resp["step_instance_id"])
+	require.Equal(t, description, resp["description"])
+	require.Equal(t, savedNotes, resp["notes"])
+}
+
+func TestUpdateStepNotes_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid step notes payload"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to update step notes"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			notes := "Runtime notes"
+			mockSvc.
+				On("UpdateStepNotes", mock.Anything, "user-123", services.UpdateStepNotesInput{
+					StepInstanceID: "step-inst-1",
+					Notes:          &notes,
+				}).
+				Return(services.UpdateStepNotesResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/notes",
+				testkit.MustJSON(t, map[string]any{"notes": notes}))
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
 func TestUpdateStepStatus_Unauthorized_NoUserID(t *testing.T) {
 	mockSvc := new(MockStepInstanceCreator)
 	h := &StepInstanceHTTP{Svc: mockSvc}
@@ -380,6 +464,179 @@ func TestUpdateStepStatus_ErrorMapping(t *testing.T) {
 
 			w := testkit.DoJSON(t, r, http.MethodPatch, "/step-instances/step-inst-1/status",
 				testkit.MustJSON(t, map[string]any{"status": "in_progress"}))
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
+func TestSubmitStepForApproval_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	mockSvc.
+		On("SubmitStepForApproval", mock.Anything, "user-123", services.SubmitStepForApprovalInput{
+			StepInstanceID: "step-inst-1",
+		}).
+		Return(services.SubmitStepForApprovalResult{
+			StepInstance: models.StepInstance{StepInstanceID: "step-inst-1", Status: "submitted"},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/step-instances/step-inst-1/submit", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "step-inst-1", resp["step_instance_id"])
+	require.Equal(t, "submitted", resp["status"])
+}
+
+func TestSubmitStepForApproval_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "attachment required", err: models.ErrAttachmentRequired, statusCode: http.StatusBadRequest, errorText: "attachment required before progression"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid submit transition"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to submit step for approval"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			mockSvc.
+				On("SubmitStepForApproval", mock.Anything, "user-123", services.SubmitStepForApprovalInput{
+					StepInstanceID: "step-inst-1",
+				}).
+				Return(services.SubmitStepForApprovalResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPost, "/step-instances/step-inst-1/submit", nil)
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
+func TestApproveSubmittedStep_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	mockSvc.
+		On("ApproveSubmittedStep", mock.Anything, "user-123", services.DecideStepApprovalInput{
+			StepInstanceID: "step-inst-1",
+		}).
+		Return(services.DecideStepApprovalResult{
+			StepInstance: models.StepInstance{StepInstanceID: "step-inst-1", Status: "completed"},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/step-instances/step-inst-1/approve", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "completed", resp["status"])
+}
+
+func TestApproveSubmittedStep_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid approval transition"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to approve submitted step"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			mockSvc.
+				On("ApproveSubmittedStep", mock.Anything, "user-123", services.DecideStepApprovalInput{
+					StepInstanceID: "step-inst-1",
+				}).
+				Return(services.DecideStepApprovalResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPost, "/step-instances/step-inst-1/approve", nil)
+			require.Equal(t, tc.statusCode, w.Code)
+
+			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+			require.Equal(t, tc.errorText, resp["error"])
+		})
+	}
+}
+
+func TestRejectSubmittedStep_Success200(t *testing.T) {
+	mockSvc := new(MockStepInstanceCreator)
+	h := &StepInstanceHTTP{Svc: mockSvc}
+	r := setupStepInstanceRouter(h, true)
+
+	reason := "needs edits"
+	mockSvc.
+		On("RejectSubmittedStep", mock.Anything, "user-123", services.DecideStepApprovalInput{
+			StepInstanceID: "step-inst-1",
+			Reason:         &reason,
+		}).
+		Return(services.DecideStepApprovalResult{
+			StepInstance: models.StepInstance{StepInstanceID: "step-inst-1", Status: "in_progress"},
+		}, nil)
+
+	w := testkit.DoJSON(t, r, http.MethodPost, "/step-instances/step-inst-1/reject",
+		testkit.MustJSON(t, map[string]any{"reason": " needs edits "}))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))
+	require.Equal(t, "in_progress", resp["status"])
+}
+
+func TestRejectSubmittedStep_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		statusCode int
+		errorText  string
+	}{
+		{name: "forbidden", err: models.ErrForbidden, statusCode: http.StatusForbidden, errorText: "insufficient permissions"},
+		{name: "validation", err: models.ErrValidation, statusCode: http.StatusBadRequest, errorText: "invalid rejection transition"},
+		{name: "not found", err: models.ErrNotFound, statusCode: http.StatusNotFound, errorText: "step instance not found"},
+		{name: "internal", err: assertErr, statusCode: http.StatusInternalServerError, errorText: "failed to reject submitted step"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := new(MockStepInstanceCreator)
+			h := &StepInstanceHTTP{Svc: mockSvc}
+			r := setupStepInstanceRouter(h, true)
+
+			reason := "needs edits"
+			mockSvc.
+				On("RejectSubmittedStep", mock.Anything, "user-123", services.DecideStepApprovalInput{
+					StepInstanceID: "step-inst-1",
+					Reason:         &reason,
+				}).
+				Return(services.DecideStepApprovalResult{}, tc.err)
+
+			w := testkit.DoJSON(t, r, http.MethodPost, "/step-instances/step-inst-1/reject",
+				testkit.MustJSON(t, map[string]any{"reason": reason}))
 			require.Equal(t, tc.statusCode, w.Code)
 
 			resp := testkit.MustUnmarshal[map[string]any](t, testkit.MustBytes(t, w))

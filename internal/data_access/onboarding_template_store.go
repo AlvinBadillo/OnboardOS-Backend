@@ -22,15 +22,19 @@ func NewOnboardingTemplateStore(db *pgxpool.Pool) *OnboardingTemplateStore {
 }
 
 type CreateOnboardingTemplateTaskParams struct {
-	Name               string
-	IsMandatory        bool
-	RequiresApproval   bool
-	RequiresAttachment bool
+	Name                   string
+	Description            *string
+	IsMandatory            bool
+	RequiresApproval       bool
+	RequiresAttachment     bool
+	SourceStepDefinitionID string
 }
 
 type CreateOnboardingTemplatePhaseParams struct {
-	Name  string
-	Tasks []CreateOnboardingTemplateTaskParams
+	Name                    string
+	Description             *string
+	Tasks                   []CreateOnboardingTemplateTaskParams
+	SourcePhaseDefinitionID string
 }
 
 type CreateOnboardingTemplateParams struct {
@@ -109,60 +113,20 @@ RETURNING template_id::text, name, version, status::text, category, created_at;
 		return models.OnboardingTemplate{}, fmt.Errorf("insert onboarding template: %w", err)
 	}
 
-	const insertPhaseTemplateQ = `
-INSERT INTO phase_template (template_id, phase_order, name)
-VALUES ($1::uuid, $2, $3)
-RETURNING phase_template_id::text, phase_order, name;
-`
-
-	const insertStepTemplateQ = `
-INSERT INTO step_template (
-  phase_template_id, step_order, name,
-  is_mandatory, requires_approval, requires_attachment
-)
-VALUES ($1::uuid, $2, $3, $4, $5, $6)
-RETURNING step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment;
-`
-
 	out.Phases = make([]models.OnboardingTemplatePhase, 0, len(p.Phases))
 	for i, phase := range p.Phases {
 		phaseOrder := i + 1
-		var createdPhase models.OnboardingTemplatePhase
-		if err := tx.QueryRow(ctx, insertPhaseTemplateQ, out.TemplateID, phaseOrder, phase.Name).Scan(
-			&createdPhase.PhaseTemplateID,
-			&createdPhase.PhaseOrder,
-			&createdPhase.Name,
-		); err != nil {
-			return models.OnboardingTemplate{}, fmt.Errorf("insert phase template: %w", err)
+		createdPhase, err := insertPhasePlacementWithTasksTx(ctx, tx, out.TemplateID, phase.Name, phase.Description, &phaseOrder, phase.Tasks, phase.SourcePhaseDefinitionID)
+		if err != nil {
+			return models.OnboardingTemplate{}, err
 		}
-
-		createdPhase.Tasks = make([]models.OnboardingTemplateStep, 0, len(phase.Tasks))
-		for j, task := range phase.Tasks {
-			stepOrder := j + 1
-			var createdStep models.OnboardingTemplateStep
-			if err := tx.QueryRow(
-				ctx,
-				insertStepTemplateQ,
-				createdPhase.PhaseTemplateID,
-				stepOrder,
-				task.Name,
-				task.IsMandatory,
-				task.RequiresApproval,
-				task.RequiresAttachment,
-			).Scan(
-				&createdStep.StepTemplateID,
-				&createdStep.StepOrder,
-				&createdStep.Name,
-				&createdStep.IsMandatory,
-				&createdStep.RequiresApproval,
-				&createdStep.RequiresAttachment,
-			); err != nil {
-				return models.OnboardingTemplate{}, fmt.Errorf("insert step template: %w", err)
-			}
-			createdPhase.Tasks = append(createdPhase.Tasks, createdStep)
-		}
-
 		out.Phases = append(out.Phases, createdPhase)
+	}
+
+	if status == "published" {
+		if err := captureTemplateSnapshotsTx(ctx, tx, out.TemplateID); err != nil {
+			return models.OnboardingTemplate{}, err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -216,10 +180,17 @@ WHERE template_id = $1::uuid;
 	}
 
 	const phaseQ = `
-SELECT phase_template_id::text, phase_order, name
-FROM phase_template
-WHERE template_id = $1::uuid
-ORDER BY phase_order ASC;
+SELECT
+  tp.template_phase_id::text,
+  tp.phase_definition_id::text,
+  tp.phase_order,
+  CASE WHEN ot.status = 'published' THEN COALESCE(tp.snapshot_name, pd.name) ELSE pd.name END AS name,
+  CASE WHEN ot.status = 'published' THEN COALESCE(tp.snapshot_description, pd.description) ELSE pd.description END AS description
+FROM template_phase tp
+JOIN onboarding_template ot ON ot.template_id = tp.template_id
+JOIN phase_definition pd ON pd.phase_definition_id = tp.phase_definition_id
+WHERE tp.template_id = $1::uuid
+ORDER BY tp.phase_order ASC;
 `
 	phaseRows, err := s.DB.Query(ctx, phaseQ, templateID)
 	if err != nil {
@@ -232,24 +203,55 @@ ORDER BY phase_order ASC;
 	phaseIndexByID := make(map[string]int)
 	for phaseRows.Next() {
 		var phase models.OnboardingTemplatePhase
-		if err := phaseRows.Scan(&phase.PhaseTemplateID, &phase.PhaseOrder, &phase.Name); err != nil {
+		if err := phaseRows.Scan(&phase.TemplatePhaseID, &phase.PhaseDefinitionID, &phase.PhaseOrder, &phase.Name, &phase.Description); err != nil {
 			return models.OnboardingTemplate{}, fmt.Errorf("scan phase template row: %w", err)
 		}
+		phase.PhaseTemplateID = phase.TemplatePhaseID
 		phase.Tasks = []models.OnboardingTemplateStep{}
 		phases = append(phases, phase)
-		phaseIDs = append(phaseIDs, phase.PhaseTemplateID)
-		phaseIndexByID[phase.PhaseTemplateID] = len(phases) - 1
+		phaseIDs = append(phaseIDs, phase.TemplatePhaseID)
+		phaseIndexByID[phase.TemplatePhaseID] = len(phases) - 1
 	}
 	if err := phaseRows.Err(); err != nil {
 		return models.OnboardingTemplate{}, err
 	}
 
-	const stepQ = `
-SELECT phase_template_id::text, step_template_id::text, step_order, name, is_mandatory, requires_approval, requires_attachment
-FROM step_template
-WHERE phase_template_id = $1::uuid
+	draftStepQ := `
+SELECT
+  $1::uuid::text AS template_phase_id,
+  ps.phase_step_id::text,
+  ps.step_definition_id::text,
+  ps.step_order,
+  sd.name,
+  sd.description,
+  sd.is_mandatory,
+  sd.requires_approval,
+  sd.requires_attachment
+FROM template_phase tp
+JOIN phase_step ps ON ps.phase_definition_id = tp.phase_definition_id
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+WHERE tp.template_phase_id = $1::uuid
+ORDER BY ps.step_order ASC;
+`
+	publishedStepQ := `
+SELECT
+  template_phase_id::text,
+  COALESCE(phase_step_id::text, template_phase_step_snapshot_id::text) AS phase_step_id,
+  COALESCE(step_definition_id::text, '') AS step_definition_id,
+  step_order,
+  name,
+  description,
+  is_mandatory,
+  requires_approval,
+  requires_attachment
+FROM template_phase_step_snapshot
+WHERE template_phase_id = $1::uuid
 ORDER BY step_order ASC;
 `
+	stepQ := draftStepQ
+	if tmpl.Status == "published" {
+		stepQ = publishedStepQ
+	}
 	for _, phaseID := range phaseIDs {
 		stepRows, err := s.DB.Query(ctx, stepQ, phaseID)
 		if err != nil {
@@ -261,9 +263,11 @@ ORDER BY step_order ASC;
 			var step models.OnboardingTemplateStep
 			if err := stepRows.Scan(
 				&phaseTemplateID,
-				&step.StepTemplateID,
+				&step.PhaseStepID,
+				&step.StepDefinitionID,
 				&step.StepOrder,
 				&step.Name,
+				&step.Description,
 				&step.IsMandatory,
 				&step.RequiresApproval,
 				&step.RequiresAttachment,
@@ -271,6 +275,7 @@ ORDER BY step_order ASC;
 				stepRows.Close()
 				return models.OnboardingTemplate{}, fmt.Errorf("scan step template row: %w", err)
 			}
+			step.StepTemplateID = step.PhaseStepID
 			if idx, ok := phaseIndexByID[phaseTemplateID]; ok {
 				phases[idx].Tasks = append(phases[idx].Tasks, step)
 			}
@@ -393,6 +398,16 @@ RETURNING template_id::text;
 }
 
 func (s *OnboardingTemplateStore) PublishOnboardingTemplate(ctx context.Context, templateID string) (models.OnboardingTemplate, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := captureTemplateSnapshotsTx(ctx, tx, strings.TrimSpace(templateID)); err != nil {
+		return models.OnboardingTemplate{}, err
+	}
+
 	const q = `
 UPDATE onboarding_template
 SET status = 'published'
@@ -401,7 +416,7 @@ RETURNING template_id::text, name, version, status::text, category, created_at;
 `
 
 	var tmpl models.OnboardingTemplate
-	if err := s.DB.QueryRow(ctx, q, strings.TrimSpace(templateID)).Scan(
+	if err := tx.QueryRow(ctx, q, strings.TrimSpace(templateID)).Scan(
 		&tmpl.TemplateID,
 		&tmpl.Name,
 		&tmpl.Version,
@@ -421,6 +436,71 @@ RETURNING template_id::text, name, version, status::text, category, created_at;
 		return models.OnboardingTemplate{}, fmt.Errorf("publish onboarding template: %w", err)
 	}
 
-	tmpl.Phases = []models.OnboardingTemplatePhase{}
-	return tmpl, nil
+	if err := tx.Commit(ctx); err != nil {
+		return models.OnboardingTemplate{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return s.GetOnboardingTemplateByID(ctx, tmpl.TemplateID)
+}
+
+func captureTemplateSnapshotsTx(ctx context.Context, tx pgx.Tx, templateID string) error {
+	const phaseSnapshotQ = `
+UPDATE template_phase tp
+SET snapshot_name = pd.name,
+    snapshot_description = pd.description,
+    snapshot_captured_at = now()
+FROM phase_definition pd
+WHERE tp.phase_definition_id = pd.phase_definition_id
+  AND tp.template_id = $1::uuid;
+`
+	if _, err := tx.Exec(ctx, phaseSnapshotQ, templateID); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("capture phase snapshots: %w", err)
+	}
+
+	const clearStepSnapshotsQ = `
+DELETE FROM template_phase_step_snapshot
+WHERE template_phase_id IN (
+  SELECT template_phase_id
+  FROM template_phase
+  WHERE template_id = $1::uuid
+);
+`
+	if _, err := tx.Exec(ctx, clearStepSnapshotsQ, templateID); err != nil {
+		return fmt.Errorf("clear step snapshots: %w", err)
+	}
+
+	const insertStepSnapshotsQ = `
+INSERT INTO template_phase_step_snapshot (
+  template_phase_id,
+  phase_step_id,
+  step_definition_id,
+  step_order,
+  name,
+  description,
+  is_mandatory,
+  requires_approval,
+  requires_attachment
+)
+SELECT
+  tp.template_phase_id,
+  ps.phase_step_id,
+  sd.step_definition_id,
+  ps.step_order,
+  sd.name,
+  sd.description,
+  sd.is_mandatory,
+  sd.requires_approval,
+  sd.requires_attachment
+FROM template_phase tp
+JOIN phase_step ps ON ps.phase_definition_id = tp.phase_definition_id
+JOIN step_definition sd ON sd.step_definition_id = ps.step_definition_id
+WHERE tp.template_id = $1::uuid
+ORDER BY tp.phase_order ASC, ps.step_order ASC;
+`
+	if _, err := tx.Exec(ctx, insertStepSnapshotsQ, templateID); err != nil {
+		return fmt.Errorf("insert step snapshots: %w", err)
+	}
+	return nil
 }
