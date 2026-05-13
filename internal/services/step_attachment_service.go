@@ -93,8 +93,12 @@ func allowedAttachmentByNameAndType(name, ct string) bool {
 
 func (s *StepAttachmentService) CreateStepAttachment(ctx context.Context, actorUserID string, in CreateStepAttachmentInput) (CreateStepAttachmentResult, error) {
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
-	name := filepath.Base(strings.TrimSpace(in.FileName))
-	if stepInstanceID == "" || name == "" {
+	rawName := strings.TrimSpace(in.FileName)
+	if stepInstanceID == "" || rawName == "" {
+		return CreateStepAttachmentResult{}, models.ErrValidation
+	}
+	name := filepath.Base(rawName)
+	if name == "." || name == string(filepath.Separator) {
 		return CreateStepAttachmentResult{}, models.ErrValidation
 	}
 
