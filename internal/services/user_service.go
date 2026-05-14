@@ -106,7 +106,17 @@ func (s *UserService) ListUsers(ctx context.Context, actorUserID string, in List
 		return ListUsersResult{}, err
 	}
 	if !allowed {
-		return ListUsersResult{}, models.ErrForbidden
+		actor, err := s.Users.GetUserByID(ctx, actorUserID)
+		if err != nil {
+			return ListUsersResult{}, err
+		}
+		if !hasUserRole(actor.Roles, "client_member") || actor.ClientID == nil || strings.TrimSpace(*actor.ClientID) == "" {
+			return ListUsersResult{}, models.ErrForbidden
+		}
+		requestedClientID := strings.TrimSpace(in.ClientID)
+		if requestedClientID == "" || requestedClientID != strings.TrimSpace(*actor.ClientID) {
+			return ListUsersResult{}, models.ErrForbidden
+		}
 	}
 
 	limit := in.Limit
@@ -337,6 +347,15 @@ func (s *UserService) TransferActiveWork(ctx context.Context, actorUserID string
 func hasPrivilegedUserRole(roles []string) bool {
 	for _, role := range roles {
 		if role != "client_member" {
+			return true
+		}
+	}
+	return false
+}
+
+func hasUserRole(roles []string, wanted string) bool {
+	for _, role := range roles {
+		if strings.TrimSpace(strings.ToLower(role)) == wanted {
 			return true
 		}
 	}

@@ -569,6 +569,32 @@ func TestStepInstanceService_UpdateStepNotes(t *testing.T) {
 	require.Equal(t, notes, *out.StepInstance.Notes)
 }
 
+func TestStepInstanceService_UpdateStepNotes_AssignedClientMember(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	notes := "I uploaded the requested worksheet."
+
+	repo := new(MockStepInstanceRepository)
+	repo.On("CanManageStepInstances", ctx, actor).Return(false, nil)
+	repo.On("CanUpdateAssignedStepStatus", ctx, actor, "step-1").Return(true, nil)
+	repo.On("UpdateStepNotes", ctx, data_access.UpdateStepNotesParams{
+		StepInstanceID:  "step-1",
+		Notes:           &notes,
+		ChangedByUserID: actor,
+	}).Return(models.StepInstance{
+		StepInstanceID: "step-1",
+		Notes:          &notes,
+	}, nil)
+
+	svc := NewStepInstanceService(repo)
+	out, err := svc.UpdateStepNotes(ctx, actor, UpdateStepNotesInput{
+		StepInstanceID: "step-1",
+		Notes:          &notes,
+	})
+	require.NoError(t, err)
+	require.Equal(t, notes, *out.StepInstance.Notes)
+}
+
 func ptrString(v string) *string {
 	return &v
 }

@@ -403,21 +403,11 @@ func (s *StepInstanceService) AssignStepOwner(ctx context.Context, actorUserID s
 }
 
 func (s *StepInstanceService) UpdateStepNotes(ctx context.Context, actorUserID string, in UpdateStepNotesInput) (UpdateStepNotesResult, error) {
-	allowed, err := s.Steps.CanManageStepInstances(ctx, actorUserID)
-	if err != nil {
-		return UpdateStepNotesResult{}, err
-	}
-	if !allowed {
-		return UpdateStepNotesResult{}, models.ErrForbidden
-	}
-
 	stepInstanceID := strings.TrimSpace(in.StepInstanceID)
 	if stepInstanceID == "" {
 		return UpdateStepNotesResult{}, models.ErrValidation
 	}
-	if err := requireRuntimeMutationScope(ctx, s.Authz, actorUserID, func(auth RuntimeMutationAuthorizer) (bool, error) {
-		return auth.CanMutateStepInstanceRuntime(ctx, actorUserID, stepInstanceID)
-	}); err != nil {
+	if err := s.canUpdateStepStatus(ctx, actorUserID, stepInstanceID); err != nil {
 		return UpdateStepNotesResult{}, err
 	}
 

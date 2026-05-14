@@ -108,9 +108,57 @@ func TestUserService_ListUsers_Forbidden(t *testing.T) {
 	repo := new(mockUserRepository)
 
 	repo.On("CanListUsers", ctx, actor).Return(false, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{UserID: actor, IsActive: true}, nil)
 
 	svc := NewUserService(repo)
 	_, err := svc.ListUsers(ctx, actor, ListUsersInput{})
+	require.ErrorIs(t, err, models.ErrForbidden)
+	repo.AssertNotCalled(t, "ListUsers")
+}
+
+func TestUserService_ListUsers_ClientLinkedActorCanListOwnClient(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	clientID := "11111111-1111-1111-1111-111111111111"
+	repo := new(mockUserRepository)
+
+	repo.On("CanListUsers", ctx, actor).Return(false, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID:   actor,
+		Name:     "Client Member",
+		Email:    "member@example.com",
+		IsActive: true,
+		ClientID: &clientID,
+		Roles:    []string{"client_member"},
+	}, nil)
+	repo.On("ListUsers", ctx, "", clientID, 50, 0).Return([]data_access.UserListItem{
+		{UserID: actor, Name: "Client Member", Email: "member@example.com", IsActive: true, ClientID: &clientID, Roles: []string{"client_member"}},
+	}, nil)
+
+	svc := NewUserService(repo)
+	out, err := svc.ListUsers(ctx, actor, ListUsersInput{ClientID: clientID})
+	require.NoError(t, err)
+	require.Len(t, out.Users, 1)
+	require.Equal(t, actor, out.Users[0].UserID)
+}
+
+func TestUserService_ListUsers_ClientLinkedActorCannotListOtherClient(t *testing.T) {
+	ctx := context.Background()
+	actor := "user-123"
+	clientID := "11111111-1111-1111-1111-111111111111"
+	otherClientID := "22222222-2222-2222-2222-222222222222"
+	repo := new(mockUserRepository)
+
+	repo.On("CanListUsers", ctx, actor).Return(false, nil)
+	repo.On("GetUserByID", ctx, actor).Return(data_access.UserListItem{
+		UserID:   actor,
+		IsActive: true,
+		ClientID: &clientID,
+		Roles:    []string{"client_member"},
+	}, nil)
+
+	svc := NewUserService(repo)
+	_, err := svc.ListUsers(ctx, actor, ListUsersInput{ClientID: otherClientID})
 	require.ErrorIs(t, err, models.ErrForbidden)
 	repo.AssertNotCalled(t, "ListUsers")
 }
