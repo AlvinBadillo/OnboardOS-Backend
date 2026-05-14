@@ -199,7 +199,7 @@ SELECT EXISTS (
           FROM user_role actor_ur
           JOIN role actor_r ON actor_r.role_id = actor_ur.role_id
           WHERE actor_ur.user_id = $3::uuid
-            AND actor_r.name = 'medido_admin'
+            AND actor_r.name IN ('medido_admin', 'medido_onboarding_manager')
         )
         AND EXISTS (
           SELECT 1

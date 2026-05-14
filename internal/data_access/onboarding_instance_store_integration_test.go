@@ -487,7 +487,11 @@ RETURNING client_id::text;
 
 	assignableUnlinkedInternal, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, unlinkedInternalID, actorUserID)
 	require.NoError(t, err)
-	require.False(t, assignableUnlinkedInternal)
+	require.True(t, assignableUnlinkedInternal)
+
+	assignableSelf, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, actorUserID, actorUserID)
+	require.NoError(t, err)
+	require.True(t, assignableSelf)
 
 	assignableUnlinkedInternalForAdmin, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, unlinkedInternalID, adminActorID)
 	require.NoError(t, err)
