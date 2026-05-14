@@ -181,25 +181,7 @@ SELECT EXISTS (
       WHERE ur.user_id = u.user_id
     )
     AND oi.client_id IS NOT NULL
-    AND (
-      EXISTS (
-        SELECT 1
-        FROM user_role ur
-        JOIN role r ON r.role_id = ur.role_id
-        WHERE ur.user_id = u.user_id
-          AND r.name IN ('medido_admin', 'medido_onboarding_manager')
-      )
-      OR (
-        u.client_id = oi.client_id
-        AND EXISTS (
-          SELECT 1
-          FROM user_role ur
-          JOIN role r ON r.role_id = ur.role_id
-          WHERE ur.user_id = u.user_id
-            AND r.name IN ('client_admin', 'client_member')
-        )
-      )
-    )
+    AND u.client_id = oi.client_id
 );
 `
 

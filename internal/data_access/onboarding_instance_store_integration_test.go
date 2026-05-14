@@ -431,6 +431,7 @@ func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
 	ownerTwoID := insertIntegrationUser(t, ctx, pool, "owner-two")
 	ownerClientMemberID := insertIntegrationUser(t, ctx, pool, "owner-client-member")
 	otherClientMemberID := insertIntegrationUser(t, ctx, pool, "owner-other-client-member")
+	unlinkedInternalID := insertIntegrationUser(t, ctx, pool, "owner-unlinked-internal")
 	ownerNoRoleID := insertIntegrationUser(t, ctx, pool, "owner-no-role")
 	var otherClientID string
 	err = pool.QueryRow(ctx, `
@@ -460,7 +461,10 @@ RETURNING client_id::text;
 	assignRoleToUser(t, ctx, pool, ownerTwoID, "medido_admin")
 	assignRoleToUser(t, ctx, pool, ownerClientMemberID, "client_member")
 	assignRoleToUser(t, ctx, pool, otherClientMemberID, "client_member")
+	assignRoleToUser(t, ctx, pool, unlinkedInternalID, "medido_onboarding_manager")
 	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, ownerOneID, clientID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, ownerTwoID, clientID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, ownerClientMemberID, clientID)
 	require.NoError(t, err)
@@ -478,6 +482,10 @@ RETURNING client_id::text;
 	assignableOtherClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, otherClientMemberID)
 	require.NoError(t, err)
 	require.False(t, assignableOtherClientMember)
+
+	assignableUnlinkedInternal, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, unlinkedInternalID)
+	require.NoError(t, err)
+	require.False(t, assignableUnlinkedInternal)
 
 	assignableNoRole, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerNoRoleID)
 	require.NoError(t, err)
