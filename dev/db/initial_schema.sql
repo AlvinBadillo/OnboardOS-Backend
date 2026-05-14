@@ -9,10 +9,12 @@ CREATE TABLE IF NOT EXISTS app_user (
     email text NOT NULL UNIQUE,
     password_hash text NULL,
     is_active boolean NOT NULL DEFAULT true,
-    client_id uuid NULL
+    client_id uuid NULL,
+    deleted_at timestamptz NULL
 );
 
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS password_hash text NULL;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL;
 
 CREATE TABLE IF NOT EXISTS client (
     client_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -61,6 +63,7 @@ BEGIN
 END $$;
 
 CREATE INDEX IF NOT EXISTS idx_app_user_client_id ON app_user (client_id);
+CREATE INDEX IF NOT EXISTS idx_app_user_deleted_at ON app_user (deleted_at);
 
 CREATE TABLE IF NOT EXISTS role (
     role_id uuid PRIMARY KEY DEFAULT gen_random_uuid (),

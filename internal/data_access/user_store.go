@@ -177,7 +177,8 @@ SELECT
 FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
 LEFT JOIN role r ON r.role_id = ur.role_id
-WHERE (
+WHERE u.deleted_at IS NULL
+AND (
   $1 = ''
   OR lower(u.name) LIKE '%' || lower($1) || '%'
   OR lower(u.email) LIKE '%' || lower($1) || '%'
@@ -221,6 +222,7 @@ FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
 LEFT JOIN role r ON r.role_id = ur.role_id
 WHERE u.user_id = $1::uuid
+  AND u.deleted_at IS NULL
 GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
 `
 	var out UserListItem
@@ -318,6 +320,7 @@ FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
 LEFT JOIN role r ON r.role_id = ur.role_id
 WHERE u.user_id = $1::uuid
+  AND u.deleted_at IS NULL
 GROUP BY u.user_id;
 `
 	if err := tx.QueryRow(ctx, previousRolesQ, userID).Scan(&previousRoles); err != nil {
@@ -399,6 +402,7 @@ FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
 LEFT JOIN role r ON r.role_id = ur.role_id
 WHERE u.user_id = $1::uuid
+  AND u.deleted_at IS NULL
 GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
 `
 	if err := tx.QueryRow(ctx, previousQ, userID).Scan(
@@ -422,13 +426,15 @@ GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
 		_, err = tx.Exec(ctx, `
 UPDATE app_user
 SET name = $2, email = $3, password_hash = $4, is_active = $5, client_id = $6::uuid
-WHERE user_id = $1::uuid;
+WHERE user_id = $1::uuid
+  AND deleted_at IS NULL;
 `, userID, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), *p.PasswordHash, p.IsActive, p.ClientID)
 	} else {
 		_, err = tx.Exec(ctx, `
 UPDATE app_user
 SET name = $2, email = $3, is_active = $4, client_id = $5::uuid
-WHERE user_id = $1::uuid;
+WHERE user_id = $1::uuid
+  AND deleted_at IS NULL;
 `, userID, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.IsActive, p.ClientID)
 	}
 	if err != nil {
@@ -500,7 +506,7 @@ func (s *UserStore) SetUserActive(ctx context.Context, p SetUserActiveParams) (U
 	defer tx.Rollback(ctx)
 
 	var previousActive bool
-	if err := tx.QueryRow(ctx, `SELECT is_active FROM app_user WHERE user_id = $1::uuid;`, userID).Scan(&previousActive); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT is_active FROM app_user WHERE user_id = $1::uuid AND deleted_at IS NULL;`, userID).Scan(&previousActive); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return UserListItem{}, models.ErrNotFound
 		}
@@ -513,7 +519,8 @@ func (s *UserStore) SetUserActive(ctx context.Context, p SetUserActiveParams) (U
 	const updateQ = `
 UPDATE app_user
 SET is_active = $2
-WHERE user_id = $1::uuid;
+WHERE user_id = $1::uuid
+  AND deleted_at IS NULL;
 `
 	if _, err := tx.Exec(ctx, updateQ, userID, p.IsActive); err != nil {
 		return UserListItem{}, fmt.Errorf("set user active: %w", err)
@@ -711,6 +718,11 @@ VALUES ($1::uuid, NULLIF($2,'')::uuid, 'work_transferred', $3::uuid, $4, $5, NUL
 
 func (s *UserStore) DeleteUser(ctx context.Context, p DeleteUserParams) error {
 	userID := strings.TrimSpace(p.UserID)
+	changedBy := strings.TrimSpace(p.ChangedByUserID)
+	reason := ""
+	if p.Reason != nil {
+		reason = strings.TrimSpace(*p.Reason)
+	}
 
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -718,25 +730,78 @@ func (s *UserStore) DeleteUser(ctx context.Context, p DeleteUserParams) error {
 	}
 	defer tx.Rollback(ctx)
 
-	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_user WHERE user_id = $1::uuid);`, userID).Scan(&exists); err != nil {
+	var previous UserListItem
+	const previousQ = `
+SELECT
+  u.user_id::text,
+  u.name,
+  u.email,
+  u.is_active,
+  u.client_id::text,
+  COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+FROM app_user u
+LEFT JOIN user_role ur ON ur.user_id = u.user_id
+LEFT JOIN role r ON r.role_id = ur.role_id
+WHERE u.user_id = $1::uuid
+  AND u.deleted_at IS NULL
+GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
+`
+	if err := tx.QueryRow(ctx, previousQ, userID).Scan(
+		&previous.UserID,
+		&previous.Name,
+		&previous.Email,
+		&previous.IsActive,
+		&previous.ClientID,
+		&previous.Roles,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.ErrNotFound
+		}
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
 			return models.ErrValidation
 		}
-		return fmt.Errorf("check user exists: %w", err)
-	}
-	if !exists {
-		return models.ErrNotFound
+		return fmt.Errorf("select user before delete: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM user_role WHERE user_id = $1::uuid;`, userID); err != nil {
 		return fmt.Errorf("delete user roles: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM app_user WHERE user_id = $1::uuid;`, userID); err != nil {
-		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23503" {
-			return models.ErrConflict
-		}
-		return fmt.Errorf("delete user: %w", err)
+
+	const softDeleteQ = `
+UPDATE app_user
+SET
+  name = 'Deleted User',
+  email = 'deleted-' || user_id::text || '@deleted.local',
+  password_hash = NULL,
+  is_active = false,
+  client_id = NULL,
+  deleted_at = now()
+WHERE user_id = $1::uuid
+  AND deleted_at IS NULL;
+`
+	tag, err := tx.Exec(ctx, softDeleteQ, userID)
+	if err != nil {
+		return fmt.Errorf("soft delete user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+
+	const auditQ = `
+INSERT INTO user_admin_audit (
+  target_user_id,
+  changed_by_user_id,
+  action,
+  previous_roles,
+  new_roles,
+  previous_is_active,
+  new_is_active,
+  reason
+)
+VALUES ($1::uuid, NULLIF($2,'')::uuid, 'user_deactivated', $3, '{}', $4, false, NULLIF($5,''));
+`
+	if _, err := tx.Exec(ctx, auditQ, userID, changedBy, previous.Roles, previous.IsActive, reason); err != nil {
+		return fmt.Errorf("insert user delete audit: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -758,6 +823,7 @@ FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
 LEFT JOIN role r ON r.role_id = ur.role_id
 WHERE u.user_id = $1::uuid
+  AND u.deleted_at IS NULL
 GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
 `
 	var out auth.User
@@ -791,6 +857,7 @@ FROM app_user u
 LEFT JOIN user_role ur ON ur.user_id = u.user_id
 LEFT JOIN role r ON r.role_id = ur.role_id
 WHERE lower(u.email) = lower($1)
+  AND u.deleted_at IS NULL
 GROUP BY u.user_id, u.name, u.email, u.password_hash, u.is_active, u.client_id;
 `
 	var out auth.UserWithPassword

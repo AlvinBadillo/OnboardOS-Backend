@@ -422,8 +422,11 @@ func (h *UserHTTP) DeleteUser(c *gin.Context) {
 	}
 
 	var req DeleteUserRequest
-	if c.Request.Body != nil {
-		_ = c.ShouldBindJSON(&req)
+	if c.Request.ContentLength > 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 	}
 
 	err := h.Svc.DeleteUser(c.Request.Context(), actorUserID, services.DeleteUserInput{
