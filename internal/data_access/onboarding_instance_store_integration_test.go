@@ -427,6 +427,7 @@ func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
 
 	stepInstanceID := inst.Phases[0].Steps[0].StepInstanceID
 	actorUserID := insertIntegrationUser(t, ctx, pool, "actor")
+	adminActorID := insertIntegrationUser(t, ctx, pool, "admin-actor")
 	ownerOneID := insertIntegrationUser(t, ctx, pool, "owner-one")
 	ownerTwoID := insertIntegrationUser(t, ctx, pool, "owner-two")
 	ownerClientMemberID := insertIntegrationUser(t, ctx, pool, "owner-client-member")
@@ -457,8 +458,9 @@ RETURNING client_id::text;
 `).Scan(&otherClientID)
 	require.NoError(t, err)
 	assignRoleToUser(t, ctx, pool, actorUserID, "medido_onboarding_manager")
+	assignRoleToUser(t, ctx, pool, adminActorID, "medido_admin")
 	assignRoleToUser(t, ctx, pool, ownerOneID, "client_admin")
-	assignRoleToUser(t, ctx, pool, ownerTwoID, "medido_admin")
+	assignRoleToUser(t, ctx, pool, ownerTwoID, "client_member")
 	assignRoleToUser(t, ctx, pool, ownerClientMemberID, "client_member")
 	assignRoleToUser(t, ctx, pool, otherClientMemberID, "client_member")
 	assignRoleToUser(t, ctx, pool, unlinkedInternalID, "medido_onboarding_manager")
@@ -471,23 +473,27 @@ RETURNING client_id::text;
 	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, otherClientMemberID, otherClientID)
 	require.NoError(t, err)
 
-	assignable, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerOneID)
+	assignable, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerOneID, actorUserID)
 	require.NoError(t, err)
 	require.True(t, assignable)
 
-	assignableClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerClientMemberID)
+	assignableClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerClientMemberID, actorUserID)
 	require.NoError(t, err)
 	require.True(t, assignableClientMember)
 
-	assignableOtherClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, otherClientMemberID)
+	assignableOtherClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, otherClientMemberID, actorUserID)
 	require.NoError(t, err)
 	require.False(t, assignableOtherClientMember)
 
-	assignableUnlinkedInternal, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, unlinkedInternalID)
+	assignableUnlinkedInternal, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, unlinkedInternalID, actorUserID)
 	require.NoError(t, err)
 	require.False(t, assignableUnlinkedInternal)
 
-	assignableNoRole, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerNoRoleID)
+	assignableUnlinkedInternalForAdmin, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, unlinkedInternalID, adminActorID)
+	require.NoError(t, err)
+	require.True(t, assignableUnlinkedInternalForAdmin)
+
+	assignableNoRole, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerNoRoleID, actorUserID)
 	require.NoError(t, err)
 	require.False(t, assignableNoRole)
 

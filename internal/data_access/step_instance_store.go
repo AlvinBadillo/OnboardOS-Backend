@@ -162,9 +162,10 @@ func (s *StepInstanceStore) CanManageStepBlockers(ctx context.Context, userID st
 	return s.CanManageStepInstances(ctx, userID)
 }
 
-func (s *StepInstanceStore) IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error) {
+func (s *StepInstanceStore) IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string, actorUserID string) (bool, error) {
 	stepInstanceID = strings.TrimSpace(stepInstanceID)
 	userID = strings.TrimSpace(userID)
+	actorUserID = strings.TrimSpace(actorUserID)
 
 	const q = `
 SELECT EXISTS (
@@ -181,12 +182,39 @@ SELECT EXISTS (
       WHERE ur.user_id = u.user_id
     )
     AND oi.client_id IS NOT NULL
-    AND u.client_id = oi.client_id
+    AND (
+      (
+        u.client_id = oi.client_id
+        AND EXISTS (
+          SELECT 1
+          FROM user_role ur
+          JOIN role r ON r.role_id = ur.role_id
+          WHERE ur.user_id = u.user_id
+            AND r.name IN ('client_admin', 'client_member')
+        )
+      )
+      OR (
+        EXISTS (
+          SELECT 1
+          FROM user_role actor_ur
+          JOIN role actor_r ON actor_r.role_id = actor_ur.role_id
+          WHERE actor_ur.user_id = $3::uuid
+            AND actor_r.name = 'medido_admin'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM user_role ur
+          JOIN role r ON r.role_id = ur.role_id
+          WHERE ur.user_id = u.user_id
+            AND r.name = 'medido_onboarding_manager'
+        )
+      )
+    )
 );
 `
 
 	var ok bool
-	if err := s.DB.QueryRow(ctx, q, stepInstanceID, userID).Scan(&ok); err != nil {
+	if err := s.DB.QueryRow(ctx, q, stepInstanceID, userID, actorUserID).Scan(&ok); err != nil {
 		return false, fmt.Errorf("step owner eligibility check: %w", err)
 	}
 	return ok, nil

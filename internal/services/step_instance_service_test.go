@@ -249,7 +249,7 @@ func TestStepInstanceService_AssignStepOwner_TableDriven(t *testing.T) {
 			}
 
 			if tc.expectAssignable {
-				repo.On("IsAssignableStepOwner", ctx, "step-inst-1", "owner-1").
+				repo.On("IsAssignableStepOwner", ctx, "step-inst-1", "owner-1", actor).
 					Return(tc.assignable, tc.assignableErr)
 			}
 
@@ -699,7 +699,7 @@ func TestStepInstanceService_AssignStepApprover_TableDriven(t *testing.T) {
 				repo.On("CanAssignStepOwners", ctx, actor).Return(tc.allow, nil)
 			}
 			if tc.expectAssignable {
-				repo.On("IsAssignableStepOwner", ctx, "step-1", "approver-1").Return(tc.assignable, tc.assignableErr)
+				repo.On("IsAssignableStepOwner", ctx, "step-1", "approver-1", actor).Return(tc.assignable, tc.assignableErr)
 			}
 			if tc.expectAssignCall {
 				repo.On("AssignStepApprover", ctx, data_access.AssignStepApproverParams{

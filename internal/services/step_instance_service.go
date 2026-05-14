@@ -14,7 +14,7 @@ type StepInstanceRepository interface {
 	CreateStepInstance(ctx context.Context, p data_access.CreateStepInstanceParams) (models.StepInstance, error)
 	CreateClientStep(ctx context.Context, p data_access.CreateClientStepParams) (models.StepInstance, error)
 	CanAssignStepOwners(ctx context.Context, userID string) (bool, error)
-	IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error)
+	IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string, actorUserID string) (bool, error)
 	AssignStepOwner(ctx context.Context, p data_access.AssignStepOwnerParams) (models.StepInstance, error)
 	UpdateStepNotes(ctx context.Context, p data_access.UpdateStepNotesParams) (models.StepInstance, error)
 	UpdateStepStatus(ctx context.Context, p data_access.UpdateStepStatusParams) (data_access.UpdateStepStatusStoreResult, error)
@@ -246,7 +246,7 @@ func (s *StepInstanceService) AssignStepApprover(ctx context.Context, actorUserI
 	}); err != nil {
 		return AssignStepApproverResult{}, err
 	}
-	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, approverUserID)
+	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, approverUserID, actorUserID)
 	if err != nil {
 		return AssignStepApproverResult{}, err
 	}
@@ -381,7 +381,7 @@ func (s *StepInstanceService) AssignStepOwner(ctx context.Context, actorUserID s
 		return AssignStepOwnerResult{}, err
 	}
 
-	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, ownerUserID)
+	assignable, err := s.Steps.IsAssignableStepOwner(ctx, stepInstanceID, ownerUserID, actorUserID)
 	if err != nil {
 		return AssignStepOwnerResult{}, err
 	}

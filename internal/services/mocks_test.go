@@ -105,8 +105,8 @@ func (m *MockStepInstanceRepository) CanAssignStepOwners(ctx context.Context, us
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockStepInstanceRepository) IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string) (bool, error) {
-	args := m.Called(ctx, stepInstanceID, userID)
+func (m *MockStepInstanceRepository) IsAssignableStepOwner(ctx context.Context, stepInstanceID string, userID string, actorUserID string) (bool, error) {
+	args := m.Called(ctx, stepInstanceID, userID, actorUserID)
 	return args.Bool(0), args.Error(1)
 }
 
