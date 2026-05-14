@@ -89,6 +89,18 @@ type CreateUserParams struct {
 	Roles        []string
 }
 
+type UpdateUserParams struct {
+	UserID          string
+	ChangedByUserID string
+	Name            string
+	Email           string
+	PasswordHash    *string
+	IsActive        bool
+	ClientID        *string
+	Roles           []string
+	Reason          *string
+}
+
 type UpdateUserRolesParams struct {
 	UserID          string
 	ChangedByUserID string
@@ -120,6 +132,12 @@ type TransferUserWorkResult struct {
 	ToUserID                    string `json:"to_user_id"`
 	ActiveTasksTransferred      int    `json:"active_tasks_transferred"`
 	PendingApprovalsTransferred int    `json:"pending_approvals_transferred"`
+}
+
+type DeleteUserParams struct {
+	UserID          string
+	ChangedByUserID string
+	Reason          *string
 }
 
 func (s *UserStore) CanListUsers(ctx context.Context, userID string) (bool, error) {
@@ -354,6 +372,119 @@ VALUES ($1::uuid, NULLIF($2,'')::uuid, 'roles_updated', $3, $4, NULLIF($5,''));
 	return s.GetUserByID(ctx, userID)
 }
 
+func (s *UserStore) UpdateUser(ctx context.Context, p UpdateUserParams) (UserListItem, error) {
+	userID := strings.TrimSpace(p.UserID)
+	changedBy := strings.TrimSpace(p.ChangedByUserID)
+	reason := ""
+	if p.Reason != nil {
+		reason = strings.TrimSpace(*p.Reason)
+	}
+
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return UserListItem{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var previous UserListItem
+	const previousQ = `
+SELECT
+  u.user_id::text,
+  u.name,
+  u.email,
+  u.is_active,
+  u.client_id::text,
+  COALESCE(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+FROM app_user u
+LEFT JOIN user_role ur ON ur.user_id = u.user_id
+LEFT JOIN role r ON r.role_id = ur.role_id
+WHERE u.user_id = $1::uuid
+GROUP BY u.user_id, u.name, u.email, u.is_active, u.client_id;
+`
+	if err := tx.QueryRow(ctx, previousQ, userID).Scan(
+		&previous.UserID,
+		&previous.Name,
+		&previous.Email,
+		&previous.IsActive,
+		&previous.ClientID,
+		&previous.Roles,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return UserListItem{}, models.ErrNotFound
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return UserListItem{}, models.ErrValidation
+		}
+		return UserListItem{}, fmt.Errorf("select previous user: %w", err)
+	}
+
+	if p.PasswordHash != nil {
+		_, err = tx.Exec(ctx, `
+UPDATE app_user
+SET name = $2, email = $3, password_hash = $4, is_active = $5, client_id = $6::uuid
+WHERE user_id = $1::uuid;
+`, userID, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), *p.PasswordHash, p.IsActive, p.ClientID)
+	} else {
+		_, err = tx.Exec(ctx, `
+UPDATE app_user
+SET name = $2, email = $3, is_active = $4, client_id = $5::uuid
+WHERE user_id = $1::uuid;
+`, userID, strings.TrimSpace(p.Name), strings.TrimSpace(p.Email), p.IsActive, p.ClientID)
+	}
+	if err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
+			return UserListItem{}, models.ErrConflict
+		}
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23503" {
+			return UserListItem{}, models.ErrValidation
+		}
+		return UserListItem{}, fmt.Errorf("update user: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM user_role WHERE user_id = $1::uuid;`, userID); err != nil {
+		return UserListItem{}, fmt.Errorf("delete user roles: %w", err)
+	}
+
+	const assignRoleQ = `
+INSERT INTO user_role (user_id, role_id, assigned_by_user_id)
+SELECT $1::uuid, role_id, NULLIF($3,'')::uuid
+FROM role
+WHERE name = $2
+RETURNING role_id::text;
+`
+	for _, role := range p.Roles {
+		var insertedRoleID string
+		if err := tx.QueryRow(ctx, assignRoleQ, userID, role, changedBy).Scan(&insertedRoleID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return UserListItem{}, models.ErrValidation
+			}
+			return UserListItem{}, fmt.Errorf("assign role %s: %w", role, err)
+		}
+	}
+
+	const auditQ = `
+INSERT INTO user_admin_audit (
+  target_user_id,
+  changed_by_user_id,
+  action,
+  previous_roles,
+  new_roles,
+  previous_is_active,
+  new_is_active,
+  reason
+)
+VALUES ($1::uuid, NULLIF($2,'')::uuid, 'roles_updated', $3, $4, $5, $6, NULLIF($7,''));
+`
+	if _, err := tx.Exec(ctx, auditQ, userID, changedBy, previous.Roles, p.Roles, previous.IsActive, p.IsActive, reason); err != nil {
+		return UserListItem{}, fmt.Errorf("insert user update audit: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return UserListItem{}, fmt.Errorf("commit tx: %w", err)
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
 func (s *UserStore) SetUserActive(ctx context.Context, p SetUserActiveParams) (UserListItem, error) {
 	userID := strings.TrimSpace(p.UserID)
 	changedBy := strings.TrimSpace(p.ChangedByUserID)
@@ -576,6 +707,42 @@ VALUES ($1::uuid, NULLIF($2,'')::uuid, 'work_transferred', $3::uuid, $4, $5, NUL
 		ActiveTasksTransferred:      activeTasksTransferred,
 		PendingApprovalsTransferred: pendingApprovalsTransferred,
 	}, nil
+}
+
+func (s *UserStore) DeleteUser(ctx context.Context, p DeleteUserParams) error {
+	userID := strings.TrimSpace(p.UserID)
+
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_user WHERE user_id = $1::uuid);`, userID).Scan(&exists); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
+			return models.ErrValidation
+		}
+		return fmt.Errorf("check user exists: %w", err)
+	}
+	if !exists {
+		return models.ErrNotFound
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM user_role WHERE user_id = $1::uuid;`, userID); err != nil {
+		return fmt.Errorf("delete user roles: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM app_user WHERE user_id = $1::uuid;`, userID); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23503" {
+			return models.ErrConflict
+		}
+		return fmt.Errorf("delete user: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
 }
 
 func (s *UserStore) FindAuthenticatedUserByID(ctx context.Context, userID string) (auth.User, error) {

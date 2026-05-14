@@ -16,9 +16,11 @@ type UserReader interface {
 	ListUsers(ctx context.Context, actorUserID string, in services.ListUsersInput) (services.ListUsersResult, error)
 	GetUserByID(ctx context.Context, actorUserID string, userID string) (services.GetUserByIDResult, error)
 	CreateUser(ctx context.Context, actorUserID string, in services.CreateUserInput) (services.CreateUserResult, error)
+	UpdateUser(ctx context.Context, actorUserID string, in services.UpdateUserInput) (services.UpdateUserResult, error)
 	UpdateUserRoles(ctx context.Context, actorUserID string, in services.UpdateUserRolesInput) (services.UpdateUserRolesResult, error)
 	SetUserActive(ctx context.Context, actorUserID string, in services.SetUserActiveInput) (services.SetUserActiveResult, error)
 	TransferActiveWork(ctx context.Context, actorUserID string, in services.TransferUserWorkInput) (services.TransferUserWorkResult, error)
+	DeleteUser(ctx context.Context, actorUserID string, in services.DeleteUserInput) error
 }
 
 type UserHTTP struct {
@@ -39,6 +41,16 @@ type UpdateUserRolesRequest struct {
 	Reason *string  `json:"reason"`
 }
 
+type UpdateUserRequest struct {
+	Name     string   `json:"name" binding:"required"`
+	Email    string   `json:"email" binding:"required"`
+	Password *string  `json:"password"`
+	IsActive *bool    `json:"is_active"`
+	ClientID *string  `json:"client_id"`
+	Roles    []string `json:"roles" binding:"required"`
+	Reason   *string  `json:"reason"`
+}
+
 type SetUserActiveRequest struct {
 	IsActive *bool   `json:"is_active" binding:"required"`
 	Reason   *string `json:"reason"`
@@ -47,6 +59,10 @@ type SetUserActiveRequest struct {
 type TransferUserWorkRequest struct {
 	ToUserID string  `json:"to_user_id" binding:"required"`
 	Reason   *string `json:"reason"`
+}
+
+type DeleteUserRequest struct {
+	Reason *string `json:"reason"`
 }
 
 var userEmailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
@@ -207,6 +223,64 @@ func (h *UserHTTP) CreateUser(c *gin.Context) {
 	c.JSON(http.StatusCreated, out.User)
 }
 
+func (h *UserHTTP) UpdateUser(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	userID := strings.TrimSpace(c.Param("user_id"))
+	if userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user_id"})
+		return
+	}
+
+	var req UpdateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if !userEmailRe.MatchString(strings.TrimSpace(req.Email)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid email"})
+		return
+	}
+
+	out, err := h.Svc.UpdateUser(c.Request.Context(), actorUserID, services.UpdateUserInput{
+		UserID:   userID,
+		Name:     req.Name,
+		Email:    req.Email,
+		Password: req.Password,
+		IsActive: req.IsActive,
+		ClientID: req.ClientID,
+		Roles:    req.Roles,
+		Reason:   req.Reason,
+	})
+	if err != nil {
+		if summary, ok := services.IsActiveWorkConflict(err); ok {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":       "user owns active work",
+				"active_work": summary,
+			})
+			return
+		}
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user payload"})
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "user already exists"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update user"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, out.User)
+}
+
 func (h *UserHTTP) UpdateUserRoles(c *gin.Context) {
 	actorUserID := c.GetString("user_id")
 	if actorUserID == "" {
@@ -332,4 +406,51 @@ func (h *UserHTTP) TransferActiveWork(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, out.Transfer)
+}
+
+func (h *UserHTTP) DeleteUser(c *gin.Context) {
+	actorUserID := c.GetString("user_id")
+	if actorUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	userID := strings.TrimSpace(c.Param("user_id"))
+	if userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user_id"})
+		return
+	}
+
+	var req DeleteUserRequest
+	if c.Request.Body != nil {
+		_ = c.ShouldBindJSON(&req)
+	}
+
+	err := h.Svc.DeleteUser(c.Request.Context(), actorUserID, services.DeleteUserInput{
+		UserID: userID,
+		Reason: req.Reason,
+	})
+	if err != nil {
+		if summary, ok := services.IsActiveWorkConflict(err); ok {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":       "user owns active work",
+				"active_work": summary,
+			})
+			return
+		}
+		switch err {
+		case models.ErrForbidden:
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
+		case models.ErrValidation:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user delete payload"})
+		case models.ErrConflict:
+			c.JSON(http.StatusConflict, gin.H{"error": "user has historical references"})
+		case models.ErrNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete user"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted": true})
 }

@@ -34,6 +34,11 @@ func (m *mockUserReader) CreateUser(ctx context.Context, actorUserID string, in 
 	return args.Get(0).(services.CreateUserResult), args.Error(1)
 }
 
+func (m *mockUserReader) UpdateUser(ctx context.Context, actorUserID string, in services.UpdateUserInput) (services.UpdateUserResult, error) {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Get(0).(services.UpdateUserResult), args.Error(1)
+}
+
 func (m *mockUserReader) UpdateUserRoles(ctx context.Context, actorUserID string, in services.UpdateUserRolesInput) (services.UpdateUserRolesResult, error) {
 	args := m.Called(ctx, actorUserID, in)
 	return args.Get(0).(services.UpdateUserRolesResult), args.Error(1)
@@ -49,6 +54,11 @@ func (m *mockUserReader) TransferActiveWork(ctx context.Context, actorUserID str
 	return args.Get(0).(services.TransferUserWorkResult), args.Error(1)
 }
 
+func (m *mockUserReader) DeleteUser(ctx context.Context, actorUserID string, in services.DeleteUserInput) error {
+	args := m.Called(ctx, actorUserID, in)
+	return args.Error(0)
+}
+
 func setupUserRouter(h *UserHTTP, withUser bool) *gin.Engine {
 	r := testkit.NewTestRouter()
 	group := r.Group("/")
@@ -58,6 +68,8 @@ func setupUserRouter(h *UserHTTP, withUser bool) *gin.Engine {
 	group.POST("/users", h.CreateUser)
 	group.GET("/users", h.ListUsers)
 	group.GET("/users/:user_id", h.GetUserByID)
+	group.PATCH("/users/:user_id", h.UpdateUser)
+	group.DELETE("/users/:user_id", h.DeleteUser)
 	group.PATCH("/users/:user_id/roles", h.UpdateUserRoles)
 	group.PATCH("/users/:user_id/lifecycle", h.SetUserActive)
 	group.POST("/users/:user_id/transfer-work", h.TransferActiveWork)

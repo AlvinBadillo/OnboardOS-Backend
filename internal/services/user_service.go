@@ -16,10 +16,12 @@ type UserRepository interface {
 	ListUsers(ctx context.Context, search string, clientID string, limit int, offset int) ([]data_access.UserListItem, error)
 	GetUserByID(ctx context.Context, userID string) (data_access.UserListItem, error)
 	CreateUser(ctx context.Context, p data_access.CreateUserParams) (data_access.UserListItem, error)
+	UpdateUser(ctx context.Context, p data_access.UpdateUserParams) (data_access.UserListItem, error)
 	UpdateUserRoles(ctx context.Context, p data_access.UpdateUserRolesParams) (data_access.UserListItem, error)
 	SetUserActive(ctx context.Context, p data_access.SetUserActiveParams) (data_access.UserListItem, error)
 	GetActiveWorkSummary(ctx context.Context, userID string) (data_access.UserActiveWorkSummary, error)
 	TransferActiveWork(ctx context.Context, p data_access.TransferUserWorkParams) (data_access.TransferUserWorkResult, error)
+	DeleteUser(ctx context.Context, p data_access.DeleteUserParams) error
 }
 
 type UserService struct {
@@ -64,6 +66,21 @@ type UpdateUserRolesInput struct {
 	Reason *string
 }
 
+type UpdateUserInput struct {
+	UserID   string
+	Name     string
+	Email    string
+	Password *string
+	IsActive *bool
+	ClientID *string
+	Roles    []string
+	Reason   *string
+}
+
+type UpdateUserResult struct {
+	User data_access.UserListItem
+}
+
 type UpdateUserRolesResult struct {
 	User data_access.UserListItem
 }
@@ -86,6 +103,11 @@ type TransferUserWorkInput struct {
 
 type TransferUserWorkResult struct {
 	Transfer data_access.TransferUserWorkResult
+}
+
+type DeleteUserInput struct {
+	UserID string
+	Reason *string
 }
 
 type ActiveWorkConflictError struct {
@@ -281,6 +303,92 @@ func (s *UserService) UpdateUserRoles(ctx context.Context, actorUserID string, i
 	return UpdateUserRolesResult{User: updated}, nil
 }
 
+func (s *UserService) UpdateUser(ctx context.Context, actorUserID string, in UpdateUserInput) (UpdateUserResult, error) {
+	isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+	if err != nil {
+		return UpdateUserResult{}, err
+	}
+	if !isAdmin {
+		return UpdateUserResult{}, models.ErrForbidden
+	}
+
+	userID := strings.TrimSpace(in.UserID)
+	name := strings.TrimSpace(in.Name)
+	email := strings.TrimSpace(in.Email)
+	if userID == "" || name == "" || email == "" {
+		return UpdateUserResult{}, models.ErrValidation
+	}
+
+	roles, err := normalizeUserRoles(in.Roles)
+	if err != nil {
+		return UpdateUserResult{}, err
+	}
+	for _, role := range roles {
+		if !isKnownUserRole(role) {
+			return UpdateUserResult{}, models.ErrValidation
+		}
+	}
+
+	var clientID *string
+	if in.ClientID != nil {
+		normalized := strings.TrimSpace(*in.ClientID)
+		if normalized != "" {
+			clientID = &normalized
+		}
+	}
+	if hasClientLinkedUserRole(roles) && clientID == nil {
+		return UpdateUserResult{}, models.ErrValidation
+	}
+
+	isActive := true
+	if in.IsActive != nil {
+		isActive = *in.IsActive
+	}
+	if !isActive && userID == strings.TrimSpace(actorUserID) {
+		return UpdateUserResult{}, models.ErrValidation
+	}
+	if !isActive {
+		summary, err := s.Users.GetActiveWorkSummary(ctx, userID)
+		if err != nil {
+			return UpdateUserResult{}, err
+		}
+		if summary.ActiveTaskCount > 0 || summary.PendingApprovalCount > 0 {
+			return UpdateUserResult{}, ActiveWorkConflictError{Summary: summary}
+		}
+	}
+
+	var passwordHash *string
+	if in.Password != nil {
+		password := strings.TrimSpace(*in.Password)
+		if password != "" {
+			if len(password) < 8 {
+				return UpdateUserResult{}, models.ErrValidation
+			}
+			hash, err := HashPassword(password)
+			if err != nil {
+				return UpdateUserResult{}, err
+			}
+			passwordHash = &hash
+		}
+	}
+
+	updated, err := s.Users.UpdateUser(ctx, data_access.UpdateUserParams{
+		UserID:          userID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Name:            name,
+		Email:           email,
+		PasswordHash:    passwordHash,
+		IsActive:        isActive,
+		ClientID:        clientID,
+		Roles:           roles,
+		Reason:          in.Reason,
+	})
+	if err != nil {
+		return UpdateUserResult{}, err
+	}
+	return UpdateUserResult{User: updated}, nil
+}
+
 func (s *UserService) SetUserActive(ctx context.Context, actorUserID string, in SetUserActiveInput) (SetUserActiveResult, error) {
 	isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
 	if err != nil {
@@ -342,6 +450,35 @@ func (s *UserService) TransferActiveWork(ctx context.Context, actorUserID string
 		return TransferUserWorkResult{}, err
 	}
 	return TransferUserWorkResult{Transfer: transfer}, nil
+}
+
+func (s *UserService) DeleteUser(ctx context.Context, actorUserID string, in DeleteUserInput) error {
+	isAdmin, err := s.Users.IsAdmin(ctx, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !isAdmin {
+		return models.ErrForbidden
+	}
+
+	userID := strings.TrimSpace(in.UserID)
+	if userID == "" || userID == strings.TrimSpace(actorUserID) {
+		return models.ErrValidation
+	}
+
+	summary, err := s.Users.GetActiveWorkSummary(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if summary.ActiveTaskCount > 0 || summary.PendingApprovalCount > 0 {
+		return ActiveWorkConflictError{Summary: summary}
+	}
+
+	return s.Users.DeleteUser(ctx, data_access.DeleteUserParams{
+		UserID:          userID,
+		ChangedByUserID: strings.TrimSpace(actorUserID),
+		Reason:          in.Reason,
+	})
 }
 
 func hasPrivilegedUserRole(roles []string) bool {
@@ -427,6 +564,9 @@ func hasClientLinkedUserRole(roles []string) bool {
 }
 
 func normalizeUserRoles(rawRoles []string) ([]string, error) {
+	if len(rawRoles) == 0 {
+		return nil, models.ErrValidation
+	}
 	roles := make([]string, 0, len(rawRoles))
 	seen := make(map[string]struct{}, len(rawRoles))
 	for _, rawRole := range rawRoles {

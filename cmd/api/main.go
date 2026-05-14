@@ -155,6 +155,8 @@ func main() {
 		protected.POST("/users", userHTTP.CreateUser)
 		protected.GET("/users", userHTTP.ListUsers)
 		protected.GET("/users/:user_id", userHTTP.GetUserByID)
+		protected.PATCH("/users/:user_id", userHTTP.UpdateUser)
+		protected.DELETE("/users/:user_id", userHTTP.DeleteUser)
 		protected.PATCH("/users/:user_id/roles", userHTTP.UpdateUserRoles)
 		protected.PATCH("/users/:user_id/lifecycle", userHTTP.SetUserActive)
 		protected.POST("/users/:user_id/transfer-work", userHTTP.TransferActiveWork)

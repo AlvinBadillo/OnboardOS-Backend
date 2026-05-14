@@ -45,6 +45,11 @@ func (m *mockUserRepository) CreateUser(ctx context.Context, p data_access.Creat
 	return args.Get(0).(data_access.UserListItem), args.Error(1)
 }
 
+func (m *mockUserRepository) UpdateUser(ctx context.Context, p data_access.UpdateUserParams) (data_access.UserListItem, error) {
+	args := m.Called(ctx, p)
+	return args.Get(0).(data_access.UserListItem), args.Error(1)
+}
+
 func (m *mockUserRepository) UpdateUserRoles(ctx context.Context, p data_access.UpdateUserRolesParams) (data_access.UserListItem, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(data_access.UserListItem), args.Error(1)
@@ -63,6 +68,11 @@ func (m *mockUserRepository) GetActiveWorkSummary(ctx context.Context, userID st
 func (m *mockUserRepository) TransferActiveWork(ctx context.Context, p data_access.TransferUserWorkParams) (data_access.TransferUserWorkResult, error) {
 	args := m.Called(ctx, p)
 	return args.Get(0).(data_access.TransferUserWorkResult), args.Error(1)
+}
+
+func (m *mockUserRepository) DeleteUser(ctx context.Context, p data_access.DeleteUserParams) error {
+	args := m.Called(ctx, p)
+	return args.Error(0)
 }
 
 func TestUserService_ListUsers(t *testing.T) {
