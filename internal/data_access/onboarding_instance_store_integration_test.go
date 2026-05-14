@@ -430,19 +430,54 @@ func TestStepInstanceStore_AssignStepOwner_Integration(t *testing.T) {
 	ownerOneID := insertIntegrationUser(t, ctx, pool, "owner-one")
 	ownerTwoID := insertIntegrationUser(t, ctx, pool, "owner-two")
 	ownerClientMemberID := insertIntegrationUser(t, ctx, pool, "owner-client-member")
+	otherClientMemberID := insertIntegrationUser(t, ctx, pool, "owner-other-client-member")
 	ownerNoRoleID := insertIntegrationUser(t, ctx, pool, "owner-no-role")
+	var otherClientID string
+	err = pool.QueryRow(ctx, `
+INSERT INTO client (
+  name,
+  business_email,
+  primary_contact_name,
+  primary_contact_email,
+  phone_number,
+  country_region,
+  status
+)
+VALUES (
+  'Other Integration Client ' || gen_random_uuid()::text,
+  gen_random_uuid()::text || '@example.com',
+  'Other Contact',
+  gen_random_uuid()::text || '@example.com',
+  '+1 787 555 1313',
+  'PR',
+  'draft'
+)
+RETURNING client_id::text;
+`).Scan(&otherClientID)
+	require.NoError(t, err)
 	assignRoleToUser(t, ctx, pool, actorUserID, "medido_onboarding_manager")
 	assignRoleToUser(t, ctx, pool, ownerOneID, "client_admin")
 	assignRoleToUser(t, ctx, pool, ownerTwoID, "medido_admin")
 	assignRoleToUser(t, ctx, pool, ownerClientMemberID, "client_member")
+	assignRoleToUser(t, ctx, pool, otherClientMemberID, "client_member")
+	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, ownerOneID, clientID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, ownerClientMemberID, clientID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE app_user SET client_id = $2::uuid WHERE user_id = $1::uuid`, otherClientMemberID, otherClientID)
+	require.NoError(t, err)
 
 	assignable, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerOneID)
 	require.NoError(t, err)
 	require.True(t, assignable)
 
-	assignableViewer, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerClientMemberID)
+	assignableClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerClientMemberID)
 	require.NoError(t, err)
-	require.True(t, assignableViewer)
+	require.True(t, assignableClientMember)
+
+	assignableOtherClientMember, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, otherClientMemberID)
+	require.NoError(t, err)
+	require.False(t, assignableOtherClientMember)
 
 	assignableNoRole, err := stepStore.IsAssignableStepOwner(ctx, stepInstanceID, ownerNoRoleID)
 	require.NoError(t, err)
