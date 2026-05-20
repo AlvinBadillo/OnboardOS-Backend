@@ -13,14 +13,14 @@ CREATE EXTENSION IF NOT EXISTS citext;
 -- Password for all demo users: DemoUser123!
 WITH demo_users(name, email, client_id) AS (
   VALUES
-    ('Demo Medido Admin', 'demo.admin@local.dev', NULL::uuid),
-    ('Demo Medido Onboarding Manager', 'demo.manager@local.dev', NULL::uuid)
+    ('Demo Medido Admin', 'demo.admin@demo.onboardos.example', NULL::uuid),
+    ('Demo Medido Onboarding Manager', 'demo.manager@demo.onboardos.example', NULL::uuid)
 )
 INSERT INTO app_user (user_id, name, email, is_active, client_id, password_hash)
 SELECT
   CASE email
-    WHEN 'demo.admin@local.dev' THEN '90000000-0000-0000-0000-000000000101'::uuid
-    WHEN 'demo.manager@local.dev' THEN '90000000-0000-0000-0000-000000000102'::uuid
+    WHEN 'demo.admin@demo.onboardos.example' THEN '90000000-0000-0000-0000-000000000101'::uuid
+    WHEN 'demo.manager@demo.onboardos.example' THEN '90000000-0000-0000-0000-000000000102'::uuid
   END,
   name,
   email,
@@ -28,9 +28,10 @@ SELECT
   client_id,
   crypt('DemoUser123!', gen_salt('bf'))
 FROM demo_users
-ON CONFLICT (email) DO UPDATE
+ON CONFLICT (user_id) DO UPDATE
 SET
   name = EXCLUDED.name,
+  email = EXCLUDED.email,
   is_active = true,
   client_id = EXCLUDED.client_id,
   password_hash = EXCLUDED.password_hash,
@@ -38,8 +39,8 @@ SET
 
 WITH role_assignments(email, role_name) AS (
   VALUES
-    ('demo.admin@local.dev', 'medido_admin'),
-    ('demo.manager@local.dev', 'medido_onboarding_manager')
+    ('demo.admin@demo.onboardos.example', 'medido_admin'),
+    ('demo.manager@demo.onboardos.example', 'medido_onboarding_manager')
 )
 INSERT INTO user_role (user_id, role_id)
 SELECT u.user_id, r.role_id
@@ -71,19 +72,19 @@ INSERT INTO client (
 VALUES (
   '90000000-0000-0000-0000-000000000001',
   'Demo Northstar Clinic',
-  'demo.northstar@local.dev',
+  'demo.northstar@demo.onboardos.example',
   'Jordan Rivera',
-  'jordan.rivera@northstar-demo.local.dev',
+  'jordan.rivera@demo.onboardos.example',
   '+1 787 555 0200',
   'PR',
   'Camila Torres',
-  'camila.torres@northstar-demo.local.dev',
+  'camila.torres@demo.onboardos.example',
   'America/Puerto_Rico',
   '101 Demo Health Plaza, San Juan, PR',
   'Manual demo client for final OnboardOS recording.',
   'draft',
-  (SELECT user_id FROM app_user WHERE email = 'demo.manager@local.dev'),
-  (SELECT user_id FROM app_user WHERE email = 'demo.admin@local.dev'),
+  (SELECT user_id FROM app_user WHERE email = 'demo.manager@demo.onboardos.example'),
+  (SELECT user_id FROM app_user WHERE email = 'demo.admin@demo.onboardos.example'),
   now(),
   now()
 )
@@ -107,14 +108,14 @@ SET
 
 WITH demo_client_users(name, email, client_id) AS (
   VALUES
-    ('Demo Client Admin', 'demo.client.admin@local.dev', '90000000-0000-0000-0000-000000000001'::uuid),
-    ('Demo Client Member', 'demo.client.member@local.dev', '90000000-0000-0000-0000-000000000001'::uuid)
+    ('Demo Client Admin', 'demo.client.admin@demo.onboardos.example', '90000000-0000-0000-0000-000000000001'::uuid),
+    ('Demo Client Member', 'demo.client.member@demo.onboardos.example', '90000000-0000-0000-0000-000000000001'::uuid)
 )
 INSERT INTO app_user (user_id, name, email, is_active, client_id, password_hash)
 SELECT
   CASE email
-    WHEN 'demo.client.admin@local.dev' THEN '90000000-0000-0000-0000-000000000103'::uuid
-    WHEN 'demo.client.member@local.dev' THEN '90000000-0000-0000-0000-000000000104'::uuid
+    WHEN 'demo.client.admin@demo.onboardos.example' THEN '90000000-0000-0000-0000-000000000103'::uuid
+    WHEN 'demo.client.member@demo.onboardos.example' THEN '90000000-0000-0000-0000-000000000104'::uuid
   END,
   name,
   email,
@@ -122,9 +123,10 @@ SELECT
   client_id,
   crypt('DemoUser123!', gen_salt('bf'))
 FROM demo_client_users
-ON CONFLICT (email) DO UPDATE
+ON CONFLICT (user_id) DO UPDATE
 SET
   name = EXCLUDED.name,
+  email = EXCLUDED.email,
   is_active = true,
   client_id = EXCLUDED.client_id,
   password_hash = EXCLUDED.password_hash,
@@ -132,8 +134,8 @@ SET
 
 WITH role_assignments(email, role_name) AS (
   VALUES
-    ('demo.client.admin@local.dev', 'client_admin'),
-    ('demo.client.member@local.dev', 'client_member')
+    ('demo.client.admin@demo.onboardos.example', 'client_admin'),
+    ('demo.client.member@demo.onboardos.example', 'client_member')
 )
 INSERT INTO user_role (user_id, role_id)
 SELECT u.user_id, r.role_id
