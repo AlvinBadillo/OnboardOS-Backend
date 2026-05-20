@@ -123,7 +123,7 @@ function print_chart(kind, title,    limit, max_elapsed, width, height, left_pad
   plot_height = height - top_pad - bottom_pad
 
   print "  <section class=\"panel\">"
-  printf "    <div class=\"section-head\"><div><span>runtime diagnostic</span><h2>%s</h2></div><p>Dots rank the slowest completed test cases. Use this to discuss test-suite cost, not application speed.</p></div>\n", html_escape(title)
+  printf "    <div class=\"section-head\"><div><span>runtime diagnostic</span><h2>%s</h2></div><p>Dots rank the slowest completed test cases by elapsed time.</p></div>\n", html_escape(title)
   printf "    <svg viewBox=\"0 0 %d %d\" class=\"chart\" role=\"img\" aria-label=\"%s\">\n", width, height, html_escape(title)
   print "      <rect x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" rx=\"8\" fill=\"#111827\"></rect>"
 

@@ -362,6 +362,51 @@ Default outputs:
 
 Note: Host-side integration/perf-integration runs require local Go + Docker daemon access.
 
+### Deployed smoke tests
+
+The local unit and integration suites do not run directly against deployed services. For deployed validation, use the read-only remote smoke suite:
+
+```
+REMOTE_API_BASE_URL=https://your-deployed-backend.example.com ./scripts/test-deployed-smoke.sh
+```
+
+The suite checks:
+- `/health` and `/db-check`
+- Demo role login and `/auth/me` for `medido_admin`, `medido_onboarding_manager`, `client_admin`, and `client_member`
+- Admin read contracts for clients, users, templates, phase templates, step templates, and onboarding instances
+- The demo seed client, including scoped access for the assigned manager and client-linked users
+- `/api/backend/*` route-prefix parity for deployed frontend proxy compatibility
+- Validation and not-found contracts for query parsing and missing resources
+- Business-rule checks for duplicate client confirmation, invalid user payloads, and manager role assignment limits
+- Negative RBAC checks for missing/invalid tokens and forbidden client/template access
+
+By default, the deployed smoke suite is read-only except for requests that are expected to be rejected before persistence. To add a disposable mutation lifecycle check, opt in explicitly:
+
+```
+REMOTE_API_BASE_URL=https://your-deployed-backend.example.com REMOTE_SMOKE_MUTATIONS=1 ./scripts/test-deployed-smoke.sh
+```
+
+The opt-in mutation test creates a `remote-smoke-*` `client_member`, verifies list/search and login behavior, then soft-deletes that user during cleanup.
+
+Default demo credentials come from `STARTUP_SEED_MODE=demo`. Override them only when the deployed environment uses different accounts:
+
+```
+REMOTE_ADMIN_EMAIL=...
+REMOTE_ADMIN_PASSWORD=...
+REMOTE_MANAGER_EMAIL=...
+REMOTE_MANAGER_PASSWORD=...
+REMOTE_CLIENT_ADMIN_EMAIL=...
+REMOTE_CLIENT_ADMIN_PASSWORD=...
+REMOTE_CLIENT_MEMBER_EMAIL=...
+REMOTE_CLIENT_MEMBER_PASSWORD=...
+```
+
+Default report output:
+
+```
+tmp/test-reports/deployed-smoke-latest.html
+```
+
 ---
 
 ## Quick Start
