@@ -17,12 +17,13 @@ type StartupSeedMode string
 const (
 	StartupSeedModeFull  StartupSeedMode = "full"
 	StartupSeedModeBlank StartupSeedMode = "blank"
+	StartupSeedModeDemo  StartupSeedMode = "demo"
 )
 
-var blankModeSkippedStartupSQLFiles = map[string]struct{}{
-	"z_seed_users.sql":         {},
-	"zzzzz_seed_demo_data.sql": {},
-}
+const (
+	fallbackAdminSeedFileName = "z_seed_admin_only.sql"
+	demoRecordingSeedFileName = "zzzzzzzzzzzz_demo_seed_setup.sql"
+)
 
 func parseStartupSeedMode(raw string) StartupSeedMode {
 	switch StartupSeedMode(strings.ToLower(strings.TrimSpace(raw))) {
@@ -30,8 +31,10 @@ func parseStartupSeedMode(raw string) StartupSeedMode {
 		return StartupSeedModeFull
 	case StartupSeedModeBlank:
 		return StartupSeedModeBlank
+	case StartupSeedModeDemo:
+		return StartupSeedModeDemo
 	default:
-		log.Fatalf("STARTUP_SEED_MODE must be one of: %s, %s", StartupSeedModeFull, StartupSeedModeBlank)
+		log.Fatalf("STARTUP_SEED_MODE must be one of: %s, %s, %s", StartupSeedModeFull, StartupSeedModeBlank, StartupSeedModeDemo)
 		return StartupSeedModeFull
 	}
 }
@@ -87,10 +90,8 @@ func filterStartupSQLFileNames(fileNames []string, baseSchemaExists bool, seedMo
 		if name == "initial_schema.sql" && baseSchemaExists {
 			continue
 		}
-		if seedMode == StartupSeedModeBlank {
-			if _, skip := blankModeSkippedStartupSQLFiles[name]; skip {
-				continue
-			}
+		if shouldSkipStartupSQLFile(name, seedMode) {
+			continue
 		}
 		filtered = append(filtered, name)
 	}
@@ -106,11 +107,30 @@ func filterStartupSQLFileNames(fileNames []string, baseSchemaExists bool, seedMo
 	return filtered
 }
 
+func shouldSkipStartupSQLFile(name string, seedMode StartupSeedMode) bool {
+	switch seedMode {
+	case StartupSeedModeFull:
+		return name == demoRecordingSeedFileName
+	case StartupSeedModeBlank:
+		return isSeedFile(name) && name != fallbackAdminSeedFileName
+	case StartupSeedModeDemo:
+		return isSeedFile(name) &&
+			name != fallbackAdminSeedFileName &&
+			name != demoRecordingSeedFileName
+	default:
+		return false
+	}
+}
+
+func isSeedFile(name string) bool {
+	return strings.Contains(name, "seed")
+}
+
 func startupSQLFileRank(name string) int {
 	if name == "initial_schema.sql" {
 		return 0
 	}
-	if strings.Contains(name, "seed") {
+	if isSeedFile(name) {
 		return 2
 	}
 	return 1

@@ -133,7 +133,20 @@ APP_ENV
 Runtime environment name. Defaults to `development`. Set `APP_ENV=production` for production deployments.
 
 STARTUP_SEED_MODE  
-Controls startup seed data. Defaults to `full`, which keeps the existing demo seed behavior. Set to `blank` to apply schema/migrations plus only `seed.admin@local.dev` as a `medido_admin`.
+Controls startup seed data. Defaults to `full`, which keeps the existing local demo seed behavior. Set to `blank` to apply schema/migrations plus only `seed.admin@local.dev` as a `medido_admin`. Set to `demo` for the capstone recording setup: schema/migrations, the fallback admin, `Demo Northstar Clinic`, and the `demo.*@local.dev` recording accounts.
+
+For a deployed capstone demo backend, set:
+
+```
+STARTUP_SEED_MODE=demo
+```
+
+Then redeploy/restart the backend. The demo mode is re-runnable and uses the shared demo password `DemoUser123!` for:
+
+- `demo.admin@local.dev`
+- `demo.manager@local.dev`
+- `demo.client.admin@local.dev`
+- `demo.client.member@local.dev`
 
 Optional auth variables:
 
