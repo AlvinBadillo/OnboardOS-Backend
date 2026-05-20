@@ -13,8 +13,8 @@ CREATE EXTENSION IF NOT EXISTS citext;
 -- Password for all demo users: DemoUser123!
 WITH demo_users(name, email, client_id) AS (
   VALUES
-    ('Demo Medido Admin', 'demo.admin@local.dev', NULL),
-    ('Demo Medido Onboarding Manager', 'demo.manager@local.dev', NULL)
+    ('Demo Medido Admin', 'demo.admin@local.dev', NULL::uuid),
+    ('Demo Medido Onboarding Manager', 'demo.manager@local.dev', NULL::uuid)
 )
 INSERT INTO app_user (user_id, name, email, is_active, client_id, password_hash)
 SELECT
